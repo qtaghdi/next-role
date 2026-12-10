@@ -147,11 +147,11 @@
   .nr-table-wrap:focus-visible { outline: 2px solid var(--om-semantic-color-focus); outline-offset: 2px; }
   .nr-table { inline-size: 100%; min-inline-size: 40rem; text-align: start; font-size: .8125rem; }
   .nr-company-link { font-weight: 600; text-decoration: none; }
-  .nr-application-row { position: relative; }
+  .nr-application-row { position: relative; transition: background-color 140ms ease-out; }
   .nr-company-link::after { content: ""; position: absolute; inset: 0; }
-  .nr-application-row:is(:hover, :focus-within) .nr-company-link { text-decoration: underline; text-underline-offset: .2em; }
   .nr-company-link:focus-visible { outline: none; }
   .nr-company-link:focus-visible::after { outline: 2px solid var(--om-semantic-color-focus); outline-offset: -2px; }
+  @media (prefers-reduced-motion: reduce) { .nr-application-row { transition: none; } }
   .nr-row-chevron { inline-size: 2rem; color: var(--nr-muted); }
   .nr-table-hint { color: var(--nr-muted); font-size: .75rem; }
   @media (min-width: 48rem) { .nr-table-hint { display: none; } }

@@ -18,6 +18,27 @@
   .nr-application-header { display: grid; gap: 1rem; }
   .nr-application-titlebar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
   .nr-application-title { display: flex; flex: 1 1 13rem; min-inline-size: 0; align-items: center; gap: .75rem; }
+  .nr-application-name { min-inline-size: 0; }
+  .nr-application-name h1 { font-size: 1.875rem; line-height: 2rem; font-weight: 600; letter-spacing: -.025em; }
+  .nr-application-name p { margin-block-start: .25rem; font-size: .875rem; line-height: 1.25rem; color: var(--nr-muted); }
+  :is(.nr-company-logo.om-button, .nr-company-logo-preview) {
+    position: relative; display: grid; flex: none; place-items: center; padding: 0;
+    inline-size: max-content; min-inline-size: 3.5rem; max-inline-size: 6.5rem; block-size: 3.5rem;
+    border: 1px solid var(--nr-line); border-radius: .5rem; overflow: hidden; background: var(--nr-surface);
+  }
+  .nr-company-logo-image { display: block; inline-size: auto; block-size: calc(3.5rem - 2px); max-inline-size: calc(6.5rem - 2px); object-fit: contain; }
+  .nr-company-logo-empty { display: grid; place-items: center; gap: .2rem; padding-inline: .2rem; color: var(--nr-muted); font-size: .625rem; line-height: 1; }
+  .nr-company-logo-edit { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .48); color: white; opacity: 0; pointer-events: none; transition: opacity 140ms ease-out; }
+  .nr-company-logo:is(:hover, :focus-visible) .nr-company-logo-edit { opacity: 1; }
+  .nr-company-logo:focus-visible { outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .nr-company-logo-edit { transition: none; } }
+  @media (forced-colors: active) { .nr-company-logo-edit { background: Canvas; color: CanvasText; } }
+  @media not (forced-colors: active) {
+    .nr-application-status.om-badge--accent { --om-semantic-color-accent: #0e6477; }
+    .nr-application-status.om-badge--active { --om-badge-state-color: #6941a5; }
+    :root[data-om-theme='dark'] .nr-application-status.om-badge--accent { --om-semantic-color-accent: #93d6e2; }
+    :root[data-om-theme='dark'] .nr-application-status.om-badge--active { --om-badge-state-color: #cbb2fb; }
+  }
   .nr-application-properties {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

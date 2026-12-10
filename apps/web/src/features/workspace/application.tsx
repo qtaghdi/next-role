@@ -1,4 +1,5 @@
 import { Badge } from '@oddmash/ui/badge'
+import type { BadgeProps } from '@oddmash/ui/badge'
 import { Button } from '@oddmash/ui/button'
 import { EmptyState } from '@oddmash/ui/empty-state'
 import { Input } from '@oddmash/ui/input'
@@ -24,6 +25,16 @@ import { CompanyLogo, SubmissionPanel } from './documents'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
+const applicationStatusTones: Record<string, BadgeProps['tone']> = {
+  planned:'accent', submitted:'info', in_progress:'active', waiting:'warning', offer_review:'warning',
+  accepted:'success', final_fail:'danger', declined:'danger',
+}
+const ApplicationStatus = ({ status }: { status: string }) => (
+  <Badge className="nr-application-status whitespace-nowrap" tone={status.endsWith('_pass') ? 'success' : applicationStatusTones[status]}>
+    {statusLabel(status)}
+  </Badge>
+)
+
 export const WorkspaceList = ({ client }: ClientProps) => {
   const [params,setParams] = useSearchParams()
   const search = params.get('q') ?? ''
@@ -77,7 +88,7 @@ export const WorkspaceList = ({ client }: ClientProps) => {
           <tbody>{visible.map((row) => <tr key={row.id} className="nr-application-row">
             <th scope="row" className="min-w-36"><Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch:params.toString()}}>{row.company_name}</Link>
               {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
-            <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><Badge className="whitespace-nowrap" tone={['waiting','in_progress','final_pass'].includes(row.status) ? 'accent' : 'neutral'}>{statusLabel(row.status)}</Badge></td>
+            <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><ApplicationStatus status={row.status} /></td>
             <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
             <td className="px-2">{row.next_stage ? `${row.next_stage.label ?? kinds[row.next_stage.kind]} · ${displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}` : '—'}</td>
             {compare && <><td className="px-2">{row.education ?? '—'}</td><td className="px-2">{row.experience ?? '—'}</td>
@@ -293,9 +304,9 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
       <div className="nr-application-titlebar">
         <div className="nr-application-title">
           <CompanyLogo client={client} row={row} />
-          <div className="min-w-0 space-y-1">
-            <h1 className="text-3xl font-semibold tracking-tight">{row.company_name}</h1>
-            {row.title && <p className="text-sm text-muted">{row.title}</p>}
+          <div className="nr-application-name">
+            <h1>{row.company_name}</h1>
+            {row.title && <p>{row.title}</p>}
           </div>
         </div>
         <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>
@@ -304,7 +315,7 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
       </div>
       <dl className="nr-application-properties" aria-label="공고 속성">
         <ApplicationProperty title="상태" icon={CircleDot}>
-          <Badge>{statusLabel(row.status)}</Badge>{row.archived_at && <span className="text-muted">보관됨</span>}
+          <ApplicationStatus status={row.status} />{row.archived_at && <span className="text-muted">보관됨</span>}
         </ApplicationProperty>
         <ApplicationProperty title="마감" icon={CalendarDays}>
           {row.deadline_on || row.deadline_at ? displayDate(row.deadline_on,row.deadline_at) : <span className="text-muted">미정</span>}

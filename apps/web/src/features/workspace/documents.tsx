@@ -1,7 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from '../../platform/desktop'
-import { Download, ExternalLink, Files, FolderOpen, Pencil } from 'lucide-react'
-import { Avatar } from '@oddmash/ui/avatar'
+import { Download, ExternalLink, Files, FolderOpen, ImageOff, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
 import { useEffect,useId,useState } from 'react'
@@ -166,7 +165,14 @@ const useFilePreview = (file: File | null) => {
   return preview?.file === file ? preview.url : undefined
 }
 
-export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row: Pick<Detail,'id'|'revision'|'company_name'>; editable?: boolean }) => {
+const LogoArtwork = ({ src, fallback = '로고 없음' }: { src?: string; fallback?: string }) => {
+  const [failedSrc,setFailedSrc] = useState<string>()
+  return src && src !== failedSrc
+    ? <img className="nr-company-logo-image" src={src} alt="" onError={() => setFailedSrc(src)} />
+    : <span className="nr-company-logo-empty"><Icon icon={ImageOff} />{src ? '표시 안 됨' : fallback}</span>
+}
+
+export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id'|'revision'|'company_name'> }) => {
   const query = useWorkspaceQuery(client,'workspace_logo',z.string().nullable(),{target_id:row.id})
   const [image,setImage] = useState<LogoImage | null>(null)
   const [open,setOpen] = useState(false)
@@ -199,9 +205,8 @@ export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row:
   const current = image?.key === query.data ? image : null
   const currentUrl = current && 'url' in current ? current.url : undefined
   const imageError = current && 'error' in current ? current.error : null
-  const initial = Array.from(row.company_name.trim())[0] ?? '?'
-  const logo = <Avatar src={currentUrl} className="size-10! rounded-lg! [&>img]:object-contain!">{initial}</Avatar>
-  if (!editable) return logo
+  const loading = query.isPending || Boolean(query.data && !current)
+  const fallback = query.error || imageError ? '표시 안 됨' : loading ? '불러오는 중' : '로고 없음'
   return <>
     <Dialog open={open} onOpenChange={(next) => {
       if (mutation.isPending) return
@@ -212,8 +217,9 @@ export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row:
       setOpen(next)
     }}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="ghost" aria-label="회사 로고 편집" title="회사 로고 편집" className="shrink-0 gap-1 rounded-lg! p-0! pe-1!">
-          {logo}<Icon icon={Pencil} className="size-3 text-muted" />
+        <Button variant="ghost" aria-label="회사 로고 편집" className="nr-company-logo" data-om-motion="none">
+          <LogoArtwork src={currentUrl} fallback={fallback} />
+          <span className="nr-company-logo-edit" aria-hidden="true"><Icon icon={Pencil} /></span>
         </Button>
       </DialogTrigger>
       <DialogContent className="space-y-4">
@@ -222,11 +228,12 @@ export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row:
           <DialogDescription className="text-sm text-muted">같은 회사의 다른 공고에도 적용돼요.</DialogDescription>
         </div>
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar src={change?.kind === 'remove' ? undefined : stagedUrl ?? currentUrl} label="회사 로고 미리보기"
-            className="size-14! rounded-lg! [&>img]:object-contain!">{initial}</Avatar>
+          <div className="nr-company-logo-preview" role="img" aria-label="회사 로고 미리보기">
+            <LogoArtwork src={change?.kind === 'remove' ? undefined : stagedUrl ?? currentUrl} fallback={change?.kind === 'remove' ? '로고 없음' : fallback} />
+          </div>
           <div className="min-w-0">
             <p className="break-words text-sm font-medium">{row.company_name}</p>
-            <p className="nr-logo-state text-xs text-muted">{change?.kind === 'remove' ? '저장하면 기본 이미지로 돌아가요.' : change?.kind === 'replace' ? '선택한 이미지 미리보기' : query.isPending || (query.data && !current) ? '현재 로고 확인 중…' : query.data ? '현재 로고' : '등록된 로고 없음'}</p>
+            <p className="nr-logo-state text-xs text-muted">{change?.kind === 'remove' ? '저장하면 등록된 로고가 없어져요.' : change?.kind === 'replace' ? '선택한 이미지 미리보기' : currentUrl ? '현재 로고' : fallback}</p>
           </div>
         </div>
         <form className="space-y-4" onSubmit={(event) => {
