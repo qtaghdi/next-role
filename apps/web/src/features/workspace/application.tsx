@@ -168,10 +168,10 @@ const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { ro
   const save = (payload: Payload) => mutation.mutateAsync({ op:'save_checklist',payload })
   return <div className="space-y-3">
     <ul className="list-none space-y-2 p-0">
-      {items.map((item) => <li className="flex flex-wrap items-center justify-between gap-2" key={item.id}>
-        <label className="flex items-center gap-2"><Checkbox checked={item.checked} disabled={mutation.isPending}
-          onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} />{item.label}</label>
-        <div className="flex gap-2">
+      {items.map((item) => <li className="nr-checklist-row" key={item.id}>
+        <label className="flex min-w-0 items-center gap-2"><Checkbox checked={item.checked} disabled={mutation.isPending}
+          onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>
+        <div className="nr-checklist-actions">
           <Fold title="이름 수정"><SaveForm pending={mutation.isPending} text="수정 저장"
             onSubmit={(form) => void save({ id:item.id,label:readText(form,'label') }).catch(() => undefined)}>
             <Field name="label" label="항목" required defaultValue={item.label} />
@@ -235,7 +235,7 @@ const QuestionForm = ({ client,row,stage,question }: ClientProps & { row: Detail
 const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Detail }) => {
   const cancel = useWorkspaceMutation(() => change(client,row,'cancel_stage',{id:stage.id}))
   const interview = stage.kind.startsWith('interview') || stage.kind === 'final_interview'
-  return <article className="nr-stage space-y-3 border-b border-line pb-4">
+  return <article className="nr-stage space-y-3">
     <h3 className="text-base font-semibold">{stage.label ?? kinds[stage.kind]} {stage.attempt_no > 1 && `· 시도 ${stage.attempt_no}`}</h3>
     <p className="text-sm text-muted">{displayDate(stage.planned_on,stage.starts_at)}{stage.ends_at && ` ~ ${displayDate(null,stage.ends_at)}`} · {label(formats,stage.format)} · {label(activities,stage.activity)}{stage.result && ` · ${label(results,stage.result)}`}</p>
     {stage.venue && <p>{stage.venue}</p>}{stage.join_url && <External url={stage.join_url}>접속 링크</External>}

@@ -88,7 +88,23 @@
   .nr-event-icon { inline-size: .875rem; block-size: .875rem; flex: none; margin-block-start: .1rem; color: var(--nr-muted); }
   .nr-event-name { display: block; font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
   .nr-event-meta { display: block; margin-block-start: .15rem; color: var(--nr-muted); font-size: .75rem; }
-  .nr-detail { max-inline-size: 51rem; display: grid; gap: 1.5rem; }
+  .nr-detail { max-inline-size: 51rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; overflow-wrap: anywhere; }
+  .nr-detail :is(.nr-reading-section, .nr-stage, .nr-field, .nr-fold, .nr-fold > *) { min-inline-size: 0; }
+  .nr-field :is(.om-input, .om-textarea, .om-select, .om-select-dropdown) { min-inline-size: 0; max-inline-size: 100%; }
+  .nr-fold.om-accordion { border-block-end: 0; }
+  .nr-fold.om-accordion > summary {
+    display: flex; align-items: center; gap: .3rem; padding: .4rem .35rem; border-radius: .375rem; list-style: none;
+  }
+  .nr-fold > summary::-webkit-details-marker { display: none; }
+  .nr-fold.om-accordion > summary:hover { background: var(--nr-soft); }
+  .nr-fold.om-accordion > .om-accordion-content > div { padding: .5rem .35rem .75rem; }
+  .nr-fold-icon { inline-size: .9rem; block-size: .9rem; flex: none; color: var(--nr-muted); }
+  .nr-fold[open] > summary .nr-fold-icon { transform: rotate(90deg); }
+  .nr-checklist-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem .75rem; }
+  .nr-checklist-actions { display: flex; max-inline-size: 100%; align-items: flex-start; gap: .25rem; }
+  .nr-checklist-row:has(> .nr-checklist-actions > .nr-fold[open]) .nr-checklist-actions { inline-size: 100%; }
+  .nr-checklist-actions .nr-fold[open] { flex: 1 1 auto; }
+  .nr-stage + .nr-stage { border-block-start: 1px solid var(--nr-line); padding-block-start: .875rem; }
   .nr-crumbs { color: var(--nr-muted); font-size: .8125rem; }
   .nr-crumbs > ol { gap: .5rem; }
   .nr-crumbs > ol > li + li { display: inline-flex; min-inline-size: 0; align-items: center; gap: .5rem; border: 0; padding-inline-start: 0; }

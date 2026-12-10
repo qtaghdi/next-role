@@ -6,6 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Select } from '@oddmash/ui/select'
 import { Input } from '@oddmash/ui/input'
 import { Textarea } from '@oddmash/ui/textarea'
+import { ChevronRight } from 'lucide-react'
 import { useId } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
@@ -18,18 +19,18 @@ export const QueryMessage = ({ pending, error, retry }: { pending: boolean; erro
 
 export const Field = ({ label, ...props }: { label: string } & Omit<ComponentProps<typeof Input>, 'id'>) => {
   const id = useId()
-  return <label htmlFor={id} className="grid gap-1.5 text-sm font-medium">{label}<Input {...props} id={id} /></label>
+  return <label htmlFor={id} className="nr-field grid min-w-0 gap-1.5 text-sm font-medium">{label}<Input {...props} id={id} /></label>
 }
 export const Note = ({ label, ...props }: { label: string } & Omit<ComponentProps<typeof Textarea>, 'id'>) => {
   const id = useId()
-  return <label htmlFor={id} className="grid gap-1.5 text-sm font-medium">{label}<Textarea {...props} rows={props.rows ?? 3} id={id} /></label>
+  return <label htmlFor={id} className="nr-field grid min-w-0 gap-1.5 text-sm font-medium">{label}<Textarea {...props} rows={props.rows ?? 3} id={id} /></label>
 }
 export const Choice = ({ name, label, options, defaultValue }: {
   name: string; label: string; options: [string, string][]; defaultValue?: string | null
 }) => {
   const id = useId()
   const initialValue = options.some(([value]) => value === defaultValue) ? defaultValue : options[0]?.[0]
-  return <label htmlFor={id} className="grid min-w-0 gap-1.5 text-sm font-medium">{label}
+  return <label htmlFor={id} className="nr-field grid min-w-0 gap-1.5 text-sm font-medium">{label}
     <Select key={initialValue} id={id} aria-label={label} name={name} defaultValue={initialValue ?? undefined}
       placeholder="선택" options={options.map(([value, text]) => ({ value, label:text }))} />
   </label>
@@ -44,7 +45,10 @@ export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', 
 </form>
 
 export const Fold = ({ title, children }: { title: string; children: ReactNode }) =>
-  <Accordion summary={title}>{children}</Accordion>
+  <Accordion className="nr-fold" data-om-motion="none"
+    summary={<><ChevronRight aria-hidden="true" className="nr-fold-icon" /><span>{title}</span></>}>
+    {children}
+  </Accordion>
 
 export const ConfirmDelete = ({ label, title, detail, disabled, onConfirm }: {
   label: string; title: string; detail: string; disabled?: boolean; onConfirm: () => void
