@@ -2,7 +2,7 @@
 
 ## 공통
 
-SQLite STRICT 테이블을 사용한다. 키는 서버에서 생성하는 UUID TEXT다. 쓰기 대상마다 수정 시각과 정수 revision(1부터 증가)을 둔다. UTC 시각은 밀리초 정수, 날짜만 기록하는 값은 검증된 YYYY-MM-DD 문자열이다. nullable 필드에 빈 문자열을 저장하지 않는다. 금액은 정수 KRW, 예상 연봉은 하한·상한 중 하나만 알면 하나만 저장하며 최소 0, 둘 다 있으면 하한 ≤ 상한. 한국어 화면은 ko-KR, 일정 기준은 Asia/Seoul 고정이다.
+SQLite STRICT 테이블을 사용한다. 키는 Rust에서 생성하는 UUID TEXT다. 쓰기 대상마다 수정 시각과 정수 revision(1부터 증가)을 둔다. UTC 시각은 밀리초 정수, 날짜만 기록하는 값은 검증된 YYYY-MM-DD 문자열이다. nullable 필드에 빈 문자열을 저장하지 않는다. 금액은 정수 KRW, 예상 연봉은 하한·상한 중 하나만 알면 하나만 저장하며 최소 0, 둘 다 있으면 하한 ≤ 상한. 한국어 화면은 ko-KR, 일정 기준은 Asia/Seoul 고정이다.
 
 ## 테이블
 
@@ -18,7 +18,7 @@ SQLite STRICT 테이블을 사용한다. 키는 서버에서 생성하는 UUID T
 | documents | id, name, type, archived_at?, created_at, updated_at, revision. type = resume/cover_letter/portfolio/other. |
 | document_versions | id, document_id, version_no, label?, blob_id?, external_url?, commit_sha?, created_at. UNIQUE(document_id,version_no). blob 또는 URL 중 정확히 하나. SHA(40/64자리 hex)는 URL이 있을 때만 허용한다. |
 | submissions | id, application_id, document_version_id, linked_at. UNIQUE(application_id,document_version_id). |
-| blobs | id, relative_path UNIQUE, sha256, byte_length, content_type, created_at. 파일 경로는 서버가 정한다. |
+| blobs | id, relative_path UNIQUE, sha256, byte_length, content_type, created_at. 파일 경로는 Rust가 정한다. |
 | import_sources / import_links | sources(id, source_key UNIQUE, schema_version, created_at), links(source_id, external_id, entity_kind, entity_id, fingerprint, revision_at_import). UNIQUE(source_id,external_id,entity_kind). 원본 ID로만 중복 판정. |
 | schema_migrations | version PK, checksum, applied_at. 이미 적용한 SQL 파일은 수정하지 않는다. |
 
@@ -27,7 +27,7 @@ SQLite STRICT 테이블을 사용한다. 키는 서버에서 생성하는 UUID T
 ## 상태와 일정
 
 - intent는 reviewing/planned. 실제 지원은 날짜 submitted_on의 존재로 결정한다. 상태 선택은 지원 전 의향, 지원 기록, 전형 결과, 최종 결과 중 해당 사실을 편집한다. 이관일을 지원일로 대체하지 않는다.
-- kind는 document, screening_call, coding_test, assignment, interview_1, interview_2, interview_3_plus, final_interview, offer_discussion, other. other는 자체 label을 요구한다. attempt_no는 서버가 해당 종류 내에서 1씩 늘린다. 전형 결과는 pass/fail/no_show/withdrawn 또는 null, activity는 planned/waiting/completed/canceled. pass/fail/no_show가 있으면 completed, withdrawn이면 completed 또는 canceled. 일정만 추가해도 결과는 null이다. 일정의 유무와 전형 결과는 독립적이다. 기록 정정은 해당 행 수정이며 재응시는 새 행이다.
+- kind는 document, screening_call, coding_test, assignment, interview_1, interview_2, interview_3_plus, final_interview, offer_discussion, other. other는 자체 label을 요구한다. attempt_no는 Rust가 해당 종류 내에서 1씩 늘린다. 전형 결과는 pass/fail/no_show/withdrawn 또는 null, activity는 planned/waiting/completed/canceled. pass/fail/no_show가 있으면 completed, withdrawn이면 completed 또는 canceled. 일정만 추가해도 결과는 null이다. 일정의 유무와 전형 결과는 독립적이다. 기록 정정은 해당 행 수정이며 재응시는 새 행이다.
 - 지원 최종 decision은 pass/fail 또는 null. disposition은 none/withdrawn/offer_review/accepted/declined/closed. offer_review·accepted·declined는 decision=pass일 때만 가능, withdrawn은 decision=null일 때만 가능하다. decision=fail이면 none/closed만 가능. 날짜 미확인은 null을 허용하고, 알려진 disposition 날짜가 decision 날짜보다 앞설 수 없다. 통상 제출 기록이 없는 공고에는 최종 결과가 없어야 하며, 이관에서 지원일 없이 명시 결과가 있으면 원본 출처를 표시하는 submission_evidence=notion_explicit가 필요하다. 이 예외는 운영 UI에서 빈 지원일을 고쳐 통합할 수 있게 한다.
 - 목록 상태 우선순위. ① 입사 확정 / 오퍼 거절 / 오퍼 검토 / 지원 철회 → ② 최종 합격 / 불합격 → ③ 종료 → ④ 실제 활동이 남은 전형 중 waiting(결과 대기) 또는 planned(전형 진행) → ⑤ 마지막 결정된 단계가 통과면 서류 합격·코딩 테스트 합격·과제 합격·1/2/3차+ 면접 합격·최종 면접 합격, 전형에서만 탈락한 경우에는 전형 결과 상세를 보여주고 전체 불합격을 추정하지 않는다 → ⑥ 지원 완료 / 지원 예정 / 검토 중. 지원일 미상 이관 예외는 evidence로 ④~⑥에서 지원 완료 취급한다. 동일 우선순위 내 결정된 전형은 decided_on 있는 것 우선, 내림차순 후 created_at, id 순. 진행 전형에 기다리는 결과가 하나라도 있으면 결과 대기가 전형 진행에 우선한다. 보관은 이 계산과 분리한다. 근거 없는 레거시 상태는 원문으로만 보존한다.
 - 날짜만 지정한 마감은 한국 시간 그날이 끝날 때까지 유효하다. 정렬 키와 지난 마감 판정은 다음 날 00:00(경계 포함 이후에는 지남)으로 계산한다. 일시 마감은 해당 순간부터 지남으로 처리한다. 캘린더에는 정렬 키가 아니라 원래 날짜의 셀에 올린다. 마감 null은 활성 마감 목록에서 숨기고 공고 전체에서는 마지막으로 둔다.

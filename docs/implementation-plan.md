@@ -4,20 +4,20 @@
 
 ## NR-01 공고를 등록하고 다시 찾기
 
-**목표**. 깨끗한 clone에서 설치, 개발 실행, 빈 공고 목록, 공고 추가, 상세 페이지 이동, 새로고침·서버 재시작 후 조회까지 이어진다.
+**목표**. 깨끗한 clone에서 Mac용 앱 개발 실행, 빈 공고 목록, 공고 추가, 상세 이동, 앱 종료 후 재실행·재조회까지 이어진다.
 
-1. pnpm workspace와 TS 설정을 만든다. apps/web에 React/Vite 및 홈·공고·상세 라우트, apps/server에 Fastify 및 health, packages/contracts에 company/create DTO를 둔다. 루트에 Node/pnpm 고정과 install, dev, build, start, lint, typecheck, test 스크립트를 만든다.
-2. 임시 데이터 루트와 Node 내장 SQLite 연결을 설정하고 schema_migrations, companies, applications, checklist_items의 최초 SQL migration을 작성한다. SQLite 초기화는 멱등적으로 하고 서로 다른 데이터 루트가 섞이지 않는 테스트를 추가한다.
-3. API POST /applications, GET /applications, GET /applications/:id를 구축한다. 회사명 단독으로 공고를 만들고, 지원 체크리스트 세 개를 같은 트랜잭션에 생성한다. 얇은 폼에 회사명, 공고명, 공고 링크를 노출한다. 잘못된 URL에는 필드 메시지, 서버 오류에는 입력 유지, 성공에는 상세 이동이 있어야 한다.
-4. 운영 빌드는 127.0.0.1의 한 출처에서 serving한다. 네트워크 요청과 영구 파일은 합성 데이터만 사용한다. 잠긴 DB, 잘못된 출처, 빈 DB, 중복 제출 폼, 공고 새로고침, 서버 재시작, 좁은 폭 및 키보드 경로를 검증한다.
+1. pnpm/Cargo workspace에 Tauri 2 기본 앱과 UI를 만든다. @oddmash/ui의 배포본 공개 경로로 토큰·버튼·입력·다이얼로그를 적용한다. 웹 fixture는 브라우저 테스트에서만 활성화한다. Node/pnpm/Rust 각 버전과 lockfile을 고정한다.
+2. core·storage crate를 만들고 첫 schema migration과 임시 SQLite을 연결한다. 공고 추가와 체크리스트 생성은 한 트랜잭션이다. 업무 규칙과 실제 SQL을 분리하고 서로 다른 데이터 루트가 섞이지 않는 테스트를 추가한다.
+3. applications_list/get/create IPC와 typed client를 구현한다. 회사명은 필수, 공고명과 URL은 선택. URL 검증, 저장 실패 시 입력 보존, 저장 후 상세 이동을 검증한다. Rust DTO와 생성된 TS 파일이 일치하는지 체크한다.
+4. Boundra pilot에 applications 도메인 하나를 등록한다. 앱 셸의 public import가 통과하고 내부 경로 import 합성 예제가 차단되는지 확인한다. 실제 포함 파일 수와 CI의 구성도 확인한다.
+5. Tauri dev와 Mac 번들에서 공고 등록·재조회, 키보드와 창 크기 변경, 앱 스레드 밖의 DB 작업, 운영 번들에 UI 개발 포트가 필요 없는지를 검증한다. 설치본 크기·실행 시 RSS·첫 실행 시간을 대상 Mac에서 기준값으로 기록한다.
 
 **완료 조건**
 
-- 고정한 Node/pnpm과 lockfile만으로 새 환경에서 설치·빌드 가능하다.
-- 빈 목록에서 키보드만으로 합성 공고 추가, 상세 이동, 뒤로가기, 재실행 후 재조회가 가능하다.
-- 수정된 URL이 유효하지 않을 때 데이터가 저장되지 않으며 입력은 남는다.
-- 시딩은 합성 테스트 환경에서만 실행하고 기본 사용자 DB는 비어 있다.
-- 테스트 DB 및 준비한 파일이 Git 상태에 나타나지 않는다.
+- 고정한 Node/pnpm/Rust와 Xcode Command Line Tools로 의존성 설치, 개발 실행, Apple Silicon Mac 번들 빌드가 가능하다.
+- 키보드로 합성 공고 추가 → 상세 이동 → 다시 실행 → 저장값 조회가 가능하다. 잘못된 링크와 저장 실패는 사라지지 않는 필드 오류로 확인할 수 있다.
+- 설치본에는 개발용 Vite 서버, 별도 HTTP API/Node 프로세스, Boundra 런타임이 필요 없다. 브라우저 테스트만으로 WKWebView 검증을 대체하지 않는다.
+- TS 경계 검증은 의도된 경로를 실제 스캔하고 Rust core는 Tauri 및 rusqlite에 의존하지 않는다. 실제 사용자 DB 및 파일은 Git·CI에 들어가지 않는다.
 
 ## 구현 순서와 게이트
 
@@ -29,7 +29,7 @@
 | NR-05 지원·전형 통계 | 지원일 코호트, JSON 집계, 막대·분수·미결정 | 모든 확정 없음/일부 진행/확정 0%/중복 시도/오퍼 거절/보관 포함/지원일 미상 필터 |
 | NR-06 백업·복원 | 온라인 백업, 검증, 오프라인 복원 및 복구 가이드 | 작동 중 백업 후 파일 체크섬 일치, 손상된 backup 거부, 복원 후 공고/제출 파일/통계 동일 |
 | NR-07 이관 및 전환 | 추출·검사·반입 도구, dry-run 비교, 실제 전환 체크리스트 | 온전한 합성 snapshot과 누락 snapshot 검증, 실제 반입 전에 읽기 범위·dry-run 확인, 통계와 제출본 검증 |
-| NR-08 일상 사용 검수 | 정보 밀도, 키보드와 반응형, 설치·운영 문서 | 홈→공고→전형→결과→통계→백업 완주, 반복 안내 문구 제거, 새 clone에서 직접 실행 |
+| NR-08 일상 사용 검수 | 정보 밀도, 키보드와 반응형, 설치·운영 문서 | 홈→공고→전형→결과→통계→백업 완주, 반복 안내 문구 제거, 새 clone에서 Mac 번들 직접 실행 |
 
 NR-02에서는 마감이 달력에 먼저 보이고 전형 데이터 연결은 NR-03에서 완성한다. NR-04·05는 NR-03 계약이 안정되면 서로 독립적으로 진행 가능하다. NR-06 완료 전 운영 파일을 쓰지 않으며 NR-07은 NR-03~06의 모델과 복구 경로를 확인하고 진행한다. 첫 커밋에는 제품 코드·CI·이슈가 아니라 이 문서만 포함한다.
 
@@ -37,13 +37,14 @@ NR-02에서는 마감이 달력에 먼저 보이고 전형 데이터 연결은 N
 
 | 명령 | 예상 기능 |
 | --- | --- |
-| pnpm install --frozen-lockfile | lockfile대로 설치 |
-| pnpm dev | 로컬 Vite + API 시작, 웹 127.0.0.1:4311 |
-| pnpm build / pnpm start | 운영 번들 생성 및 실행, 127.0.0.1:4310 |
-| pnpm lint / pnpm typecheck / pnpm test | 정적 검증, 도메인·API·SQLite 테스트 |
-| pnpm test:e2e | 합성 fixture 기반 실제 브라우저 주요 경로 |
-| pnpm backup -- --out PATH / pnpm restore -- --from PATH | 로컬 백업·복원 |
-| pnpm import:notion -- extract / pnpm import:notion -- dry-run / pnpm import:notion -- apply / pnpm import:notion -- verify | 로컬 이관 단계. 상세 옵션·사용 예시는 최초 동작 구현 때 README에 기록 |
+| pnpm install --frozen-lockfile | JS lockfile대로 설치. Rust 의존성은 Cargo.lock 사용 |
+| pnpm dev / pnpm build | Tauri dev 실행 / Mac 앱 번들 빌드. pnpm dev:web은 UI fixture 전용 |
+| pnpm lint / pnpm typecheck / pnpm test | TS 정적·단위 검증 및 IPC mock 계약 검증 |
+| pnpm verify:boundaries / pnpm verify:ipc | Boundra report의 스캔·정책 검사, 생성된 TS IPC DTO 일치 확인 |
+| cargo fmt --all -- --check / cargo clippy --workspace --all-targets -- -D warnings / cargo test --workspace | Rust 포맷, lint, 도메인·저장소 테스트 |
+| pnpm test:e2e | 합성 fixture 브라우저 UI 주요 경로. 실제 파일 선택/IPC는 Mac Tauri 별도 확인 |
+| cargo run -p next-role-cli -- backup --out PATH / cargo run -p next-role-cli -- restore --from PATH | 로컬 백업·복원 |
+| cargo run -p next-role-cli -- import-notion extract / dry-run / apply / verify | 이관 단계. 하위 명령별 옵션은 구현 시 가이드에 기록 |
 
 ## 검증 표본
 
@@ -51,12 +52,12 @@ NR-02에서는 마감이 달력에 먼저 보이고 전형 데이터 연결은 N
 | --- | --- |
 | KST 자정, 월~일, 문자열 날짜만, 시간 경계 | 도메인 단위. 날짜 마감은 원래 날짜에 표시하고 다음 날 00:00에 지난 마감이 된다. |
 | 2차 탈락 → 재시도 대기 → 재시도 통과, 최종 면접만 통과, 오퍼 거절 | 도메인 단위. 0/1 → 0/1 → 1/1. 최종 면접만으로 지원 전체 확정 없음. 오퍼 거절은 합격 유지. |
-| 두 탭에서 같은 revision으로 편집, 저장 실패, 필터 전환 | API 및 브라우저. 늦은 쓰기는 409, 입력 보존, 오래된 검색 응답 무시. |
-| 저장 공간 부족, 초기화 실패, 잘못된 파일·출처 | 저장/API. 쓰기 전후 무결성 유지, 오류 메시지에 민감 정보 없음. |
+| 두 탭에서 같은 revision으로 편집, 저장 실패, 필터 전환 | IPC 및 화면. 늦은 쓰기는 409, 입력 보존, 오래된 검색 응답 무시. |
+| 저장 공간 부족, 초기화 실패, 잘못된 파일·출처 | 저장/IPC. 쓰기 전후 무결성 유지, 오류 메시지에 민감 정보 없음. |
 | 같은 해시 이관 두 번, 로컬 수정 중 원본 수정, 누락·손상 스냅샷 | CLI. 재실행 중복 0, 충돌 원본 보존, 검증 실패 시 원본 대상 미수정. |
 | 라이트/다크, 320px와 데스크톱, 한국어 IME, 모션 감소 및 키보드 | 브라우저 및 수동. 색 외 텍스트 구분, 레이아웃/포커스/오류·성공 피드백 확인. |
 | 공고의 체크리스트 완료와 최종 합격 입력 | e2e. 완료만으로 지원일·통계를 바꾸지 않고, 날짜·합격을 따로 저장하면 통계 반영. |
 
 ## 사용 전 완료 조건
 
-빌드 및 단위·통합·E2E 테스트 통과, 데이터 없는 통계와 주요 상호작용의 실제 브라우저 확인, 로컬 백업 복원 성공, 이관 원본과 실공고·결과 관계·파일 일치 보고가 필요하다. 자료 손실·중복·통계 왜곡·외부 네트워크 노출은 출시 차단이다. 결과 보고에는 확인한 커밋, 명령, 테스트 기기/브라우저, 승인되지 않았거나 미검증인 작업을 따로 적는다. 이 순서에서 첫 1차 수용 기준은 실제 개발자가 저장소만 보고 NR-01을 시작하고 끝낼 수 있는 것이다.
+빌드 및 단위·통합·E2E 테스트 통과, 데이터 없는 통계와 주요 상호작용의 실제 브라우저 확인, 로컬 백업 복원 성공, 이관 원본과 실공고·결과 관계·파일 일치 보고가 필요하다. 자료 손실·중복·통계 왜곡·설치본의 별도 HTTP 서버 또는 불필요한 IPC 권한 노출은 출시 차단이다. 결과 보고에는 확인한 커밋, 명령, 테스트 기기/브라우저, 승인되지 않았거나 미검증인 작업을 따로 적는다. 이 순서에서 첫 1차 수용 기준은 실제 개발자가 저장소만 보고 NR-01을 시작하고 끝낼 수 있는 것이다.
