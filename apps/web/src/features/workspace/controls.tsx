@@ -2,6 +2,7 @@ import { Accordion } from '@oddmash/ui/accordion'
 import { Alert } from '@oddmash/ui/alert'
 import { InlineLoading } from '@oddmash/ui/inline-loading'
 import { Button } from '@oddmash/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
 import { Select } from '@oddmash/ui/select'
 import { Input } from '@oddmash/ui/input'
 import { Textarea } from '@oddmash/ui/textarea'
@@ -44,3 +45,19 @@ export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', 
 
 export const Fold = ({ title, children }: { title: string; children: ReactNode }) =>
   <Accordion summary={title}>{children}</Accordion>
+
+export const ConfirmDelete = ({ label, title, detail, disabled, onConfirm }: {
+  label: string; title: string; detail: string; disabled?: boolean; onConfirm: () => void
+}) => <Dialog>
+  <DialogTrigger asChild><Button size="sm" variant="ghost" disabled={disabled}>{label}</Button></DialogTrigger>
+  <DialogContent role="alertdialog" className="space-y-4">
+    <div>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogDescription className="break-words text-sm text-muted">{detail}</DialogDescription>
+    </div>
+    <div className="flex flex-wrap justify-end gap-2">
+      <DialogClose asChild><Button size="sm" variant="secondary">취소</Button></DialogClose>
+      <DialogClose asChild><Button size="sm" onClick={onConfirm}>삭제</Button></DialogClose>
+    </div>
+  </DialogContent>
+</Dialog>

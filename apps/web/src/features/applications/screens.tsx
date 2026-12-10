@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { z } from 'zod'
 import { applicationFormSchema } from './model'
 import type { ApplicationForm, ApplicationGateway } from './model'
+import { ApplicationBreadcrumb, useApplicationListSearch } from '../workspace/presentation'
 
 const listKey = ['applications'] as const
 type GatewayProps = { gateway: ApplicationGateway }
@@ -42,6 +43,7 @@ export const ApplicationList = ({ gateway }: GatewayProps) => {
 
 export const ApplicationCreate = ({ gateway }: GatewayProps) => {
   const navigate = useNavigate()
+  const listSearch = useApplicationListSearch()
   const queryClient = useQueryClient()
   const pendingRequest = useRef<{ fingerprint: string; id: string } | null>(null)
   const {
@@ -60,12 +62,13 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
     },
     onSuccess: (id) => {
       void queryClient.invalidateQueries({ queryKey: listKey })
-      void navigate(`/applications/${id}`)
+      void navigate(`/applications/${id}`, { state:{ listSearch } })
     },
   })
 
   return (
     <section className="max-w-xl space-y-6">
+      <ApplicationBreadcrumb current="공고 추가" />
       <h1 className="text-3xl font-semibold">공고 추가</h1>
       <form className="space-y-5" noValidate onSubmit={handleSubmit(async (values) => {
         try { await mutation.mutateAsync(values) } catch { /* Error is rendered below. */ }
@@ -88,7 +91,7 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
         {mutation.isError && <p role="alert">{mutation.error.message}</p>}
         <div className="flex items-center gap-4">
           <Button type="submit" disabled={isSubmitting}>{isSubmitting ? '저장 중…' : '저장'}</Button>
-          <Link to="/applications" className="underline underline-offset-4">취소</Link>
+          <Link to={{ pathname:"/applications",search:listSearch }} className="underline underline-offset-4">취소</Link>
         </div>
       </form>
     </section>
@@ -108,6 +111,7 @@ export const ApplicationDetails = ({ gateway }: GatewayProps) => {
   const row = result.data
   return (
     <article className="space-y-7">
+      <ApplicationBreadcrumb current={row.company_name} />
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold">{row.company_name}</h1>
         {row.title && <p>{row.title}</p>}

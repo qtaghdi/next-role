@@ -1,8 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from '../../platform/desktop'
-import { Download, ExternalLink, Files, FolderOpen } from 'lucide-react'
+import { Download, ExternalLink, Files, FolderOpen, Pencil } from 'lucide-react'
+import { Avatar } from '@oddmash/ui/avatar'
 import { Button } from '@oddmash/ui/button'
-import { useEffect,useState } from 'react'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
+import { useEffect,useId,useState } from 'react'
 import { Link } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -41,10 +43,14 @@ const getFile = (form: FormData) => {
   if (!(file instanceof File) || !file.size) throw new Error('먼저 파일을 선택하세요.')
   return file
 }
+const logoTypes = ['image/png','image/jpeg','image/webp']
+const logoLimit = 1024 * 1024
+const logoTypeHelp = '1 MiB 이하의 PNG·JPEG·WebP만 올릴 수 있어요.'
+
 async function upload(client: SupabaseClient, file: File, purpose: 'pdf'|'logo') {
-  const max = (purpose === 'pdf' ? 25 : 1) * 1024 * 1024
-  const allowed = purpose === 'pdf' ? ['application/pdf'] : ['image/png','image/jpeg','image/webp']
-  if (file.size > max || !allowed.includes(file.type)) throw new Error(purpose === 'pdf' ? '25 MiB 이하의 PDF만 올릴 수 있어요.' : '1 MiB 이하의 PNG·JPEG·WebP만 올릴 수 있어요.')
+  const max = purpose === 'pdf' ? 25 * 1024 * 1024 : logoLimit
+  const allowed = purpose === 'pdf' ? ['application/pdf'] : logoTypes
+  if (file.size > max || !allowed.includes(file.type)) throw new Error(purpose === 'pdf' ? '25 MiB 이하의 PDF만 올릴 수 있어요.' : logoTypeHelp)
   const bytes = new Uint8Array(await file.arrayBuffer())
   const text = new TextDecoder().decode(bytes.slice(0,12))
   const valid = file.type === 'application/pdf' ? text.startsWith('%PDF-')
@@ -141,31 +147,125 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
     <Link to="/documents" className="underline">새 버전 등록</Link>
   </section>
 }
+type LogoChange = { kind: 'replace'; file: File } | { kind: 'remove' }
+type LogoImage = { key: string; url: string } | { key: string; error: Error }
+
+const useFilePreview = (file: File | null) => {
+  const [preview,setPreview] = useState<{ file: File; url: string } | null>(null)
+  useEffect(() => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setPreview({file,url})
+    return () => URL.revokeObjectURL(url)
+  },[file])
+  return preview?.file === file ? preview.url : undefined
+}
+
 export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row: Pick<Detail,'id'|'revision'|'company_name'>; editable?: boolean }) => {
   const query = useWorkspaceQuery(client,'workspace_logo',z.string().nullable(),{target_id:row.id})
-  const [preview,setPreview] = useState<string | null>(null)
+  const [image,setImage] = useState<LogoImage | null>(null)
+  const [open,setOpen] = useState(false)
+  const [change,setChange] = useState<LogoChange | null>(null)
+  const [fileError,setFileError] = useState<Error | null>(null)
+  const [notice,setNotice] = useState('')
+  const fileHelpId = useId()
+  const stagedUrl = useFilePreview(change?.kind === 'replace' ? change.file : null)
   useEffect(() => {
+    const key = query.data
+    if (!key) return
     let active = true
-    let url: string | null = null
-    if (!query.data) { setPreview(null); return }
-    void download(client,query.data).then((blob) => {
-      if (!active || !['image/png','image/jpeg','image/webp'].includes(blob.type)) return
+    let url: string | undefined
+    void download(client,key).then((blob) => {
+      if (!active) return
+      if (!logoTypes.includes(blob.type)) throw new Error('저장된 로고를 이미지로 표시할 수 없어요.')
       url = URL.createObjectURL(blob)
-      setPreview(url)
-    }).catch(() => { if (active) setPreview(null) })
+      setImage({key,url})
+    }).catch(() => {
+      if (active) setImage({key,error:new Error('저장된 로고를 불러오지 못했어요.')})
+    })
     return () => { active=false; if (url) URL.revokeObjectURL(url) }
   },[client,query.data])
-  const mutation = useWorkspaceMutation(async (form: FormData | null) => {
-    const id = form ? await upload(client,getFile(form),'logo') : null
-    await documentChange(client,id ? 'finish_logo' : 'remove_logo',{ application_id:row.id,revision:row.revision,blob_id:id })
+  const mutation = useWorkspaceMutation(async (next: LogoChange) => {
+    const blobId = next.kind === 'replace' ? await upload(client,next.file,'logo') : null
+    await documentChange(client,next.kind === 'replace' ? 'finish_logo' : 'remove_logo',{
+      application_id:row.id,revision:row.revision,blob_id:blobId,
+    })
   })
-  return <div className="flex flex-wrap items-center gap-3">
-    {preview ? <img src={preview} alt="" className="size-10 rounded object-cover" /> : <span aria-hidden="true" className="grid size-10 place-items-center rounded border border-neutral-500/30">{Array.from(row.company_name)[0]}</span>}
-    {editable && <Fold title="로고 수정"><SaveForm pending={mutation.isPending} error={mutation.error} text="로고 저장" onSubmit={(form) => mutation.mutate(form)}
-      after={query.data && <Button onClick={() => mutation.mutate(null)}>로고 제거</Button>}>
-      <Field name="file" label="회사 로고 파일" type="file" accept="image/png,image/jpeg,image/webp" required />
-    </SaveForm></Fold>}
-  </div>
+  const current = image?.key === query.data ? image : null
+  const currentUrl = current && 'url' in current ? current.url : undefined
+  const imageError = current && 'error' in current ? current.error : null
+  const initial = Array.from(row.company_name.trim())[0] ?? '?'
+  const logo = <Avatar src={currentUrl} className="size-10! rounded-lg! [&>img]:object-contain!">{initial}</Avatar>
+  if (!editable) return logo
+  return <>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (mutation.isPending) return
+      setChange(null)
+      setFileError(null)
+      setNotice('')
+      mutation.reset()
+      setOpen(next)
+    }}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="ghost" aria-label="회사 로고 편집" title="회사 로고 편집" className="shrink-0 gap-1 rounded-lg! p-0! pe-1!">
+          {logo}<Icon icon={Pencil} className="size-3 text-muted" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="space-y-4">
+        <div className="space-y-1">
+          <DialogTitle>회사 로고</DialogTitle>
+          <DialogDescription className="text-sm text-muted">같은 회사의 다른 공고에도 적용돼요.</DialogDescription>
+        </div>
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar src={change?.kind === 'remove' ? undefined : stagedUrl ?? currentUrl} label="회사 로고 미리보기"
+            className="size-14! rounded-lg! [&>img]:object-contain!">{initial}</Avatar>
+          <div className="min-w-0">
+            <p className="break-words text-sm font-medium">{row.company_name}</p>
+            <p className="text-xs text-muted">{change?.kind === 'remove' ? '저장하면 기본 이미지로 돌아가요.' : change?.kind === 'replace' ? '선택한 이미지 미리보기' : query.isPending || (query.data && !current) ? '현재 로고 확인 중…' : query.data ? '현재 로고' : '등록된 로고 없음'}</p>
+          </div>
+        </div>
+        <form className="space-y-4" onSubmit={(event) => {
+          event.preventDefault()
+          if (!change || mutation.isPending) return
+          mutation.mutate(change,{onSuccess:() => {
+            setNotice(change.kind === 'replace' ? '회사 로고를 저장했어요.' : '회사 로고를 제거했어요.')
+            setChange(null)
+            setFileError(null)
+            setOpen(false)
+          }})
+        }}>
+          <Field name="file" label="이미지 파일" type="file" accept={logoTypes.join(',')} disabled={mutation.isPending}
+            aria-describedby={fileHelpId} aria-invalid={Boolean(fileError)} onChange={(event) => {
+              mutation.reset()
+              const file = event.target.files?.[0]
+              if (!file || !file.size || file.size > logoLimit || !logoTypes.includes(file.type)) {
+                setFileError(file ? new Error(logoTypeHelp) : null)
+                setChange(null)
+                event.target.value = ''
+                return
+              }
+              setFileError(null)
+              setChange({kind:'replace',file})
+            }} />
+          <p id={fileHelpId} className="text-xs text-muted">PNG·JPEG·WebP, 최대 1 MiB</p>
+          <ErrorMessage error={fileError ?? mutation.error ?? query.error ?? imageError} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {query.data && change?.kind !== 'remove' ? <Button variant="ghost" disabled={mutation.isPending} onClick={(event) => {
+              event.currentTarget.form?.reset()
+              setFileError(null)
+              mutation.reset()
+              setChange({kind:'remove'})
+            }}>로고 제거</Button> : <span />}
+            <div className="flex flex-wrap gap-2">
+              <DialogClose asChild><Button variant="secondary" disabled={mutation.isPending}>취소</Button></DialogClose>
+              <Button type="submit" disabled={!change || mutation.isPending}>{mutation.isPending ? '저장 중…' : '변경 저장'}</Button>
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+    <span role="status" className="sr-only">{notice}</span>
+  </>
 }
 export const fileForExport = download
 export const filenameForExport = saveFile

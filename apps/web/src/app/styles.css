@@ -89,7 +89,12 @@
   .nr-event-name { display: block; font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
   .nr-event-meta { display: block; margin-block-start: .15rem; color: var(--nr-muted); font-size: .75rem; }
   .nr-detail { max-inline-size: 51rem; display: grid; gap: 1.5rem; }
-  .nr-back { justify-self: start; color: var(--nr-muted); font-size: .8125rem; text-underline-offset: .2em; }
+  .nr-crumbs { color: var(--nr-muted); font-size: .8125rem; }
+  .nr-crumbs > ol { gap: .5rem; }
+  .nr-crumbs > ol > li + li { display: inline-flex; min-inline-size: 0; align-items: center; gap: .5rem; border: 0; padding-inline-start: 0; }
+  .nr-crumbs a { text-decoration: none; }
+  .nr-crumbs a:hover { text-decoration: underline; }
+  .nr-crumbs [aria-current='page'] { color: var(--nr-ink); font-weight: 600; overflow-wrap: anywhere; }
   .nr-reading-section { display: grid; align-content: start; gap: .875rem; padding-block-start: 1rem; border-block-start: 1px solid var(--nr-line); }
   .nr-deadlines { display: grid; gap: .625rem; }
   .nr-deadlines ul { border-block-start: 1px solid var(--nr-line); }
@@ -103,7 +108,14 @@
   .nr-table-wrap:focus-visible { outline: 2px solid var(--om-semantic-color-focus); outline-offset: 2px; }
   .nr-table { inline-size: 100%; min-inline-size: 40rem; text-align: start; font-size: .8125rem; }
   .nr-company-link { font-weight: 600; text-decoration: none; }
-  .nr-company-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .nr-application-row { position: relative; }
+  .nr-company-link::after { content: ""; position: absolute; inset: 0; }
+  .nr-application-row:is(:hover, :focus-within) .nr-company-link { text-decoration: underline; text-underline-offset: .2em; }
+  .nr-company-link:focus-visible { outline: none; }
+  .nr-company-link:focus-visible::after { outline: 2px solid var(--om-semantic-color-focus); outline-offset: -2px; }
+  .nr-row-chevron { inline-size: 2rem; color: var(--nr-muted); }
+  .nr-table-hint { color: var(--nr-muted); font-size: .75rem; }
+  @media (min-width: 48rem) { .nr-table-hint { display: none; } }
 
   @media (max-width: 36rem) {
     .nr-nav { gap: .1875rem; }

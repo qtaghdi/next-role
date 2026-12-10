@@ -59,11 +59,14 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       ], missing_dates:0,
     } })
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
-    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers: cors, json: request.postDataJSON().include_archived ? [] : [{
-      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role: null,region:null,
+    const application = {
+      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role:'프론트엔드',region:null,
       status:'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
       notes:null,tags:[],intent:'reviewing',submitted_on:null,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
-    }] })
+    }
+    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers:cors, json:request.postDataJSON().include_archived ? [] : [application] })
+    if (url.pathname === '/rest/v1/rpc/workspace_detail') return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:"합성 체크리스트",checked:false}],questions:[],outcome:null} })
+    if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
     return route.fulfill({ status: 404, headers: cors, json: { message: 'Unhandled synthetic endpoint' } })
   })
 
@@ -80,6 +83,47 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByText('표시할 보관 공고가 없어요.')).toBeVisible()
   await archive.press('ArrowLeft')
   await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+
+  const search = page.getByRole('searchbox',{ name:'공고 검색' })
+  await search.fill('합성')
+  await page.getByRole('cell',{ name:'프론트엔드',exact:true }).click({ force:true })
+  await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
+  const breadcrumb = page.getByRole('navigation',{ name:'현재 위치' })
+  await expect(breadcrumb.getByText('계정 연결 합성 공고')).toHaveAttribute('aria-current','page')
+  await breadcrumb.getByRole('link',{ name:'공고',exact:true }).click()
+  await expect(search).toHaveValue('합성')
+  await page.getByRole('link',{ name:'계정 연결 합성 공고' }).press('Enter')
+  await expect(page.getByRole('heading',{ name:'계정 연결 합성 공고' })).toBeVisible()
+  const editLogo = page.getByRole('button',{ name:'회사 로고 편집' })
+  await editLogo.click()
+  const logoDialog = page.getByRole('dialog',{ name:'회사 로고' })
+  const logoSave = logoDialog.getByRole('button',{ name:'변경 저장' })
+  await expect(logoSave).toBeDisabled()
+  const imageFile = logoDialog.getByLabel('이미지 파일')
+  await imageFile.setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('invalid')})
+  await expect(logoDialog.getByRole('alert')).toBeVisible()
+  await expect(logoSave).toBeDisabled()
+  await imageFile.setInputFiles({
+    name:'fixture.png',mimeType:'image/png',
+    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qV0AAAAASUVORK5CYII=','base64'),
+  })
+  await expect(logoDialog.getByText('선택한 이미지 미리보기')).toBeVisible()
+  await expect(logoSave).toBeEnabled()
+  await logoDialog.getByRole('button',{ name:'취소' }).click()
+  await expect(editLogo).toBeFocused()
+  await editLogo.click()
+  await expect(logoSave).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(editLogo).toBeFocused()
+  await page.getByRole('button',{ name:'삭제',exact:true }).click()
+  const confirm = page.getByRole('alertdialog',{ name:'체크리스트 항목을 삭제할까요?' })
+  await expect(confirm.getByText('합성 체크리스트')).toBeVisible()
+  await confirm.getByRole('button',{ name:'취소' }).click()
+  await expect(page.getByRole('checkbox',{ name:'합성 체크리스트' })).toBeVisible()
+  await page.goBack()
+  await expect(search).toHaveValue('합성')
+  await page.getByRole('button',{ name:'필터 초기화' }).click()
+  await expect(search).toHaveValue('')
 
   await page.getByRole('link', { name: '설정' }).click()
   await page.getByRole('button', { name: 'GitHub 연결' }).click()
