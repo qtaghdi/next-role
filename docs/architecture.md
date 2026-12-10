@@ -2,26 +2,26 @@
 
 ## 결정
 
-**Mac용 Tauri 2 데스크톱 앱**으로 만든다. 화면은 React 19 + TypeScript + Vite와 **@oddmash/ui**, 저장과 업무 규칙은 Rust + SQLite(rusqlite)다. 이전 기획의 Fastify, Node 내장 SQLite, localhost 운영 포트는 폐기한다. Vite 개발 서버만 개발 중 사용하며, 설치본은 프런트 번들을 내장하고 HTTP 서버, Node 런타임, 로그인, 클라우드에 의존하지 않는다. 기본 지원 대상은 사용자의 Apple Silicon Mac이다.
+**Mac용 Tauri 2 데스크톱 앱**으로 만든다. 화면은 React 19 + TypeScript + Vite, 시맨틱 HTML과 CSS Modules, 저장과 업무 규칙은 Rust + SQLite(rusqlite)다. 이전 기획의 Fastify, Node 내장 SQLite, localhost 운영 포트는 폐기한다. Vite 개발 서버만 개발 중 사용하며, 설치본은 프런트 번들을 내장하고 HTTP 서버, Node 런타임, 로그인, 클라우드에 의존하지 않는다. 기본 지원 대상은 사용자의 Apple Silicon Mac이다.
 
-Tauri는 macOS의 WKWebView를 사용한다. 기존 React 기반 UI를 유지하면서 브라우저 엔진을 앱에 따로 번들하지 않지만, Chrome에서 문제가 없어도 Mac 앱에서 확인해야 한다. Electron은 Chromium 일관성이 필요한 경우에만 재검토한다. Rust 네이티브 UI는 Oddmash UI를 포기해야 하고, Rust HTTP 서버는 브라우저 접근·다른 기기 접근이 새 요구가 될 때만 고려한다. 비교 대상은 설치본 크기·실행 직후 RSS·첫 실행 시간이며, 첫 실제 번들에서 같은 Mac과 fixture로 측정하고 사전에 이점을 수치로 단정하지 않는다.
+Tauri는 macOS의 WKWebView를 사용한다. 기존 React 기반 UI를 유지하면서 브라우저 엔진을 앱에 따로 번들하지 않지만, Chrome에서 문제가 없어도 Mac 앱에서 확인해야 한다. Electron은 Chromium 일관성이 필요한 경우에만 재검토한다. 전 화면 Rust GUI(예: Iced)나 Rust/WASM(예: Leptos)은 학습 목표가 우선이거나 WKWebView가 실제 장애가 될 때 다시 본다. 제품의 주요 UI인 공고 표, 폼, 주간 달력은 익숙한 웹 도구로 구현하고, Rust를 저장과 업무 규칙에 집중시킨다. Rust HTTP 서버는 브라우저 접근·다른 기기 접근이 새 요구가 될 때만 고려한다. 비교 대상은 설치본 크기·실행 직후 RSS·첫 실행 시간이며, 첫 실제 번들에서 같은 Mac과 fixture로 측정하고 사전에 이점을 수치로 단정하지 않는다.
 
 | 계층 | 선택과 이유 |
 | --- | --- |
-| UI | React 19, TypeScript, Vite, pnpm. @oddmash/ui의 공개 컴포넌트와 semantic token CSS를 실제 설치한다. 버튼/입력/탭/다이얼로그/체크박스부터 쓰고, 주간 일정·공고 표는 제품 기능으로 구성한다. Oddmash 달력은 날짜 입력에 우선 평가한다. |
-| IPC | Tauri 2 명령, Rust DTO + serde. Rust 부가 계약을 TS로 생성하는 ts-rs를 개발 시 사용하고 generated diff를 검사한다. 숫자·enum·날짜는 Rust에서 재검증한다. |
+| UI | React 19, TypeScript, Vite, pnpm. HTML 버튼·입력·체크박스·표, CSS Modules와 전역 CSS 변수로 시작한다. 컴포넌트 키트·Tailwind·차트 패키지는 기본 의존성에 넣지 않는다. 공고 표와 주간 일정은 시맨틱 HTML/CSS로, 비교 막대는 HTML/CSS와 수치 레이블로 구현한다. 복잡한 접근성 위젯은 필요성이 확인될 때 검증된 프리미티브를 선택한다. |
+| IPC | Tauri 2 명령, Rust DTO + serde. Serde와 소수의 TS DTO, 양쪽에서 읽는 합성 JSON 계약 테스트로 시작한다. 타입 중복 관리 부담이 실제로 생기면 Rust에서 생성하는 방식을 다시 평가한다. 숫자·enum·날짜는 Rust에서 재검증한다. |
 | 도메인 | Rust stable, 2024 edition. 상태·일정·통계·제출 버전 규칙의 단일 소유자. chrono/chrono-tz로 KST 날짜와 UTC 시각을 구분한다. |
 | 저장소 | rusqlite bundled + backup. 운영 OS의 SQLite 버전에 동작이 좌우되지 않으며 외부 DB나 ORM이 필요 없다. Rust core의 use case 단위 저장소 포트만 구현한다. |
-| 구조 검증 | Boundra는 devDependency로 고정하고 TS 도메인과 public API를 검사한다. Rust의 crate/module 경계는 Rust 컴파일러가 강제한다. |
+| 구조 검증 | Rust crate/module 가시성과 컴파일러, TS에서 IPC 직접 호출을 한 곳으로 제한하는 ESLint 규칙. Boundra는 도입하지 않는다. |
 | 빌드·검증 | pnpm-lock.yaml, Cargo.lock, 공식 지원 조합의 Node/pnpm 안정 패치 및 rust-toolchain.toml 고정. Vitest, cargo test, Clippy, Playwright의 브라우저 UI 검증 + Mac Tauri 실기 확인. |
 
-첫 구현 전에 실제 npm 배포본의 Oddmash UI peer 및 subpath/CSS를 확인한다. 현재 upstream manifest에 공개된 패키지명은 @oddmash/ui다. 모든 외부 패키지는 확인한 버전으로 고정하되 최신 숫자를 명세에서 추정하지 않는다.
+프런트엔드 의존성을 추가할 때는 해결하려는 구체적인 동작, 기본 브라우저 기능으로 해결할 수 있는지, WKWebView 검증 항목을 함께 적는다. 공유 디자인 시스템 또는 별도 프런트 패키지 레이어는 현재 범위에 없다.
 
 ## 의존 방향
 
 ```mermaid
 flowchart TD
-  Web["React · Oddmash UI"] --> Bridge["Tauri IPC"]
+  Web["React · HTML/CSS"] --> Bridge["Tauri IPC"]
   Bridge --> Core["Rust 도메인"]
   Bridge --> Store["SQLite · 파일 저장소"]
   Store --> Core
@@ -30,9 +30,9 @@ flowchart TD
 
 | 경로 | 소유하는 것 |
 | --- | --- |
-| apps/desktop/src/ | 앱 셸, 연결 담당 composition root, UI 토큰·레이아웃 조합만. 도메인 기능은 public API로 사용. |
-| domains/applications, domains/documents, domains/insights | TS 화면·훅·표시 형식. 각 도메인에 domain.json과 client/public.ts. 공유된 계약이 실제 필요한 경우에만 shared/public.ts를 내보낸다. 빈 server/mcp 레이어를 만들지 않는다. 초기에는 applications만. |
-| packages/ipc/ | 명령 이름, 생성된 TS DTO, 좁은 typed client, Tauri invoke와 브라우저 fixture 어댑터. 실제 invoke는 여기 한 곳에서만 직접 import. 화면은 임의 명령을 호출하지 않는다. |
+| apps/desktop/src/app/ | 앱 셸과 라우팅, 전역 토큰, 화면 연결. |
+| apps/desktop/src/features/ | applications, documents, insights 등 실제 필요한 화면·훅·표시 형식을 기능별로 둔다. 초기에는 applications만 만든다. |
+| apps/desktop/src/platform/ipc/ | 명령 이름, TS DTO, typed client, Tauri 및 브라우저 테스트 어댑터. 실제 invoke는 여기 한 곳에서만 import한다. |
 | apps/desktop/src-tauri/ | Tauri 앱 진입점, 사용자 선택 파일, 명령 allowlist와 권한, 앱 워커. 기능 규칙이나 SQL을 두지 않는다. |
 | crates/next-role-core/ | CRUD use case, 엔티티/값 타입, 상태·일정·통계, 저장소 포트, Rust DTO. Tauri, rusqlite, 파일 I/O에 의존하지 않는다. 기본적으로 내부 모듈은 private. |
 | crates/next-role-storage/ | rusqlite 저장소, SQL migration, 트랜잭션, 파일 blob, 백업·복구. core를 참조한다. |
@@ -40,12 +40,11 @@ flowchart TD
 
 데이터 전이는 UI → typed IPC → command → use case → repository → SQLite 방향. 앱은 DB 핸들을 가진 워커 하나에 작업을 넘기고 결과를 비동기로 기다린다. 첫 버전에는 커넥션 풀이나 병렬 쓰기 없음. 작업 대기열은 최대 64개, 포화/잠금은 DB_BUSY로 표준화한다. 큰 PDF 복사·해싱·원격 추출·백업은 UI 스레드에서 돌리지 않는다. 이관·복원은 앱을 종료한 뒤 CLI를 단독 실행하고 별도 프로세스 잠금으로 중복 실행을 차단한다.
 
-## Boundra 도입
+## 구조 검증
 
-- 루트 boundra.config.json에서 apps/domains/packages와 루트 TS alias를 실제 레이아웃에 맞춘다. pilot은 applications 하나다. publicApi에는 의도한 client/shared 진입점만 선언하고, 미사용 server/shared는 빈 리스트로 지정한다. 초기에는 도메인 사이 의존을 만들지 않는다. 필요 시 dependsOn과 public entry 사용을 함께 추가한다.
-- pnpm exec boundra check-boundaries --root . --format json --min-domains 1 기반으로 시작한다. 이후 실제 도메인 수에 맞춰 minimum을 올린다. JSON 보고서의 해당 경로 및 스캔 파일 수를 검증하며, 0파일·누락된 앱·미해결 alias를 성공으로 처리하지 않는다.
-- 첫 PR에서 정상 public import와 실제 TS/TSX 경로의 금지 deep import 대조 fixture를 만들고 후자가 예상 진단을 내는지 확인한다. 이후 CI에서 검사한다. 런타임 Boundra/Zod 레이어를 IPC 위에 추가하지 않는다. TS에서 직접 Tauri 호출을 못 하게 하는 규칙은 ESLint restricted imports로 확인하고, Rust는 crate 의존 허용 목록과 Clippy로 점검한다. Boundra의 Rust CLI가 Rust 소스를 검사한다는 가정은 하지 않는다.
-- 릴리스 변경 전 동일 fixture를 재실행해 파일·도메인 커버리지 및 진단 차이를 비교한다. CLI 최초 설치 바이너리는 빌드 도구에만 필요한 의존성이다. 앱 설치본에는 포함하지 않는다. 실제 결함은 Next Role의 가짜 공고 fixture와 공개 가능한 진단으로만 분리해 upstream 후보로 남긴다. 스캔에서 조용히 예외 처리하거나 상위 레포를 같이 바꾸지 않는다.
+- Rust core는 Tauri·rusqlite와 I/O에 의존하지 않는다. storage는 core를 참조한다. 데스크톱 셸과 후속 CLI만 두 crate를 연결한다. 업무 규칙이 화면 또는 IPC 어댑터에 중복돼서는 안 된다.
+- 프런트 기능은 같은 앱 패키지에 두고 공개 재사용이 실제로 필요한 경우에만 공통 모듈을 만든다. invoke 직접 import는 IPC 어댑터만 할 수 있도록 ESLint로 검증한다. Rust와 TS에서 같은 합성 JSON으로 오류 및 날짜 구조가 일치하는지 테스트한다.
+- Boundra는 TS 기능 수와 교차 참조가 늘어나 기존 경계만으로 불충분하다는 증거가 나오면 재검토한다. Oddmash UI 및 다른 UI 키트도 개별 요구가 생기기 전에는 설치하지 않는다.
 
 ## IPC 계약
 
@@ -75,4 +74,4 @@ flowchart TD
 
 SQLite Online Backup API로 스냅샷을 만들고 참조된 파일·해시·스키마 버전을 모아 foreign_key_check/integrity_check까지 통과하면 최종 백업으로 rename한다. live WAL 파일을 개별 복사하지 않는다. 복구는 앱 종료 → 새 데이터 디렉터리로 스테이징·검증 → 현재 데이터 보존 이름으로 이동 → 교체 → 재시작·PDF/통계 대조 순이다. 대상이 미래 스키마이거나 체크섬이 틀리면 원본은 수정하지 않는다. 디스크 장애에 대비한 백업은 다른 저장소에 복사할 수 있게 한다.
 
-참고. [Tauri 프로세스](https://v2.tauri.app/concept/process-model/), [Tauri IPC](https://v2.tauri.app/concept/inter-process-communication/), [Tauri capabilities](https://v2.tauri.app/security/capabilities/), [rusqlite backup](https://docs.rs/rusqlite/latest/rusqlite/backup/), [Boundra 사용자 가이드](https://github.com/Oddmash/boundra/blob/main/docs/en/user-guide.md), [Oddmash UI 패키지](https://github.com/Oddmash/oddmash-ui/blob/main/package.json).
+참고. [Tauri 프로세스](https://v2.tauri.app/concept/process-model/), [Tauri IPC](https://v2.tauri.app/concept/inter-process-communication/), [Tauri capabilities](https://v2.tauri.app/security/capabilities/), [rusqlite backup](https://docs.rs/rusqlite/latest/rusqlite/backup/), [Tauri 프런트엔드 구성](https://v2.tauri.app/start/frontend/), [Iced](https://iced.rs/).

@@ -6,18 +6,18 @@
 
 **목표**. 깨끗한 clone에서 Mac용 앱 개발 실행, 빈 공고 목록, 공고 추가, 상세 이동, 앱 종료 후 재실행·재조회까지 이어진다.
 
-1. pnpm/Cargo workspace에 Tauri 2 기본 앱과 UI를 만든다. @oddmash/ui의 배포본 공개 경로로 토큰·버튼·입력·다이얼로그를 적용한다. 웹 fixture는 브라우저 테스트에서만 활성화한다. Node/pnpm/Rust 각 버전과 lockfile을 고정한다.
+1. pnpm/Cargo workspace에 Tauri 2 기본 앱과 UI를 만든다. 기본 토큰과 HTML/CSS로 공고 입력 폼과 목록을 만든다. 웹 fixture는 브라우저 테스트에서만 활성화한다. Node/pnpm/Rust 각 버전과 lockfile을 고정한다.
 2. core·storage crate를 만들고 첫 schema migration과 임시 SQLite을 연결한다. 공고 추가와 체크리스트 생성은 한 트랜잭션이다. 업무 규칙과 실제 SQL을 분리하고 서로 다른 데이터 루트가 섞이지 않는 테스트를 추가한다.
-3. applications_list/get/create IPC와 typed client를 구현한다. 회사명은 필수, 공고명과 URL은 선택. URL 검증, 저장 실패 시 입력 보존, 저장 후 상세 이동을 검증한다. Rust DTO와 생성된 TS 파일이 일치하는지 체크한다.
-4. Boundra pilot에 applications 도메인 하나를 등록한다. 앱 셸의 public import가 통과하고 내부 경로 import 합성 예제가 차단되는지 확인한다. 실제 포함 파일 수와 CI의 구성도 확인한다.
+3. applications_list/get/create IPC와 typed client를 구현한다. 회사명은 필수, 공고명과 URL은 선택. URL 검증, 저장 실패 시 입력 보존, 저장 후 상세 이동을 검증한다. 같은 JSON fixture에서 Rust와 TS의 계약이 맞는지 체크한다.
+4. 프런트에서 Tauri invoke를 IPC 어댑터로 제한하고, Rust core가 Tauri·SQLite 의존성을 추가하지 않는지 검증한다.
 5. Tauri dev와 Mac 번들에서 공고 등록·재조회, 키보드와 창 크기 변경, 앱 스레드 밖의 DB 작업, 운영 번들에 UI 개발 포트가 필요 없는지를 검증한다. 설치본 크기·실행 시 RSS·첫 실행 시간을 대상 Mac에서 기준값으로 기록한다.
 
 **완료 조건**
 
 - 고정한 Node/pnpm/Rust와 Xcode Command Line Tools로 의존성 설치, 개발 실행, Apple Silicon Mac 번들 빌드가 가능하다.
 - 키보드로 합성 공고 추가 → 상세 이동 → 다시 실행 → 저장값 조회가 가능하다. 잘못된 링크와 저장 실패는 사라지지 않는 필드 오류로 확인할 수 있다.
-- 설치본에는 개발용 Vite 서버, 별도 HTTP API/Node 프로세스, Boundra 런타임이 필요 없다. 브라우저 테스트만으로 WKWebView 검증을 대체하지 않는다.
-- TS 경계 검증은 의도된 경로를 실제 스캔하고 Rust core는 Tauri 및 rusqlite에 의존하지 않는다. 실제 사용자 DB 및 파일은 Git·CI에 들어가지 않는다.
+- 설치본에는 개발용 Vite 서버, 별도 HTTP API 또는 Node 프로세스이 필요 없다. 브라우저 테스트만으로 WKWebView 검증을 대체하지 않는다.
+- 프런트 화면에서 DB·IPC를 직접 호출하지 않고 Rust core는 Tauri 및 rusqlite에 의존하지 않는다. 실제 사용자 DB 및 파일은 Git·CI에 들어가지 않는다.
 
 ## 구현 순서와 게이트
 
@@ -40,7 +40,7 @@ NR-02에서는 마감이 달력에 먼저 보이고 전형 데이터 연결은 N
 | pnpm install --frozen-lockfile | JS lockfile대로 설치. Rust 의존성은 Cargo.lock 사용 |
 | pnpm dev / pnpm build | Tauri dev 실행 / Mac 앱 번들 빌드. pnpm dev:web은 UI fixture 전용 |
 | pnpm lint / pnpm typecheck / pnpm test | TS 정적·단위 검증 및 IPC mock 계약 검증 |
-| pnpm verify:boundaries / pnpm verify:ipc | Boundra report의 스캔·정책 검사, 생성된 TS IPC DTO 일치 확인 |
+| pnpm verify:ipc | 공유 JSON fixture로 TS와 Rust IPC 계약 확인 |
 | cargo fmt --all -- --check / cargo clippy --workspace --all-targets -- -D warnings / cargo test --workspace | Rust 포맷, lint, 도메인·저장소 테스트 |
 | pnpm test:e2e | 합성 fixture 브라우저 UI 주요 경로. 실제 파일 선택/IPC는 Mac Tauri 별도 확인 |
 | cargo run -p next-role-cli -- backup --out PATH / cargo run -p next-role-cli -- restore --from PATH | 로컬 백업·복원 |
