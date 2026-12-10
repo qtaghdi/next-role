@@ -7,6 +7,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const calendarDate = new Date().toLocaleDateString('sv-SE', { timeZone:'Asia/Seoul' })
   const started: string[] = []
   let linked = false
+  const insightRequests: unknown[] = []
   const user = () => ({
     id: ownerId,
     aud: 'authenticated',
@@ -52,12 +53,15 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname === '/rest/v1/rpc/workspace_documents') {
       return route.fulfill({ headers:cors, json:{documents:[],versions:[],submissions:[]} })
     }
-    if (url.pathname === '/rest/v1/rpc/workspace_insights') return route.fulfill({ headers: cors, json: {
+    if (url.pathname === '/rest/v1/rpc/workspace_insights') {
+      insightRequests.push(request.postDataJSON())
+      return route.fulfill({ headers:cors, json:{
       overall:{passed:2,failed:3,pending:1,excluded:0}, stages:[
         {kind:'document',passed:0,failed:3,pending:0,excluded:0},
         {kind:'interview_2',passed:0,failed:0,pending:1,excluded:0},
       ], missing_dates:0,
-    } })
+      } })
+    }
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
     const application = {
       id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role:'프론트엔드',region:null,
@@ -191,6 +195,26 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:/서류: 0.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:'2차 면접: 집계할 결과 없음'})).toBeVisible()
+    const startDate = page.getByRole('group',{name:'지원 시작일',exact:true})
+    const endDate = page.getByRole('group',{name:'지원 종료일',exact:true})
+    const submit = page.getByRole('button',{name:'적용',exact:true})
+    const initialRequests = insightRequests.length
+    await expect(startDate.getByRole('combobox')).toHaveCount(3)
+    await expect(endDate.getByRole('combobox')).toHaveCount(3)
+    await startDate.getByRole('combobox',{name:'년',exact:true}).selectOption('2026')
+    await startDate.getByRole('combobox',{name:'월',exact:true}).selectOption('11')
+    await startDate.getByRole('combobox',{name:'일',exact:true}).selectOption('24')
+    await endDate.getByRole('combobox',{name:'년',exact:true}).selectOption('2025')
+    await expect(page.getByRole('alert').filter({hasText:'지원 시작일이 종료일보다 늦어요.'})).toBeVisible()
+    await expect(submit).toBeDisabled()
+    expect(insightRequests).toHaveLength(initialRequests)
+    await endDate.getByRole('combobox',{name:'년',exact:true}).selectOption('2027')
+    await expect(submit).toBeEnabled()
+    await submit.click()
+    await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:'2026-11-24',to_date:expect.stringMatching(/^2027-/)})
+    await page.getByRole('button',{name:'초기화',exact:true}).click()
+    await expect(startDate.getByRole('combobox',{name:'년',exact:true})).toHaveValue('')
+    await expect(endDate.getByRole('combobox',{name:'년',exact:true})).toHaveValue('')
   }
   expect(started).toEqual(enabled ? ['google', 'github'] : ['google'])
 })

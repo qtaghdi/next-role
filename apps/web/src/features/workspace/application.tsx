@@ -15,7 +15,7 @@ import {
   selection, label, readText, readNullable, readNumber, localTime, toInstant, today,
 } from './data'
 import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
-import { Choice, ConfirmDelete, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage } from './controls'
+import { Choice, ConfirmDelete, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage, StableButtonLabel } from './controls'
 import { CompanyLogo, SubmissionPanel } from './documents'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
@@ -241,7 +241,9 @@ const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Deta
     {stage.venue && <p>{stage.venue}</p>}{stage.join_url && <External url={stage.join_url}>접속 링크</External>}
     {stage.notes && <p className="whitespace-pre-wrap">{stage.notes}</p>}
     <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>
-    {stage.activity !== 'canceled' && !stage.result && <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={() => cancel.mutate()}>전형 취소</Button>}
+    {(!stage.result || stage.activity === 'canceled') && <Button size="sm" variant="ghost" disabled={cancel.isPending || stage.activity === 'canceled'} onClick={() => cancel.mutate()}>
+      <StableButtonLabel pending={stage.activity === 'canceled'} text="전형 취소" pendingText="전형 취소됨" />
+    </Button>}
     <ErrorMessage error={cancel.error} />
     {interview && <>
       {[['prepare','면접 준비'],['reflect','면접 후']].map(([section,title]) => <Fold key={section} title={title}>
@@ -281,7 +283,7 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
       </div>
       {row.posting_url && <External url={row.posting_url}>공고 링크 열기</External>}
       <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
-      <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}><Icon icon={row.archived_at ? ArchiveRestore : Archive} />{row.archived_at ? '보관 해제' : '보관'}</Button>
+      <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}><Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" /></Button>
       <ErrorMessage error={archive.error} />
     </header>
     <section className="nr-reading-section"><SectionHeading title="개요" icon={Files} />

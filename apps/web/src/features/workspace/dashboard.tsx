@@ -1,3 +1,5 @@
+import { Button } from '@oddmash/ui/button'
+import { DateSelect } from '@oddmash/ui/date-select'
 import { getScheduleRange, ScheduleCalendar } from '@oddmash/ui/schedule-calendar'
 import type { ScheduleCalendarLabels } from '@oddmash/ui/schedule-calendar'
 import { ArrowUpRight, ChartPie, Clock3, FileText, ListFilter, Phone, Terminal, Timer, Users } from 'lucide-react'
@@ -7,7 +9,7 @@ import { keepPreviousData } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { agenda, displayDate, insights, kinds,today,useWorkspaceQuery } from './data'
 import type { Counts, ScheduleEvent } from './data'
-import { Field,QueryMessage } from './controls'
+import { QueryMessage,StableButtonLabel } from './controls'
 import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentation'
 import { OutcomeRing, decidedOutcome } from './outcome-ring'
 
@@ -93,22 +95,52 @@ const OutcomeLegend = ({ counts,whole = false }: { counts: Counts; whole?: boole
   </div>
 }
 
+const emptyPeriod = { from:'',to:'' }
+const dateLabels = { year:'년',month:'월',day:'일' }
+
 export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
-  const [from,setFrom] = useState('')
-  const [to,setTo] = useState('')
-  const query = useWorkspaceQuery(client,'workspace_insights',insights,{from_date:from || null,to_date:to || null})
+  const [draft,setDraft] = useState(emptyPeriod)
+  const [period,setPeriod] = useState(emptyPeriod)
+  const invalid = Boolean(draft.from && draft.to && draft.from > draft.to)
+  const dirty = draft.from !== period.from || draft.to !== period.to
+  const query = useWorkspaceQuery(client,'workspace_insights',insights,
+    {from_date:period.from || null,to_date:period.to || null},{placeholderData:keepPreviousData})
+  const pending = query.isPending || query.isPlaceholderData
   const required = ['document','coding_test','assignment','interview_1','interview_2','interview_3_plus','final_interview']
   return <section className="space-y-6">
     <PageHeading title="통계" />
-    <section className="nr-insights-filter flex flex-wrap items-end justify-between gap-3">
+    <section className="nr-insights-filter">
       <SectionHeading title="지원일로 필터" icon={ListFilter} />
-      <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
-        <Field label="지원 시작일" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
-        <Field label="지원 종료일" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
-      </div>
+      <form className="nr-period-form" onSubmit={(event) => {
+        event.preventDefault()
+        if (dirty && !invalid) setPeriod(draft)
+      }}>
+        <div className="nr-period-dates">
+          <DateSelect mode="date" showClear={false} label="지원 시작일" labels={dateLabels} value={draft.from}
+            aria-invalid={invalid || undefined} aria-describedby={invalid ? 'nr-period-error' : undefined}
+            onValueChange={(from) => setDraft(current => ({...current,from}))} />
+          <DateSelect mode="date" showClear={false} label="지원 종료일" labels={dateLabels} value={draft.to}
+            aria-invalid={invalid || undefined} aria-describedby={invalid ? 'nr-period-error' : undefined}
+            onValueChange={(to) => setDraft(current => ({...current,to}))} />
+        </div>
+        <div className="nr-period-actions">
+          <Button size="sm" type="submit" disabled={!dirty || invalid}>
+            <StableButtonLabel pending={query.isPlaceholderData} text="적용" pendingText="적용 중…" />
+          </Button>
+          <Button size="sm" variant="ghost" disabled={!draft.from && !draft.to && !period.from && !period.to} onClick={() => {
+            setDraft(emptyPeriod)
+            setPeriod(emptyPeriod)
+          }}>초기화</Button>
+          <p id="nr-period-error" role={invalid ? 'alert' : undefined} className="nr-period-warning" data-visible={invalid || undefined}>지원 시작일이 종료일보다 늦어요.</p>
+        </div>
+      </form>
     </section>
-    {from && to && from > to ? <p role="alert">지원 시작일이 종료일보다 늦어요.</p> : <>
-      <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+    <div className="nr-insights-readout">
+    <div className="nr-insights-query-state">
+      {query.isPlaceholderData ? <p className="text-xs text-muted" role="status">기간 적용 중 · 이전 결과를 표시하고 있어요.</p>
+        : <QueryMessage pending={pending} error={query.error} retry={() => void query.refetch()} />}
+    </div>
+    <div className="nr-insights-results" aria-busy={pending}>
       {query.data && <>
         <section className="nr-reading-section">
           <SectionHeading title="전체 합격률" icon={ChartPie} />
@@ -129,6 +161,7 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
           </ul>
         </section>
       </>}
-    </>}
+    </div>
+    </div>
   </section>
 }

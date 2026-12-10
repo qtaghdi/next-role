@@ -71,7 +71,7 @@ export const VersionOpen = ({ client,version }: ClientProps & { version: Documen
   })
   const link = version.external_url && /^https?:\/\//i.test(version.external_url) ? version.external_url : null
   return <div className="space-y-1">
-    {version.storage_key && <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}><Icon icon={Download} />PDF 내려받기</Button>}
+    {version.storage_key && <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}><Icon icon={Download} /><StableButtonLabel pending={mutation.isPending} text="PDF 내려받기" pendingText="내려받는 중…" /></Button>}
     {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />외부 링크 열기</a>}
     {link && <p className="text-sm opacity-75">외부 링크 내용은 제출 이후 달라질 수 있어요.</p>}
     {version.commit_sha && <p className="break-all text-sm">제출 커밋 <code>{version.commit_sha}</code></p>}
@@ -135,7 +135,7 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
   return <section className="nr-reading-section">
     <SectionHeading title="제출 자료" icon={Files} />
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    {!attached.size && <p>연결한 제출본이 없어요.</p>}
+    {query.isSuccess && !attached.size && <p>연결한 제출본이 없어요.</p>}
     {data?.versions.filter((entry) => attached.has(entry.id)).map((entry) => <div key={entry.id} className="space-y-2">
       <p>{describe(entry)}</p><VersionOpen client={client} version={entry} />
       <Button disabled={mutate.isPending} onClick={() => mutate.mutate({operation:'unlink',versionId:entry.id})}>연결 해제</Button>
@@ -221,7 +221,7 @@ export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row:
             className="size-14! rounded-lg! [&>img]:object-contain!">{initial}</Avatar>
           <div className="min-w-0">
             <p className="break-words text-sm font-medium">{row.company_name}</p>
-            <p className="text-xs text-muted">{change?.kind === 'remove' ? '저장하면 기본 이미지로 돌아가요.' : change?.kind === 'replace' ? '선택한 이미지 미리보기' : query.isPending || (query.data && !current) ? '현재 로고 확인 중…' : query.data ? '현재 로고' : '등록된 로고 없음'}</p>
+            <p className="nr-logo-state text-xs text-muted">{change?.kind === 'remove' ? '저장하면 기본 이미지로 돌아가요.' : change?.kind === 'replace' ? '선택한 이미지 미리보기' : query.isPending || (query.data && !current) ? '현재 로고 확인 중…' : query.data ? '현재 로고' : '등록된 로고 없음'}</p>
           </div>
         </div>
         <form className="space-y-4" onSubmit={(event) => {
@@ -248,19 +248,19 @@ export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row:
               setChange({kind:'replace',file})
             }} />
           <p id={fileHelpId} className="text-xs text-muted">PNG·JPEG·WebP, 최대 1 MiB</p>
-          <ErrorMessage error={fileError ?? mutation.error ?? query.error ?? imageError} />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {query.data && change?.kind !== 'remove' ? <Button variant="ghost" disabled={mutation.isPending} onClick={(event) => {
+            {query.data ? <Button variant="ghost" disabled={mutation.isPending} onClick={(event) => {
               event.currentTarget.form?.reset()
               setFileError(null)
               mutation.reset()
-              setChange({kind:'remove'})
-            }}>로고 제거</Button> : <span />}
+              setChange(change?.kind === 'remove' ? null : {kind:'remove'})
+            }}><StableButtonLabel pending={change?.kind === 'remove'} text="로고 제거" pendingText="제거 취소" /></Button> : <span />}
             <div className="flex flex-wrap gap-2">
               <DialogClose asChild><Button variant="secondary" disabled={mutation.isPending}>취소</Button></DialogClose>
               <Button type="submit" disabled={!change || mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
             </div>
           </div>
+          <ErrorMessage error={fileError ?? mutation.error ?? query.error ?? imageError} />
         </form>
       </DialogContent>
     </Dialog>

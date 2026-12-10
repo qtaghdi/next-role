@@ -14,6 +14,7 @@ import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
 import { DocumentsPage } from '../features/workspace/documents'
+import { StableButtonLabel } from '../features/workspace/controls'
 import { Icon } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
@@ -121,7 +122,7 @@ const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; 
                 setError(true)
                 setPending(false)
               })
-            }}>{pending ? 'GitHub로 이동 중…' : 'GitHub 연결'}</Button>
+            }}><StableButtonLabel pending={pending} text="GitHub 연결" pendingText="GitHub로 이동 중…" /></Button>
           </>
         )}
         {notice === 'linked' && <p role="status">같은 Next Role 계정에 GitHub를 연결했어요.</p>}
@@ -222,9 +223,9 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
       <h1 className="text-3xl font-semibold">Next Role</h1>
       <p>내 공고와 지원 기록을 한곳에서 확인하세요.</p>
       <div className="flex flex-wrap gap-3">
-        <Button disabled={authPending !== null} onClick={() => login('google')}>{authPending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}</Button>
+        <Button disabled={authPending !== null} onClick={() => login('google')}><StableButtonLabel pending={authPending === 'google'} text="Google로 계속하기" pendingText="Google로 이동 중…" /></Button>
         {github === 'enabled' && <Button disabled={authPending !== null} onClick={() => login('github')}>
-          {authPending === 'github' ? 'GitHub로 이동 중…' : 'GitHub로 계속하기'}
+          <StableButtonLabel pending={authPending === 'github'} text="GitHub로 계속하기" pendingText="GitHub로 이동 중…" />
         </Button>}
       </div>
       {github === 'enabled' && <p className="text-sm opacity-80">처음이라면 Google로 로그인한 뒤 설정에서 GitHub를 연결하세요.</p>}

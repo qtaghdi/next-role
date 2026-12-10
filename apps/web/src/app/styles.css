@@ -118,7 +118,17 @@
   .nr-crumbs a:hover { text-decoration: underline; }
   .nr-crumbs [aria-current='page'] { color: var(--nr-ink); font-weight: 600; overflow-wrap: anywhere; }
   .nr-reading-section { display: grid; align-content: start; gap: .875rem; padding-block-start: 1rem; border-block-start: 1px solid var(--nr-line); }
-  .nr-insights-filter { padding-block: .25rem; }
+  .nr-insights-filter { display: grid; gap: .875rem; padding-block: .25rem; }
+  .nr-period-form { display: grid; min-inline-size: 0; gap: .5rem; }
+  .nr-period-dates { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; max-inline-size: 39rem; }
+  .nr-period-dates .om-date-select-parts { grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)); }
+  .nr-period-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; }
+  .nr-period-warning { visibility: hidden; font-size: .75rem; color: var(--om-semantic-color-danger); }
+  .nr-period-warning[data-visible] { visibility: visible; }
+  .nr-insights-query-state { display: flex; align-items: center; min-block-size: 1.5rem; }
+  .nr-insights-results { display: grid; min-inline-size: 0; gap: 1.5rem; }
+  .nr-logo-state { min-block-size: 2lh; }
+  @media (min-width: 36rem) { .nr-period-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .nr-insights-overview { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem 1rem; }
   .nr-insights-overview-note { grid-column: 1 / -1; }
   .nr-insights-stages { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.25rem; row-gap: .75rem; margin: 0; padding: 0; list-style: none; }
