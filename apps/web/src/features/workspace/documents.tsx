@@ -52,7 +52,7 @@ async function upload(client: SupabaseClient, file: File, purpose: 'pdf'|'logo')
   if (!valid) throw new Error('확장자와 실제 파일 형식이 다르거나 파일이 손상됐어요.')
   const reservation = await documentChange(client,'reserve',{ purpose, filename:file.name, size:file.size, mime:file.type, sha256:await fingerprint(bytes) })
   if (!reservation.storage_key) throw new Error('업로드 경로를 준비할 수 없어요.')
-  const { error } = await client.storage.from(bucket).upload(reservation.storage_key,file,{upsert:false,contentType:file.type})
+  const { error } = await client.storage.from(bucket).upload(reservation.storage_key,bytes.buffer,{upsert:false,contentType:file.type})
   if (error) throw new Error('파일 업로드에 실패했어요. 다시 시도하세요.')
   return reservation.id
 }

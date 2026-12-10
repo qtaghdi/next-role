@@ -18,7 +18,8 @@
     "test:api": "bash tools/test-local-api.sh",
     "ops:restore": "bash tools/restore-local-backup.sh",
     "dev:desktop": "pnpm --filter @next-role/desktop dev",
-    "build:desktop": "pnpm --filter @next-role/desktop build"
+    "build:desktop": "pnpm --filter @next-role/desktop build",
+    "ops:notion": "bash tools/notion-local.sh"
   },
   "devDependencies": {
     "supabase": "2.75.0"

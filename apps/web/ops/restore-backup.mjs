@@ -59,7 +59,7 @@ export async function restoreLocal(backup, env, owner) {
     }
     for (const b of backup.data.blobs) {
       const key = `${owner}/${b.id}`
-      const {error} = await client.storage.from('next-role-files').upload(key,backup.files[`files/${b.storage_key}`],{contentType:b.mime,upsert:false})
+      const {error} = await client.storage.from('next-role-files').upload(key,new Uint8Array(backup.files[`files/${b.storage_key}`]).buffer,{contentType:b.mime,upsert:false})
       if (error) throw new Error('복원 파일을 업로드할 수 없어요.')
       uploaded.push(key)
     }
@@ -101,4 +101,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.exitCode = 1
     }
   }
+}
+
+export async function verifyLocal(backup, env, owner) {
+  if (new URL(env.DB_URL).hostname!=='127.0.0.1' || new URL(env.DB_URL).port!=='56322' ||
+      new URL(env.API_URL).hostname!=='127.0.0.1' || new URL(env.API_URL).port!=='56321') throw new Error('전용 로컬 검증 대상만 허용해요.')
+  const id=z.uuid().parse(owner)
+  const db=new Client({connectionString:env.DB_URL})
+  const client=createClient(env.API_URL,env.SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})
+  await db.connect()
+  try {
+    for (const table of tables) {
+      const {rows:[{count}]}=await db.query(`select count(*)::int as count from public.${table} where owner_id=$1`,[id])
+      if (count!==backup.data[table].length) throw new Error('스냅샷과 복원 대상의 기록 수가 달라요.')
+    }
+    for (const file of backup.data.blobs) {
+      const found=await client.storage.from('next-role-files').download(`${id}/${file.id}`)
+      if (found.error || !found.data || createHash('sha256').update(new Uint8Array(await found.data.arrayBuffer())).digest('hex')!==file.sha256) {
+        throw new Error('복원 대상의 첨부 파일을 검증할 수 없어요.')
+      }
+    }
+    console.log('복원 기록 수와 모든 첨부 파일 해시를 확인했어요.')
+  } finally { await db.end() }
 }

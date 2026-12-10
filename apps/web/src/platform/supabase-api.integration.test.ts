@@ -1,5 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { zipSync, strToU8 } from 'fflate'
+import { sealBackup } from '../features/workspace/backup-crypto'
 import { expect, it } from 'vitest'
 import { createGateway, ownerAccess } from './gateway'
 
@@ -91,12 +97,12 @@ it('opens the same row through two authenticated API clients and denies an unrel
     const asset = (operation: string,payload: object) => firstClient.rpc('workspace_document_change',{operation,payload})
     const doc = await asset('create_document',{name:'합성 이력서',kind:'resume'})
     expect(doc.error).toBeNull()
-    const reserve = await asset('reserve',{purpose:'pdf',filename:'synthetic.pdf',size:pdf.length,mime:'application/pdf',sha256:'a'.repeat(64)})
+    const reserve = await asset('reserve',{purpose:'pdf',filename:'synthetic.pdf',size:pdf.length,mime:'application/pdf',sha256:createHash('sha256').update(pdf).digest('hex')})
     expect(reserve.error).toBeNull()
     files.push(reserve.data.storage_key)
     const file = reserve.data.storage_key
-    expect((await stranger.storage.from('next-role-files').upload(file,new Blob([pdf]),{contentType:'application/pdf'})).error).not.toBeNull()
-    expect((await firstClient.storage.from('next-role-files').upload(file,new Blob([pdf]),{contentType:'application/pdf'})).error).toBeNull()
+    expect((await stranger.storage.from('next-role-files').upload(file,new TextEncoder().encode(pdf).buffer,{contentType:'application/pdf'})).error).not.toBeNull()
+    expect((await firstClient.storage.from('next-role-files').upload(file,new TextEncoder().encode(pdf).buffer,{contentType:'application/pdf'})).error).toBeNull()
     const version = await asset('finish_pdf',{document_id:doc.data.id,blob_id:reserve.data.id})
     expect(version.error).toBeNull()
     expect((await asset('link',{application_id:id,revision:2,version_id:version.data.id})).error).toBeNull()
@@ -104,6 +110,37 @@ it('opens the same row through two authenticated API clients and denies an unrel
     expect(downloaded.error).toBeNull()
     expect(await downloaded.data?.text()).toBe(pdf)
     expect((await stranger.storage.from('next-role-files').download(file)).error).not.toBeNull()
+
+    const exported = await firstClient.rpc('workspace_export')
+    expect(exported.error).toBeNull()
+    const archive = zipSync({
+      'manifest.json':strToU8(JSON.stringify(exported.data)),
+      [`files/${file}`]:strToU8(pdf),
+    })
+    const passphrase = 'synthetic restore password'
+    const tmp = await mkdtemp(join(tmpdir(),'next-role-restore-'))
+    try {
+      const path = join(tmp,'data.nrbackup')
+      await writeFile(path,await sealBackup(new Uint8Array(archive),passphrase),{mode:0o600})
+      const operations = await import(new URL('../../ops/restore-backup.mjs',import.meta.url).href)
+      const backup = await operations.readBackup(path,passphrase)
+      // The CLI refuses a non-empty target. Recreate the disposable owner with a new UUID.
+      await expect(operations.restoreLocal(backup,process.env,owner.id)).rejects.toThrow('비어 있지')
+      await cleanup()
+      ids.splice(0)
+      files.splice(0)
+      const restoredOwner = await provision()
+      await db.query('insert into private.app_owners(auth_user_id) values ($1)', [restoredOwner.id])
+      await operations.restoreLocal(backup,process.env,restoredOwner.id)
+      const restoredKey = `${restoredOwner.id}/${reserve.data.id}`
+      files.push(restoredKey)
+      await operations.verifyLocal(backup,process.env,restoredOwner.id)
+      const restoredClient = await claim(restoredOwner)
+      expect((await restoredClient.rpc('workspace_detail',{target_id:id})).data).toMatchObject({region:'대구광역시'})
+      expect(await (await restoredClient.storage.from('next-role-files').download(restoredKey)).data?.text()).toBe(pdf)
+    } finally {
+      await rm(tmp,{recursive:true,force:true})
+    }
   } finally {
     try {
       await cleanup()
@@ -111,4 +148,4 @@ it('opens the same row through two authenticated API clients and denies an unrel
       await db.end()
     }
   }
-}, 25_000)
+}, 45_000)

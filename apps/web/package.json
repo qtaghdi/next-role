@@ -6,7 +6,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run src --exclude \"**/*.integration.test.ts\"",
+    "test": "vitest run src ops --exclude \"**/*.integration.test.ts\"",
     "test:integration": "vitest run src/platform/applications.integration.test.ts",
     "test:e2e": "playwright test",
     "lint": "eslint src e2e *.ts"
