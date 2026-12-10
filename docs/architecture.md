@@ -2,7 +2,7 @@
 
 ## 결정
 
-Next Role은 **Mac·Windows Tauri 앱을 기본 사용 경로로 유지**하고, 같은 React 화면을 **Vercel Hobby에 정적 웹앱으로 배포**한다. 모바일은 Safari 등에서 반응형 웹으로 접속한다. Vercel은 화면을 배포할 뿐이고, 공고·일정·문서 버전의 원본은 **Supabase Free의 Postgres**에 하나만 둔다. 로그인은 Supabase Auth + 소유자의 Google 계정, PDF·로고는 비공개 Supabase Storage에 둔다.
+Next Role은 **Mac·Windows Tauri 앱을 기본 사용 경로로 유지**하고, 같은 React 화면을 **Vercel Hobby에 정적 웹앱으로 배포**한다. 모바일은 Safari 등에서 반응형 웹으로 접속한다. Vercel은 화면을 배포할 뿐이고, 공고·일정·문서 버전의 원본은 **Supabase Free의 Postgres**에 하나만 둔다. 로그인은 Supabase Auth의 소유자 계정 하나에 Google과 선택적 GitHub 인증 수단을 연결하고, PDF·로고는 비공개 Supabase Storage에 둔다.
 
 이전 설계의 로컬 SQLite, 로컬 전용 파일 저장, 단일 Rust DB 워커는 운영 경로에서 제거한다. 브라우저와 Tauri가 서로 다른 파일을 동기화하지 않고 같은 원격 DB를 읽고 쓴다. 상시 Rust API 서버, Vercel Functions, Next.js·SSR, 모바일 네이티브 앱, 오프라인 편집 큐는 초기 범위가 아니다. Rust는 Tauri의 OS 연동이나 필요가 확인된 로컬 작업에 사용한다. 공통 업무 규칙은 양쪽 클라이언트가 접근하는 Postgres에서 관리한다.
 
@@ -11,7 +11,7 @@ Next Role은 **Mac·Windows Tauri 앱을 기본 사용 경로로 유지**하고,
 | UI | React 19, TypeScript, Vite, pnpm, @oddmash/ui, Tailwind CSS 4 |
 | 데스크톱 | Tauri 2, macOS WKWebView 및 Windows WebView2, 동일 웹 번들을 로컬 자산으로 내장 |
 | 웹 | 개인 Vercel Hobby 프로젝트, Vite SPA 정적 배포 |
-| 인증·데이터 | Supabase Auth(Google), Postgres, 인증된 Data API/SQL RPC, private Storage |
+| 인증·데이터 | Supabase Auth(Google 기본, 연결 후 GitHub), Postgres, 인증된 Data API/SQL RPC, private Storage |
 | 테스트 | Vitest와 실제 브라우저 UI, 로컬 Supabase DB/RLS 통합 테스트, Mac·Windows 설치본 OAuth 테스트 |
 
 ## 코드와 실행 환경
@@ -41,11 +41,12 @@ Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과
 ## 권한과 로그인
 
 - 가입 초기화 단계에서 운영자가 본인 Google 계정으로 최초 로그인해 Auth 사용자 UUID를 얻는다. DB와 파일 권한은 그 전까지 모두 거부된다. 운영자가 해당 UUID를 내부 owner 테이블에 직접 등록하고, 가능하면 신규 가입을 비활성화한 뒤 기존 로그인 재성공을 검증한다. 신규 가입 차단 UI나 이메일 문자열만 접근 제어로 사용하지 않는다.
-- 모든 제품 테이블과 Storage의 서버 측 규칙은 **인증된 대상 UUID + 레코드/경로 소유권**을 검사한다. 미로그인 사용자·다른 Google 계정·다른 소유자 ID 조작은 전부 거부한다. owner 테이블은 앱 클라이언트에서 쓰거나 조회할 수 없다. 읽기 view는 security_invoker 또는 동등한 RPC를 사용한다.
+- GitHub는 소유자가 로그인한 상태에서 설정의 GitHub 연결로 추가한다. 연결 시작의 사용자 ID와 복귀 후 인증 서버의 사용자 ID 및 GitHub identity가 일치해야 성공으로 표시한다. 이메일 주소로 제품 데이터를 합치거나 소유자 ID를 변경하지 않는다. 로그인 화면에 두 버튼을 기본으로 노출한다. [공급자 설정과 계정 연결](deployment-operations.md#github-로그인-활성화)이 실제 로그인에 필요하며, 준비 중에는 GitHub 버튼을 숨길 수 있다.
+- 모든 제품 테이블과 Storage의 서버 측 규칙은 **인증된 대상 UUID + 레코드/경로 소유권**을 검사한다. 미로그인 사용자·연결되지 않은 타 계정·다른 소유자 ID 조작은 전부 거부한다. owner 테이블은 앱 클라이언트에서 쓰거나 조회할 수 없다. 읽기 view는 security_invoker 또는 동등한 RPC를 사용한다.
 - 공고 생성과 체크리스트처럼 여러 변경을 포함하는 작업은 인증된 SQL RPC로 원자적으로 처리한다. 규칙이 있는 필드의 직접 테이블 변경은 허용하지 않는다. 권한 제어가 필요한 쓰기 함수는 전용 최소권한 소유 역할, 고정 search_path, schema-qualified 참조, 명시한 EXECUTE 권한을 쓰고 함수 내부에서 auth.uid()와 대상 소유권을 검증한다. 익명 및 기본 공개 함수 권한을 제거한다. 읽기에는 RLS를 우회하는 뷰나 서비스 키를 쓰지 않는다.
-- 앱에 들어가는 값은 Supabase URL과 publishable key만이다. Google OAuth secret은 Supabase 설정, 관리자 키와 DB 접속값은 로컬 운영 환경에만 둔다. Vite/Vercel 공개 환경변수와 Tauri 설치본에 privileged key를 넣지 않는다. 세션·문서명·공고 내용은 로그나 분석 서비스로 보내지 않는다.
-- **웹**은 Google OAuth PKCE와 Vercel의 고정 HTTPS /auth/callback을 사용한다. callback 코드를 한 번 교환하고 URL을 비운다. 브라우저 세션 관리와 CSP를 검증한다. 임시 Vercel preview origin은 운영 Auth allowlist에 와일드카드로 넣지 않는다.
-- **Tauri**는 Google 화면을 시스템 브라우저에서 열고 고정 custom scheme(nextrole://auth/callback)으로 code를 받는다. Supabase redirect 설정에 정확한 경로를 둔다. PKCE verifier는 로그인 시작 설치본과 연결하고, 콜드 스타트·앱 실행 중·중복 callback·취소·만료를 처리한다. query, scheme, host, path 및 진행 중 인증 여부를 확인한 뒤 교환한다. 데스크톱 SDK의 storage adapter는 OS 보안 저장소를 사용한다. 영속화하는 인증 상태와 cold start용 PKCE verifier를 임시 로컬 파일이나 WebView localStorage에 평문으로 쓰지 않는다. 보안 저장 실패 시에는 앱을 다시 열 때 재인증한다. Windows 설치본의 protocol 등록과 single-instance 전달을 실제로 검증한다.
+- 앱에 들어가는 값은 Supabase URL과 publishable key만이다. Google·GitHub OAuth secret은 Supabase 설정, 관리자 키와 DB 접속값은 로컬 운영 환경에만 둔다. Vite/Vercel 공개 환경변수와 Tauri 설치본에 privileged key를 넣지 않는다. 세션·문서명·공고 내용은 로그나 분석 서비스로 보내지 않는다.
+- **웹**은 Supabase OAuth PKCE와 Vercel의 고정 HTTPS /auth/callback을 사용한다. callback 코드를 한 번 교환하고 URL을 비운다. 브라우저 세션 관리와 CSP를 검증한다. 임시 Vercel preview origin은 운영 Auth allowlist에 와일드카드로 넣지 않는다.
+- **Tauri**는 OAuth 제공자 화면을 시스템 브라우저에서 열고 고정 custom scheme(nextrole://auth/callback)으로 code를 받는다. Supabase redirect 설정에 정확한 경로를 둔다. PKCE verifier는 로그인 시작 설치본과 연결하고, 콜드 스타트·앱 실행 중·중복 callback·취소·만료를 처리한다. query, scheme, host, path 및 진행 중 인증 여부를 확인한 뒤 교환한다. 데스크톱 SDK의 storage adapter는 OS 보안 저장소를 사용한다. 영속화하는 인증 상태와 cold start용 PKCE verifier를 임시 로컬 파일이나 WebView localStorage에 평문으로 쓰지 않는다. 보안 저장 실패 시에는 앱을 다시 열 때 재인증한다. Windows 설치본의 protocol 등록과 single-instance 전달을 실제로 검증한다.
 
 ## 공용 데이터 계약
 

@@ -1,6 +1,6 @@
 # 구현 계획
 
-기획 문서다. 아래 앱, CLI, 검증 명령, 원격 환경은 아직 만들어지지 않았다. 날짜·상태·통계 기준은 [데이터 모델](data-model.md), 배포와 복구의 실행 조건은 [배포와 운영](deployment-operations.md)을 따른다.
+NR-01의 웹·SQL·합성 테스트 코드는 먼저 구축한다. 운영 원격 환경, Tauri 앱과 후속 CLI는 아래 순서대로 만든다. 날짜·상태·통계 기준은 [데이터 모델](data-model.md), 배포와 복구의 실행 조건은 [배포와 운영](deployment-operations.md)을 따른다.
 
 ## NR-01 공고를 등록하고 다시 찾기
 
@@ -9,7 +9,7 @@
 1. pnpm/Vite 프로젝트를 apps/web에 만들고 Oddmash UI 공개 패키지와 Tailwind 4를 구성한다. 홈·로그인·공고 목록/상세 라우트를 만든다. 합성 전용 mock과 실제 게이트웨이를 구분한다.
 2. Supabase 로컬 CLI migration에 app owner, companies, applications, checklist_items와 RLS를 정의한다. 테스트 소유자·다른 계정·익명으로 조회/쓰기 권한을 증명한다. 권한 없는 직접 쓰기, 중복 요청, 실패한 트랜잭션에서 체크리스트만 남는 문제를 검증한다.
 3. 공고 생성·조회·상세 RPC와 클라이언트 DTO를 연결한다. 기본 체크리스트는 원자적으로 생성한다. 회사명은 필수이며 공고명·공고 URL은 선택이다. 잘못된 입력, 저장 실패, 원격 접근 실패에 대한 문구와 입력 보존을 확인한다.
-4. 환경이 준비되면 운영 데이터 없는 테스트 프로젝트에서 웹 Google OAuth PKCE와 고정 웹 callback을 검증한다. 로컬 권한 검증은 합성 계정으로 독립 실행 가능해야 한다. 테스트 프로젝트나 배포를 못 만들더라도 인증이 실환경에서 검증됐다고 표시하지 않는다.
+4. 환경이 준비되면 운영 데이터 없는 테스트 프로젝트에서 웹 Google OAuth PKCE, 동일 UUID에 GitHub 연결, 고정 웹 callback을 검증한다. 두 로그인 버튼은 기본으로 노출하고, 실제 GitHub 로그인은 OAuth 설정과 기존 사용자 연결을 검증한다. 로컬 권한 검증은 합성 계정으로 독립 실행 가능해야 한다. 테스트 프로젝트나 배포를 못 만들더라도 인증이 실환경에서 검증됐다고 표시하지 않는다.
 
 **완료 조건**
 
@@ -22,7 +22,7 @@
 
 | 단위 | 기능 | 완료 근거 |
 | --- | --- | --- |
-| NR-02 Tauri 앱과 Vercel 웹 | Mac·Windows 패키징, 공유 UI, 웹/데스크톱 Google 로그인 어댑터, 승인된 Vercel Hobby 테스트 배포 | Windows/Mac cold/warm callback·세션 복구, 웹 callback 직접 URL, Tauri 생성→웹 조회→다른 설치본 수정, iPhone 웹 레이아웃 |
+| NR-02 Tauri 앱과 Vercel 웹 | Mac·Windows 패키징, 공유 UI, 웹/데스크톱 Google·GitHub 로그인 어댑터, 승인된 Vercel Hobby 테스트 배포 | Windows/Mac cold/warm callback·세션 복구, 웹 callback 직접 URL, Tauri 생성→웹 조회→다른 설치본 수정, iPhone 웹 레이아웃 |
 | NR-03 일정·지원·면접 | 공고 편집·필터·보관, 주간 일정, 실제 지원일, 체크리스트, 단계·회차·예상/실제 질문과 결과 | 서울 자정과 월요일, 링크와 장소, 재시도, 한 기기가 편집 중 다른 기기의 revision 충돌 |
 | NR-04 제출 자료 | private Storage, 업로드 예약과 확정, 포트폴리오 링크, immutable 제출본과 회사 로고 | v2를 새로 올려도 기존 제출의 v1 해시 고정, 다른 계정 조회/업로드 차단, 업로드 중단 후 확정 불가 |
 | NR-05 통계 | 지원 전체, 전형 단계별 통과 및 지원일 코호트 | 분모 0은 미집계, 탈락→대기 재시험, 오퍼 거절, 날짜 미상, 보관 포함 |
@@ -37,7 +37,7 @@
 | pnpm dev:web / pnpm build:web | Vite 웹 개발 / 정적 웹 빌드 |
 | pnpm dev:desktop / pnpm build:desktop | 동일 웹 소스를 사용한 Tauri 실행 / OS별 설치본 |
 | pnpm lint / pnpm typecheck / pnpm test / pnpm test:e2e | TS 검사, 공유 DTO·UI 검증과 브라우저 시나리오 |
-| supabase start / supabase db reset / supabase test db | 로컬 개발용 스택·migration·SQL 권한/규칙 검사. DB reset은 명시적으로 로컬에서만 실행 |
+| pnpm db:start / pnpm test:integration / pnpm test:api | 로컬 Supabase 스택, PostgreSQL 규칙 검증, Auth·PostgREST를 포함한 로컬 API 검증 |
 | pnpm ops:backup / pnpm ops:restore | 백업과 별도 환경 복원. 대상 확인과 체크섬 검증을 먼저 실행 |
 | pnpm ops:notion -- extract / dry-run / apply / verify | 이관 CLI의 명령 단계. dry-run까지는 운영 쓰기 없음 |
 
@@ -45,7 +45,7 @@
 
 | 상황 | 기대 결과 |
 | --- | --- |
-| 익명·타 Google 계정·소유자 변경 조작·Storage 직접 요청 | 파일과 DB에 접근할 수 없다. 공개 키를 사용해도 권한이 늘지 않는다. |
+| 익명·연결되지 않은 타 계정·소유자 변경 조작·Storage 직접 요청 | 파일과 DB에 접근할 수 없다. 공개 키를 사용해도 권한이 늘지 않는다. |
 | 데스크톱 재시작 상태의 OAuth, 만료·재전송, 직접 접속 URL | 같은 소유자로 로그인. 만료·재전송은 명시 오류. 웹 새로고침도 정상. |
 | 두 기기에서 같은 revision 수정, 앱 네트워크 끊김 또는 Supabase 일시정지 | 늦은 저장은 충돌로 안내. 성공하지 않은 데이터가 성공으로 표시되지 않고 입력이 남는다. |
 | 한국 시간 자정, 날짜만 마감, 주간 이동 | 마감의 원래 날짜와 cutoff가 일치하고 모바일에서도 전체 일정을 읽을 수 있다. |

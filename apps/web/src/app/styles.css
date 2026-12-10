@@ -1,0 +1,18 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "@oddmash/ui/styles.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@layer base {
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background-color: light-dark(#fafaf9, #111110);
+    color: light-dark(#201f1f, #efeeeb);
+  }
+  :root { color-scheme: light; }
+  :root[data-om-theme="dark"] { color-scheme: dark; }
+  a { color: inherit; }
+  h1, h2, p { margin: 0; }
+  a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+}

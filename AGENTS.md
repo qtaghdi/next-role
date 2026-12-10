@@ -13,3 +13,10 @@
 | 기능·데이터·복구 | [기술 설계](https://github.com/Oddmash/oddmash-skills/blob/3e8010d44905f843ee9ef299fb18fc483b022439/skills/oddmash-technical-architecture/SKILL.md), [보안·개인정보](https://github.com/Oddmash/oddmash-skills/blob/3e8010d44905f843ee9ef299fb18fc483b022439/skills/oddmash-security-privacy/SKILL.md). 실제 쓰기 경계, 복구 경로, 합성 차단 테스트를 남긴다. |
 | 컴포넌트·텍스트 | [접근성](https://github.com/Oddmash/oddmash-skills/blob/3e8010d44905f843ee9ef299fb18fc483b022439/skills/oddmash-accessibility/SKILL.md). 기본 키보드 동작, 한국어 입력, 긴 라벨 표시를 검증한다. Oddmash UI의 공개 컴포넌트를 사용하고 Tailwind는 제품 배치를 담당한다. 공유 컴포넌트 자체의 결함과 앱에서만 필요한 변경을 섞지 않는다. |
 | 인계·검증 | [개발 문서](https://github.com/Oddmash/oddmash-skills/blob/3e8010d44905f843ee9ef299fb18fc483b022439/skills/oddmash-developer-documentation/SKILL.md), [품질 검증](https://github.com/Oddmash/oddmash-skills/blob/3e8010d44905f843ee9ef299fb18fc483b022439/skills/oddmash-quality-assurance/SKILL.md). 정해진 리비전, 실제 실행한 명령, 브라우저 관찰과 남은 결함을 구분한다. |
+
+## 구현 선택 기준
+
+- 이미 쓰는 라이브러리와 플랫폼 API부터 확인한다. 로그인·세션은 Supabase Auth, 데이터 접근은 Supabase JS, 라우팅은 React Router, 서버 데이터 상태는 TanStack Query, 폼은 React Hook Form과 Zod, 공용 UI·배치는 Oddmash UI와 Tailwind를 쓴다. 직접 만든 라우터·인증·캐시·검증기나 같은 역할의 두 번째 라이브러리를 추가하지 않는다.
+- 새 의존성은 실제 필요가 생겼을 때만 고른다. 현재 스택의 공개 API로 해결 가능한지, 라이선스·유지보수 상태, React/Vite와 WKWebView·WebView2 호환성, 번들 크기와 권한 비용을 확인한다. 결정은 PR에 한두 줄이면 충분하다. 직접 구현은 지원 상태·통계·제출본 불변성처럼 Next Role만의 규칙에 집중한다.
+- 같은 기능의 계약을 여러 계층에서 독립적으로 만들지 않는다. Zod의 프런트 입력 검증은 UX에 쓰고, 데이터 무결성과 권한은 Postgres 제약·RLS·RPC에서 서버가 다시 검증한다. mutation의 중복·충돌·롤백은 실제 쿼리 테스트에서 확인한다.
+- 검증은 변경한 경계에 맞춘다. 웹은 lint·typecheck·Vitest·빌드를 기본으로 하고 UI는 합성 데이터 Playwright, SQL은 PGlite와 로컬 Supabase API를 구분해 검증한다. PGlite는 인증 서비스가 아니라 PostgreSQL 규칙 검증이다. 실제 Google·OS별 앱 로그인과 운영 배포는 별도 환경에서 확인하기 전 완료로 표시하지 않는다.
