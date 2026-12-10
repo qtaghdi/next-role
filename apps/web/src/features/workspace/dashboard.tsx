@@ -98,7 +98,7 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
   const required = ['document','coding_test','assignment','interview_1','interview_2','interview_3_plus','final_interview']
   return <section className="space-y-6">
     <PageHeading title="통계" />
-    <section className="nr-filter-bar flex flex-wrap items-end justify-between gap-3">
+    <section className="nr-insights-filter flex flex-wrap items-end justify-between gap-3">
       <SectionHeading title="지원일로 필터" icon={ListFilter} />
       <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
         <Field label="지원 시작일" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
@@ -110,19 +110,17 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
       {query.data && <>
         <section className="nr-reading-section">
           <SectionHeading title="전체 합격률" icon={ChartPie} />
-          <div className="flex flex-wrap items-center gap-5 sm:gap-9">
+          <div className="nr-insights-overview">
             <OutcomeRing title="전체 합격률" counts={query.data.overall} large />
-            <div className="space-y-2">
-              <OutcomeLegend counts={query.data.overall} whole />
-              <p className="text-xs leading-relaxed text-muted">비율에는 확정된 결과만 포함해요.{query.data.missing_dates > 0 && ` 지원일 미상 ${query.data.missing_dates}건 제외.`}</p>
-            </div>
+            <OutcomeLegend counts={query.data.overall} whole />
+            <p className="nr-insights-overview-note text-xs leading-relaxed text-muted">비율에는 확정된 결과만 포함해요.{query.data.missing_dates > 0 && ` 지원일 미상 ${query.data.missing_dates}건 제외.`}</p>
           </div>
         </section>
         <section className="nr-reading-section">
           <SectionHeading title="전형별 통과율" icon={ChartPie} />
-          <ul className="m-0 grid list-none gap-x-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="nr-insights-stages">
             {query.data.stages.filter((r) => required.includes(r.kind) || r.passed+r.failed+r.pending+r.excluded>0)
-              .map((r) => <li key={r.kind} className="flex min-w-0 items-center gap-3 border-b border-line py-4">
+              .map((r) => <li key={r.kind} className="nr-insights-stage">
                 <OutcomeRing title={kinds[r.kind]} counts={r} />
                 <div className="min-w-0 space-y-1"><h3 className="text-sm font-semibold">{kinds[r.kind]}</h3><OutcomeLegend counts={r} /></div>
               </li>)}
