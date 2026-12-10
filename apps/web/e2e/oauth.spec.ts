@@ -59,7 +59,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       ], missing_dates:0,
     } })
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
-    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers: cors, json: [{
+    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers: cors, json: request.postDataJSON().include_archived ? [] : [{
       id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role: null,region:null,
       status:'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
       notes:null,tags:[],intent:'reviewing',submitted_on:null,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
@@ -72,6 +72,15 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('button', { name: 'GitHub로 계속하기' })).toHaveCount(enabled ? 1 : 0)
   await page.getByRole('button', { name: 'Google로 계속하기' }).click()
   await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+  const activeApplications = page.getByRole('tab',{ name:'공고 목록' })
+  await expect(activeApplications).toHaveAttribute('aria-selected','true')
+  await activeApplications.press('ArrowRight')
+  const archive = page.getByRole('tab',{ name:'보관함' })
+  await expect(archive).toHaveAttribute('aria-selected','true')
+  await expect(page.getByText('표시할 보관 공고가 없어요.')).toBeVisible()
+  await archive.press('ArrowLeft')
+  await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+
   await page.getByRole('link', { name: '설정' }).click()
   await page.getByRole('button', { name: 'GitHub 연결' }).click()
   await expect(page.getByRole('status')).toHaveText('같은 Next Role 계정에 GitHub를 연결했어요.')

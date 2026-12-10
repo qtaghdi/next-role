@@ -95,6 +95,8 @@
   .nr-deadlines ul { border-block-start: 1px solid var(--nr-line); }
   .nr-list-row { display: flex; align-items: center; gap: .75rem; padding: .625rem .25rem; text-decoration: none; }
   .nr-list-row:hover { background: var(--nr-soft); }
+  .nr-application-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; border-block-end: 1px solid var(--nr-line); }
+  .nr-application-toolbar .om-tabs-list { border-block-end: 0; }
   .nr-filter-bar { padding-block: .25rem .625rem; border-block-end: 1px solid var(--nr-line); }
   .nr-filter-bar :is(.om-select-dropdown, .om-select) { inline-size: 100%; }
   .nr-table-wrap { overflow-x: auto; border: 1px solid var(--nr-line); border-radius: .5rem; }

@@ -3,6 +3,7 @@ import { Button } from '@oddmash/ui/button'
 import { EmptyState } from '@oddmash/ui/empty-state'
 import { Select } from '@oddmash/ui/select'
 import { Table } from '@oddmash/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
 import { Archive, ArchiveRestore, CalendarDays, ClipboardCheck, Columns3, ExternalLink, Files, NotebookPen } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { useState } from 'react'
@@ -38,19 +39,15 @@ export const WorkspaceList = ({ client }: ClientProps) => {
       <Select aria-label={title} value={selected} onValueChange={set}
         options={[{ value:'', label:'전체' }, ...values.map((value) => ({ value, label:display(value) }))]} />
     </div>)
-  return <section className="space-y-5">
-    <PageHeading title="공고" action={<AddApplicationLink />} />
-    <div className="nr-filter-bar space-y-3">
+  const panel = <>
+    <div className="nr-filter-bar">
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <Field className="w-full" label="공고 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="회사·공고명" />
       {filter('지역', region, setRegion, options(rows.map((x) => x.region)))}
       {filter('직군', role, setRole, options(rows.map((x) => x.role)))}
       {filter('상태', status, setStatus, options(rows.map((x) => x.status)), statusLabel)}
     </div>
-    <div className="flex flex-wrap gap-2">
-      <Button size="sm" variant={archived ? "secondary" : "ghost"} aria-pressed={archived} onClick={() => setArchived(!archived)}><Icon icon={Archive} />보관한 공고</Button>
-      <Button size="sm" variant={compare ? "secondary" : "ghost"} aria-pressed={compare} onClick={() => setCompare(!compare)}><Icon icon={Columns3} />비교 열</Button>
-    </div></div>
+    </div>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && visible.length === 0 && <EmptyState className="space-y-2">
       <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
@@ -74,6 +71,23 @@ export const WorkspaceList = ({ client }: ClientProps) => {
         </tr>)}</tbody>
       </Table>
     </div>}
+  </>
+
+  return <section className="space-y-4">
+    <PageHeading title="공고" action={<AddApplicationLink />} />
+    <Tabs value={archived ? 'archived' : 'active'} onValueChange={(value) => setArchived(value === 'archived')}>
+      <div className="nr-application-toolbar">
+        <TabsList aria-label="공고 범위">
+          <TabsTrigger value="active"><Icon icon={Files} />공고 목록</TabsTrigger>
+          <TabsTrigger value="archived"><Icon icon={Archive} />보관함</TabsTrigger>
+        </TabsList>
+        <Button size="sm" variant={compare ? 'secondary' : 'ghost'} aria-pressed={compare} onClick={() => setCompare(!compare)}>
+          <Icon icon={Columns3} />비교 열
+        </Button>
+      </div>
+      <TabsContent value="active" className="space-y-4">{!archived && panel}</TabsContent>
+      <TabsContent value="archived" className="space-y-4">{archived && panel}</TabsContent>
+    </Tabs>
   </section>
 }
 
