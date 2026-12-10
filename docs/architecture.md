@@ -2,26 +2,31 @@
 
 ## 결정
 
-**Mac용 Tauri 2 데스크톱 앱**으로 만든다. 화면은 React 19 + TypeScript + Vite, 시맨틱 HTML과 CSS Modules, 저장과 업무 규칙은 Rust + SQLite(rusqlite)다. 이전 기획의 Fastify, Node 내장 SQLite, localhost 운영 포트는 폐기한다. Vite 개발 서버만 개발 중 사용하며, 설치본은 프런트 번들을 내장하고 HTTP 서버, Node 런타임, 로그인, 클라우드에 의존하지 않는다. 기본 지원 대상은 사용자의 Apple Silicon Mac이다.
+**Mac용 Tauri 2 데스크톱 앱**으로 만든다. 화면은 React 19 + TypeScript + Vite + Oddmash UI + Tailwind CSS 4, 저장과 업무 규칙은 Rust + SQLite(rusqlite)다. 이전 기획의 Fastify, Node 내장 SQLite, localhost 운영 포트는 폐기한다. Vite 개발 서버만 개발 중 사용하며, 설치본은 프런트 번들을 내장하고 HTTP 서버, Node 런타임, 로그인, 클라우드에 의존하지 않는다. 기본 지원 대상은 사용자의 Apple Silicon Mac이다.
 
 Tauri는 macOS의 WKWebView를 사용한다. 기존 React 기반 UI를 유지하면서 브라우저 엔진을 앱에 따로 번들하지 않지만, Chrome에서 문제가 없어도 Mac 앱에서 확인해야 한다. Electron은 Chromium 일관성이 필요한 경우에만 재검토한다. 전 화면 Rust GUI(예: Iced)나 Rust/WASM(예: Leptos)은 학습 목표가 우선이거나 WKWebView가 실제 장애가 될 때 다시 본다. 제품의 주요 UI인 공고 표, 폼, 주간 달력은 익숙한 웹 도구로 구현하고, Rust를 저장과 업무 규칙에 집중시킨다. Rust HTTP 서버는 브라우저 접근·다른 기기 접근이 새 요구가 될 때만 고려한다. 비교 대상은 설치본 크기·실행 직후 RSS·첫 실행 시간이며, 첫 실제 번들에서 같은 Mac과 fixture로 측정하고 사전에 이점을 수치로 단정하지 않는다.
 
 | 계층 | 선택과 이유 |
 | --- | --- |
-| UI | React 19, TypeScript, Vite, pnpm. HTML 버튼·입력·체크박스·표, CSS Modules와 전역 CSS 변수로 시작한다. 컴포넌트 키트·Tailwind·차트 패키지는 기본 의존성에 넣지 않는다. 공고 표와 주간 일정은 시맨틱 HTML/CSS로, 비교 막대는 HTML/CSS와 수치 레이블로 구현한다. 복잡한 접근성 위젯은 필요성이 확인될 때 검증된 프리미티브를 선택한다. |
+| UI | React 19, TypeScript, Vite, pnpm, @oddmash/ui, Tailwind CSS 4. Oddmash UI의 공개 컴포넌트와 토큰을 사용한다. 화면 간격·배치·반응형은 Tailwind가 담당하며, 비교 막대는 시맨틱 HTML/CSS와 수치 레이블로 충분하다. Styled Components나 다른 스타일링 런타임은 추가하지 않는다. |
 | IPC | Tauri 2 명령, Rust DTO + serde. Serde와 소수의 TS DTO, 양쪽에서 읽는 합성 JSON 계약 테스트로 시작한다. 타입 중복 관리 부담이 실제로 생기면 Rust에서 생성하는 방식을 다시 평가한다. 숫자·enum·날짜는 Rust에서 재검증한다. |
 | 도메인 | Rust stable, 2024 edition. 상태·일정·통계·제출 버전 규칙의 단일 소유자. chrono/chrono-tz로 KST 날짜와 UTC 시각을 구분한다. |
 | 저장소 | rusqlite bundled + backup. 운영 OS의 SQLite 버전에 동작이 좌우되지 않으며 외부 DB나 ORM이 필요 없다. Rust core의 use case 단위 저장소 포트만 구현한다. |
 | 구조 검증 | Rust crate/module 가시성과 컴파일러, TS에서 IPC 직접 호출을 한 곳으로 제한하는 ESLint 규칙. Boundra는 도입하지 않는다. |
 | 빌드·검증 | pnpm-lock.yaml, Cargo.lock, 공식 지원 조합의 Node/pnpm 안정 패치 및 rust-toolchain.toml 고정. Vitest, cargo test, Clippy, Playwright의 브라우저 UI 검증 + Mac Tauri 실기 확인. |
 
-프런트엔드 의존성을 추가할 때는 해결하려는 구체적인 동작, 기본 브라우저 기능으로 해결할 수 있는지, WKWebView 검증 항목을 함께 적는다. 공유 디자인 시스템 또는 별도 프런트 패키지 레이어는 현재 범위에 없다.
+## Oddmash UI와 Tailwind 경계
+
+- 버튼·입력·체크박스·다이얼로그·탭은 @oddmash/ui의 공개 subpath로 사용하고, Tab/Enter/ESC·focus 복귀·한국어 입력을 확인한다. Table과 날짜 선택기는 실제 화면 동작을 검증해 재사용한다. 공고 주간 캘린더 자체는 날짜를 선택하는 위젯이 아니라 여러 이벤트를 보여주는 화면이므로 Next Role에서 만든다.
+- Vite의 @tailwindcss/vite로 CSS를 빌드한다. 루트에 CSS layer 순서를 먼저 선언하고 @oddmash/ui/styles.css를 한 번 로드한다. Tailwind의 theme과 utilities만 로드하고 Preflight는 초기 비활성화한다. 전역 reset이 없는 Oddmash UI의 컴포넌트 동작과 시맨틱 HTML 기본값을 보존한다. 라이트·다크는 data-om-theme으로 전환한다. 앱 색 토큰은 Oddmash의 확인된 공개 CSS 변수에 @theme inline으로 대응시킨다. 같은 기본 팔레트를 Tailwind나 별도 ThemeProvider에 중복 정의하지 않는다.
+- public variant, CSS custom property, 바깥 layout utility 순으로 적용한다. 패키지 내부 DOM 클래스에 의존하는 재정의나 반복적인 !important는 피한다. 앱 전용 복잡 레이아웃은 작은 CSS 파일에 둘 수 있으며 새 CSS-in-JS 엔진은 쓰지 않는다. Tailwind 4의 Safari 최소 요구 사항(16.4)과 실제 Mac WKWebView를 모두 확인하고, 초기 번들은 대상 Mac에서 키보드·라이트/다크·좁은 창을 확인한다.
+- 소비 검증은 확인된 npm 릴리스에서 시작하고 lockfile에 고정한다. 발견한 문제가 Next Role의 배치·토큰·옵션 사용 문제면 Next Role에서 고친다. 공개 API를 사용한 최소 재현에서도 발생하는 접근성·동작·토큰·패키지 결함이라면 Oddmash UI 레포에 별도 변경으로 수정한다. 기존 API와 React 18/19 호환성을 보존하고 회귀 테스트를 추가한다. 공식 릴리스 전에는 Oddmash UI 패키지 아카이브로 소비 빌드에서 확인하며, 실제 버전 변경은 릴리스 후 별도 검증한다. 앱의 TS/Rust 경계와 Boundra 미도입은 이 결정으로 바뀌지 않는다.
 
 ## 의존 방향
 
 ```mermaid
 flowchart TD
-  Web["React · HTML/CSS"] --> Bridge["Tauri IPC"]
+  Web["React · Oddmash UI · Tailwind"] --> Bridge["Tauri IPC"]
   Bridge --> Core["Rust 도메인"]
   Bridge --> Store["SQLite · 파일 저장소"]
   Store --> Core
@@ -44,7 +49,7 @@ flowchart TD
 
 - Rust core는 Tauri·rusqlite와 I/O에 의존하지 않는다. storage는 core를 참조한다. 데스크톱 셸과 후속 CLI만 두 crate를 연결한다. 업무 규칙이 화면 또는 IPC 어댑터에 중복돼서는 안 된다.
 - 프런트 기능은 같은 앱 패키지에 두고 공개 재사용이 실제로 필요한 경우에만 공통 모듈을 만든다. invoke 직접 import는 IPC 어댑터만 할 수 있도록 ESLint로 검증한다. Rust와 TS에서 같은 합성 JSON으로 오류 및 날짜 구조가 일치하는지 테스트한다.
-- Boundra는 TS 기능 수와 교차 참조가 늘어나 기존 경계만으로 불충분하다는 증거가 나오면 재검토한다. Oddmash UI 및 다른 UI 키트도 개별 요구가 생기기 전에는 설치하지 않는다.
+- Boundra는 TS 기능 수와 교차 참조가 늘어나 기존 경계만으로 불충분하다는 증거가 나오면 재검토한다.
 
 ## IPC 계약
 
@@ -74,4 +79,4 @@ flowchart TD
 
 SQLite Online Backup API로 스냅샷을 만들고 참조된 파일·해시·스키마 버전을 모아 foreign_key_check/integrity_check까지 통과하면 최종 백업으로 rename한다. live WAL 파일을 개별 복사하지 않는다. 복구는 앱 종료 → 새 데이터 디렉터리로 스테이징·검증 → 현재 데이터 보존 이름으로 이동 → 교체 → 재시작·PDF/통계 대조 순이다. 대상이 미래 스키마이거나 체크섬이 틀리면 원본은 수정하지 않는다. 디스크 장애에 대비한 백업은 다른 저장소에 복사할 수 있게 한다.
 
-참고. [Tauri 프로세스](https://v2.tauri.app/concept/process-model/), [Tauri IPC](https://v2.tauri.app/concept/inter-process-communication/), [Tauri capabilities](https://v2.tauri.app/security/capabilities/), [rusqlite backup](https://docs.rs/rusqlite/latest/rusqlite/backup/), [Tauri 프런트엔드 구성](https://v2.tauri.app/start/frontend/), [Iced](https://iced.rs/).
+참고. [Tauri 프로세스](https://v2.tauri.app/concept/process-model/), [Tauri IPC](https://v2.tauri.app/concept/inter-process-communication/), [Tauri capabilities](https://v2.tauri.app/security/capabilities/), [rusqlite backup](https://docs.rs/rusqlite/latest/rusqlite/backup/), [Tauri 프런트엔드 구성](https://v2.tauri.app/start/frontend/), [Iced](https://iced.rs/), [Oddmash UI 소비 가이드](https://github.com/Oddmash/oddmash-ui/blob/main/CONTRIBUTING.md), [Tailwind Preflight](https://tailwindcss.com/docs/preflight), [Tailwind 브라우저 호환성](https://tailwindcss.com/docs/compatibility).

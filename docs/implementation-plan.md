@@ -6,17 +6,18 @@
 
 **목표**. 깨끗한 clone에서 Mac용 앱 개발 실행, 빈 공고 목록, 공고 추가, 상세 이동, 앱 종료 후 재실행·재조회까지 이어진다.
 
-1. pnpm/Cargo workspace에 Tauri 2 기본 앱과 UI를 만든다. 기본 토큰과 HTML/CSS로 공고 입력 폼과 목록을 만든다. 웹 fixture는 브라우저 테스트에서만 활성화한다. Node/pnpm/Rust 각 버전과 lockfile을 고정한다.
+1. pnpm/Cargo workspace에 Tauri 2 기본 앱과 UI를 만든다. @oddmash/ui의 공개 패키지와 Tailwind CSS 4(@tailwindcss/vite)를 설치한다. Preflight 없이 루트 테마와 앱 배치를 연결하고, 공고 입력 폼은 Oddmash UI Button·Input·Checkbox를 사용한다. 웹 fixture는 브라우저 테스트에서만 활성화한다. Node/pnpm/Rust 각 버전과 lockfile을 고정한다.
 2. core·storage crate를 만들고 첫 schema migration과 임시 SQLite을 연결한다. 공고 추가와 체크리스트 생성은 한 트랜잭션이다. 업무 규칙과 실제 SQL을 분리하고 서로 다른 데이터 루트가 섞이지 않는 테스트를 추가한다.
 3. applications_list/get/create IPC와 typed client를 구현한다. 회사명은 필수, 공고명과 URL은 선택. URL 검증, 저장 실패 시 입력 보존, 저장 후 상세 이동을 검증한다. 같은 JSON fixture에서 Rust와 TS의 계약이 맞는지 체크한다.
 4. 프런트에서 Tauri invoke를 IPC 어댑터로 제한하고, Rust core가 Tauri·SQLite 의존성을 추가하지 않는지 검증한다.
-5. Tauri dev와 Mac 번들에서 공고 등록·재조회, 키보드와 창 크기 변경, 앱 스레드 밖의 DB 작업, 운영 번들에 UI 개발 포트가 필요 없는지를 검증한다. 설치본 크기·실행 시 RSS·첫 실행 시간을 대상 Mac에서 기준값으로 기록한다.
+5. Tauri dev와 Mac 번들에서 공고 등록·재조회, 키보드·라이트/다크·창 크기 변경, 앱 스레드 밖의 DB 작업, 운영 번들에 UI 개발 포트가 필요 없는지를 검증한다. 설치본 크기·실행 시 RSS·첫 실행 시간을 대상 Mac에서 기준값으로 기록한다.
 
 **완료 조건**
 
 - 고정한 Node/pnpm/Rust와 Xcode Command Line Tools로 의존성 설치, 개발 실행, Apple Silicon Mac 번들 빌드가 가능하다.
 - 키보드로 합성 공고 추가 → 상세 이동 → 다시 실행 → 저장값 조회가 가능하다. 잘못된 링크와 저장 실패는 사라지지 않는 필드 오류로 확인할 수 있다.
 - 설치본에는 개발용 Vite 서버, 별도 HTTP API 또는 Node 프로세스이 필요 없다. 브라우저 테스트만으로 WKWebView 검증을 대체하지 않는다.
+- Oddmash UI와 Tailwind를 합친 실제 Mac 렌더를 확인한다. 컴포넌트 자체의 결함은 재현 후 별도 upstream 수정으로 처리한다.
 - 프런트 화면에서 DB·IPC를 직접 호출하지 않고 Rust core는 Tauri 및 rusqlite에 의존하지 않는다. 실제 사용자 DB 및 파일은 Git·CI에 들어가지 않는다.
 
 ## 구현 순서와 게이트
