@@ -1,3 +1,5 @@
+import { ChevronDown } from 'lucide-react'
+import { Icon } from './presentation'
 import { Button } from '@oddmash/ui/button'
 import { Input } from '@oddmash/ui/input'
 import { Textarea } from '@oddmash/ui/textarea'
@@ -24,7 +26,7 @@ export const Choice = ({ name, label, options, defaultValue, required }: {
 }) => {
   const id = useId()
   return <label htmlFor={id} className="grid gap-1.5 text-sm font-medium">{label}
-    <select id={id} name={name} defaultValue={defaultValue ?? ''} required={required} className="rounded border border-neutral-500/40 bg-transparent px-2 py-2.5">
+    <select id={id} name={name} defaultValue={defaultValue ?? ''} required={required} className="min-w-0 rounded-md border border-line bg-surface px-2 py-2.5">
       {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
     </select>
   </label>
@@ -41,6 +43,6 @@ export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', 
 export const Fold = ({ title, children }: { title: string; children: ReactNode }) => {
   const [open, setOpen] = useState(false)
   const id = useId()
-  return <div className="space-y-3"><Button aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>{title}</Button>
+  return <div className="space-y-3"><Button aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>{title}<Icon icon={ChevronDown} className={`size-3.5 ${open ? "rotate-180" : ""}`} /></Button>
     {open && <div id={id}>{children}</div>}</div>
 }

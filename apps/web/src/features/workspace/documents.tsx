@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from '../../platform/desktop'
+import { Download, ExternalLink, Files, FolderOpen } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
 import { useEffect,useState } from 'react'
 import { Link } from 'react-router'
@@ -9,6 +10,7 @@ import { bucket, documentChange, documents, documentKinds, label, readText, read
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
 import { Choice, ErrorMessage, Field, Fold, QueryMessage, SaveForm } from './controls'
+import { Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
 export const fingerprint = async (data: Uint8Array<ArrayBuffer>) => Array.from(
@@ -63,8 +65,8 @@ export const VersionOpen = ({ client,version }: ClientProps & { version: Documen
   })
   const link = version.external_url && /^https?:\/\//i.test(version.external_url) ? version.external_url : null
   return <div className="space-y-1">
-    {version.storage_key && <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>PDF 내려받기</Button>}
-    {link && <a href={link} target="_blank" rel="noreferrer" className="underline underline-offset-4">외부 링크 열기</a>}
+    {version.storage_key && <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}><Icon icon={Download} />PDF 내려받기</Button>}
+    {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />외부 링크 열기</a>}
     {link && <p className="text-sm opacity-75">외부 링크 내용은 제출 이후 달라질 수 있어요.</p>}
     {version.commit_sha && <p className="break-all text-sm">제출 커밋 <code>{version.commit_sha}</code></p>}
     <ErrorMessage error={mutation.error} />
@@ -93,19 +95,19 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
   const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
   return <section className="space-y-6">
-    <h1 className="text-3xl font-semibold">제출 자료</h1>
+    <PageHeading title="제출 자료" description="이력서와 포트폴리오를 버전별로 관리하고 공고에 연결하세요." />
     <Fold title="자료 추가"><SaveForm pending={mutation.isPending} error={mutation.error} text="자료 등록" onSubmit={(form) => mutation.mutate(form)}>
       <Field name="name" label="자료 이름" required maxLength={160} />
       <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
     </SaveForm></Fold>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && !query.data.documents.length && <p>아직 등록한 자료가 없어요.</p>}
-    {query.data?.documents.map((doc) => <article key={doc.id} className="space-y-4 border-b border-neutral-500/25 py-4">
-      <h2 className="text-lg font-semibold">{doc.name} <span className="text-sm opacity-75">{label(documentKinds,doc.kind)}</span></h2>
+    {query.data?.documents.map((doc) => <article key={doc.id} className="nr-panel space-y-4 p-4 sm:p-5">
+      <SectionHeading title={doc.name} icon={FolderOpen} action={<span className="rounded-md bg-soft px-2 py-0.5 text-xs text-muted">{label(documentKinds,doc.kind)}</span>} />
       <NewVersion client={client} documentId={doc.id} />
       {query.data?.versions.filter((v) => v.document_id===doc.id).map((version) => {
         const linked = query.data.submissions.filter((entry) => entry.version_id === version.id)
-        return <section key={version.id} className="space-y-2">
+        return <section key={version.id} className="space-y-2 border-t border-line pt-3">
           <h3 className="font-medium">v{version.version_no}{version.label ? ` · ${version.label}` : ''}</h3>
           <VersionOpen client={client} version={version} />
           {linked.length > 0 && <ul className="list-none space-y-1 p-0 text-sm">{linked.map((link) => <li key={link.application_id}>
@@ -124,8 +126,8 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
     documentChange(client,operation,{application_id:row.id,revision:row.revision,version_id:versionId}))
   const describe = (version: DocumentVersion) => `${data?.documents.find((d) => d.id===version.document_id)?.name ?? '자료'} · v${version.version_no}${version.label ? ` · ${version.label}` : ''}`
   const available = data?.versions.filter((entry) => !attached.has(entry.id)) ?? []
-  return <section className="space-y-3">
-    <h2 className="text-xl font-semibold">제출 자료</h2>
+  return <section className="nr-panel space-y-4 p-4 sm:p-5">
+    <SectionHeading title="제출 자료" icon={Files} />
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {!attached.size && <p>연결한 제출본이 없어요.</p>}
     {data?.versions.filter((entry) => attached.has(entry.id)).map((entry) => <div key={entry.id} className="space-y-2">

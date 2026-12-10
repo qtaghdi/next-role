@@ -39,6 +39,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/auth/v1/user') return route.fulfill({ headers: cors, json: user() })
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors })
+    if (url.pathname === '/rest/v1/rpc/workspace_insights') return route.fulfill({ headers: cors, json: {
+      overall:{passed:2,failed:3,pending:1,excluded:0}, stages:[
+        {kind:'document',passed:0,failed:3,pending:0,excluded:0},
+        {kind:'interview_2',passed:0,failed:0,pending:1,excluded:0},
+      ], missing_dates:0,
+    } })
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
     if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers: cors, json: [{
       id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role: null,region:null,
@@ -62,6 +68,11 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   if (enabled) {
     await page.getByRole('button', { name: 'GitHub로 계속하기' }).click()
     await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+    await page.getByRole('link',{name:'통계'}).click()
+    await expect(page.getByRole('link',{name:'통계'})).toHaveAttribute('aria-current','page')
+    await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()
+    await expect(page.getByRole('img',{name:/서류: 0.0%/})).toBeVisible()
+    await expect(page.getByRole('img',{name:'2차 면접: 집계할 결과 없음'})).toBeVisible()
   }
   expect(started).toEqual(enabled ? ['google', 'github'] : ['google'])
 })

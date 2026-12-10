@@ -21,6 +21,7 @@
     "@tauri-apps/plugin-deep-link": "^2.6.3",
     "date-fns": "4.4.0",
     "fflate": "0.8.4",
+    "lucide-react": "1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "7.93.0",

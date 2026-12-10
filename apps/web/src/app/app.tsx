@@ -1,10 +1,11 @@
 import { Button } from '@oddmash/ui/button'
 import { createClient } from '@supabase/supabase-js'
+import { BriefcaseBusiness, ChartPie, Files, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router'
+import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router'
 import { ApplicationCreate, ApplicationDetails, ApplicationList } from '../features/applications/screens'
 import type { ApplicationGateway } from '../features/applications/model'
 import { createDemoGateway, createGateway, ownerAccess } from '../platform/gateway'
@@ -13,6 +14,7 @@ import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
 import { DocumentsPage } from '../features/workspace/documents'
+import { Icon } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
 
@@ -28,31 +30,47 @@ const supabase = !demo && config.url && config.key
   ? createClient(config.url, config.key, { auth: { flowType: 'pkce', detectSessionInUrl: false, ...(desktop ? {storage:desktopStorage} : {}) } })
   : null
 
+const primaryNavigation = [
+  { to: '/', label: '홈', icon: LayoutDashboard },
+  { to: '/applications', label: '공고', icon: BriefcaseBusiness },
+  { to: '/documents', label: '제출 자료', icon: Files },
+  { to: '/insights', label: '통계', icon: ChartPie },
+]
+
 const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; signOut?: () => Promise<void>; settings?: boolean; workspace?: boolean }) => {
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [signOutError, setSignOutError] = useState(false)
   useEffect(() => { document.documentElement.dataset.omTheme = dark ? 'dark' : 'light' }, [dark])
+  const items = [...(workspace ? primaryNavigation : []), ...(settings ? [{ to:'/settings', label:'설정', icon:Settings }] : [])]
   return (
     <>
-      <header className="border-b border-neutral-500/30">
-        <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-5 py-3" aria-label="주 메뉴">
-          <Link className="me-auto text-lg font-semibold no-underline" to="/applications">Next Role</Link>
-          {workspace && <>
-            <Link to="/" className="underline underline-offset-4">홈</Link>
-            <Link to="/applications" className="underline underline-offset-4">공고</Link>
-            <Link to="/documents" className="underline underline-offset-4">제출 자료</Link>
-            <Link to="/insights" className="underline underline-offset-4">통계</Link>
-          </>}
-          {settings && <Link to="/settings" className="underline underline-offset-4">설정</Link>}
-          <Button aria-pressed={dark} onClick={() => setDark(!dark)}>어두운 테마</Button>
-          {signOut && <Button onClick={() => {
-            setSignOutError(false)
-            void signOut().catch(() => setSignOutError(true))
-          }}>로그아웃</Button>}
-        </nav>
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-7">
+          <Link className="inline-flex items-center gap-2.5 font-semibold tracking-tight no-underline" to={workspace ? '/' : '/applications'}>
+            <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-ink text-sm font-bold [color:var(--nr-inverse)]">N</span>
+            Next Role
+          </Link>
+          <div className="flex items-center gap-2">
+            <button type="button" className="nr-icon-button" aria-label="어두운 테마" aria-pressed={dark}
+              title={dark ? '밝은 테마로 전환' : '어두운 테마로 전환'} onClick={() => setDark(!dark)}>
+              <Icon icon={dark ? Sun : Moon} />
+            </button>
+            {signOut && <button type="button" className="nr-icon-button" aria-label="로그아웃" title="로그아웃"
+              onClick={() => {
+                setSignOutError(false)
+                void signOut().catch(() => setSignOutError(true))
+              }}><Icon icon={LogOut} /></button>}
+          </div>
+        </div>
+        {items.length > 0 && <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:gap-4 sm:px-7" aria-label="주 메뉴">
+          {items.map(({ to,label,icon }) => <NavLink key={to} to={to} end={to === '/'}
+            className={({ isActive }) => `inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-sm no-underline sm:gap-2 sm:px-3 ${isActive ? 'border-ink font-semibold text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
+            <Icon icon={icon} />{label}
+          </NavLink>)}
+        </nav>}
       </header>
-      <main className="mx-auto max-w-5xl px-5 py-8">
-        {banner && <p className="mb-5 text-sm opacity-80">{banner}</p>}
+      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-7 sm:py-10">
+        {banner && <p className="mb-5 text-sm text-muted">{banner}</p>}
         {signOutError && <p role="alert" className="mb-5">로그아웃에 실패했어요. 다시 시도하세요.</p>}
         <Outlet />
       </main>
@@ -201,7 +219,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
       })
   }
   return (
-    <main className="mx-auto max-w-lg space-y-5 px-5 py-12">
+    <main className="nr-panel mx-auto my-15 max-w-sm space-y-5 p-6 sm:my-24 sm:p-8">
       <h1 className="text-3xl font-semibold">Next Role</h1>
       <p>내 공고와 지원 기록을 한곳에서 확인하세요.</p>
       <div className="flex flex-wrap gap-3">
