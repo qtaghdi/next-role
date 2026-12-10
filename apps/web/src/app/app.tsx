@@ -1,6 +1,6 @@
 import { Button, IconButton } from '@oddmash/ui/button'
 import { createClient } from '@supabase/supabase-js'
-import { BriefcaseBusiness, ChartPie, Files, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
+import { BriefcaseBusiness, ChartPie, Files, KeyRound, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
@@ -15,7 +15,7 @@ import { WorkspaceDetails, WorkspaceList } from '../features/workspace/applicati
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
 import { DocumentsPage } from '../features/workspace/documents'
 import { StableButtonLabel } from '../features/workspace/controls'
-import { Icon } from '../features/workspace/presentation'
+import { Icon, PageHeading, SectionHeading } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
 
@@ -56,7 +56,7 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
               <Icon icon={icon} />{label}
             </NavLink>)}
           </nav>}
-          <div className="flex items-center gap-1">
+          <div className="nr-header-actions">
             <IconButton size="sm" className="nr-icon-button" aria-label="어두운 테마" aria-pressed={dark}
               title={dark ? '밝은 테마로 전환' : '어두운 테마로 전환'} onClick={() => setDark(!dark)}>
               <Icon icon={dark ? Sun : Moon} />
@@ -104,16 +104,14 @@ const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; 
   const [error, setError] = useState(false)
   const linked = notice === 'linked' || hasGitHubIdentity(session.user)
   return (
-    <section className="space-y-5">
-      <h1 className="text-3xl font-semibold">설정</h1>
-      <section className="space-y-3" aria-labelledby="account-heading">
-        <h2 id="account-heading" className="text-lg font-semibold">로그인 방법</h2>
+      <section className="nr-reading-section">
+        <SectionHeading title="로그인 방법" icon={KeyRound} />
         {linked ? (
-          <p>{github === 'enabled' ? 'GitHub가 연결되어 있어요.' : 'GitHub 연결 완료. 로그인 화면에서는 아직 Google만 사용할 수 있어요.'}</p>
+          <p className="text-sm text-muted">{github === 'enabled' ? 'GitHub가 연결되어 있어요.' : 'GitHub 연결 완료. 로그인 화면에서는 아직 Google만 사용할 수 있어요.'}</p>
         ) : (
           <>
-            <p>현재 계정에 GitHub를 추가해 같은 지원 기록을 열 수 있어요.</p>
-            <Button disabled={pending} onClick={() => {
+            <p className="text-sm text-muted">현재 계정에 GitHub를 추가해 같은 지원 기록을 열 수 있어요.</p>
+            <Button className="justify-self-start" variant="secondary" disabled={pending} onClick={() => {
               setPending(true)
               setError(false)
               void startOAuth(client.auth, flowStorage, window.location.origin, {
@@ -128,7 +126,6 @@ const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; 
         {notice === 'linked' && <p role="status">같은 Next Role 계정에 GitHub를 연결했어요.</p>}
         {(error || notice === 'link-failed') && <p role="alert">GitHub 연결을 완료하지 못했어요. 현재 계정에서 다시 시도하세요.</p>}
       </section>
-    </section>
   )
 }
 
@@ -148,7 +145,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
     <Route path="*" element={<p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p>} />
   </Route></Routes>
   return <ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
-    settings={<div className="space-y-8">{github !== 'off' ? <AccountSettings client={client} session={session} notice={notice} /> : <h1 className="text-3xl font-semibold">설정</h1>}<WorkspaceBackup client={client} /></div>} />
+    settings={<section className="nr-document-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<WorkspaceBackup client={client} /></section>} />
 }
 
 const SignedApp = ({ client }: { client: SupabaseClient }) => {

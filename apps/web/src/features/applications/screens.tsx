@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { applicationFormSchema } from './model'
 import type { ApplicationForm, ApplicationGateway } from './model'
 import { StableButtonLabel } from '../workspace/controls'
-import { ApplicationBreadcrumb, useApplicationListSearch } from '../workspace/presentation'
+import { AddApplicationLink, ApplicationBreadcrumb, PageHeading, useApplicationListSearch } from '../workspace/presentation'
 
 const listKey = ['applications'] as const
 type GatewayProps = { gateway: ApplicationGateway }
@@ -19,10 +19,7 @@ export const ApplicationList = ({ gateway }: GatewayProps) => {
   const result = useQuery({ queryKey: listKey, queryFn: gateway.list })
   return (
     <section className="space-y-5">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold">공고</h1>
-        <Link className="font-semibold underline underline-offset-4" to="/applications/new">공고 추가</Link>
-      </header>
+      <PageHeading title="공고" action={<AddApplicationLink />} />
       {result.isPending && <p role="status">공고를 불러오는 중이에요.</p>}
       {result.isError && <div className="space-y-3"><p role="alert">공고를 불러오지 못했어요.</p>{retryButton(() => void result.refetch())}</div>}
       {result.isSuccess && result.data.length === 0 && <p>첫 공고를 추가해 보세요.</p>}
@@ -32,7 +29,7 @@ export const ApplicationList = ({ gateway }: GatewayProps) => {
             <li key={row.id}>
               <Link className="block py-4" to={`/applications/${row.id}`}>
                 <span className="block font-semibold">{row.company_name}</span>
-                {row.title && <span className="block text-sm opacity-75">{row.title}</span>}
+                {row.title && <span className="block text-sm text-muted">{row.title}</span>}
               </Link>
             </li>
           ))}
@@ -68,32 +65,32 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
   })
 
   return (
-    <section className="max-w-xl space-y-6">
+    <section className="nr-application-create space-y-5">
       <ApplicationBreadcrumb current="공고 추가" />
-      <h1 className="text-3xl font-semibold">공고 추가</h1>
-      <form className="space-y-5" noValidate onSubmit={handleSubmit(async (values) => {
+      <PageHeading title="공고 추가" />
+      <form className="nr-application-create-form" noValidate onSubmit={handleSubmit(async (values) => {
         try { await mutation.mutateAsync(values) } catch { /* Error is rendered below. */ }
       })}>
-        <div className="grid gap-2">
-          <label htmlFor="company-name">회사명 (필수)</label>
+        <div className="nr-application-create-field">
+          <label htmlFor="company-name">회사명<small aria-hidden="true">필수</small></label>
           <Input id="company-name" required {...register('companyName')} aria-invalid={Boolean(errors.companyName)} aria-describedby={errors.companyName ? 'company-error' : undefined} />
           {errors.companyName && <p id="company-error" role="alert">{errors.companyName.message}</p>}
         </div>
-        <div className="grid gap-2">
+        <div className="nr-application-create-field">
           <label htmlFor="posting-title">공고명</label>
           <Input id="posting-title" {...register('title')} aria-invalid={Boolean(errors.title)} aria-describedby={errors.title ? 'title-error' : undefined} />
           {errors.title && <p id="title-error" role="alert">{errors.title.message}</p>}
         </div>
-        <div className="grid gap-2">
+        <div className="nr-application-create-field">
           <label htmlFor="posting-url">공고 링크</label>
           <Input id="posting-url" type="url" {...register('postingUrl')} aria-invalid={Boolean(errors.postingUrl)} aria-describedby={errors.postingUrl ? 'url-error' : undefined} />
           {errors.postingUrl && <p id="url-error" role="alert">{errors.postingUrl.message}</p>}
         </div>
-        {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={isSubmitting}><StableButtonLabel pending={isSubmitting} text="저장" /></Button>
-          <Link to={{ pathname:"/applications",search:listSearch }} className="underline underline-offset-4">취소</Link>
+          <Link to={{ pathname:'/applications',search:listSearch }} className="rounded-md px-3 py-1.5 text-sm font-medium text-muted no-underline hover:bg-soft hover:text-ink">취소</Link>
         </div>
+        {mutation.isError && <p role="alert">{mutation.error.message}</p>}
       </form>
     </section>
   )
@@ -111,16 +108,18 @@ export const ApplicationDetails = ({ gateway }: GatewayProps) => {
   if (!result.data) return <p>공고를 찾을 수 없어요.</p>
   const row = result.data
   return (
-    <article className="space-y-7">
+    <article className="nr-detail nr-application-document">
       <ApplicationBreadcrumb current={row.company_name} />
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold">{row.company_name}</h1>
-        {row.title && <p>{row.title}</p>}
+      <header className="nr-application-header">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-semibold tracking-tight">{row.company_name}</h1>
+          {row.title && <p className="text-sm text-muted">{row.title}</p>}
+        </div>
         {row.posting_url && (
           <a className="inline-block underline underline-offset-4" href={row.posting_url} target="_blank" rel="noreferrer">공고 링크 열기</a>
         )}
       </header>
-      <section aria-labelledby="checklist-heading" className="space-y-3">
+      <section aria-labelledby="checklist-heading" className="nr-reading-section">
         <h2 id="checklist-heading" className="text-lg font-semibold">지원 체크리스트</h2>
         <ul className="list-disc space-y-2 ps-5">
           {row.checklist.map((item) => <li key={item.id}>{item.label}{item.checked ? ' (완료)' : ''}</li>)}

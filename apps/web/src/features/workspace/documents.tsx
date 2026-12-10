@@ -71,7 +71,7 @@ export const VersionOpen = ({ client,version }: ClientProps & { version: Documen
   })
   const link = version.external_url && /^https?:\/\//i.test(version.external_url) ? version.external_url : null
   return <div className="space-y-1">
-    {version.storage_key && <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}><Icon icon={Download} /><StableButtonLabel pending={mutation.isPending} text="PDF 내려받기" pendingText="내려받는 중…" /></Button>}
+    {version.storage_key && <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => mutation.mutate()}><Icon icon={Download} /><StableButtonLabel pending={mutation.isPending} text="PDF 내려받기" pendingText="내려받는 중…" /></Button>}
     {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />외부 링크 열기</a>}
     {link && <p className="text-sm opacity-75">외부 링크 내용은 제출 이후 달라질 수 있어요.</p>}
     {version.commit_sha && <p className="break-all text-sm">제출 커밋 <code>{version.commit_sha}</code></p>}
@@ -87,7 +87,7 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
     await documentChange(client,'add_link',{ document_id:documentId,label:readNullable(form,'label'),
       external_url:safeUrl(readText(form,'url')),commit_sha:readNullable(form,'sha') })
   })
-  return <div className="space-y-3">
+  return <div className="max-w-sm space-y-1">
     <Fold title="PDF 버전 추가"><SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSubmit={(form) => file.mutate(form)}>
       <Field name="file" label="PDF 파일" type="file" accept="application/pdf,.pdf" required /><Field name="label" label="버전 메모" />
     </SaveForm></Fold>
@@ -100,28 +100,33 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
 export const DocumentsPage = ({ client }: ClientProps) => {
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
   const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
-  return <section className="space-y-6">
+  return <section className="nr-document-page">
     <PageHeading title="제출 자료" />
-    <Fold title="자료 추가"><SaveForm pending={mutation.isPending} error={mutation.error} text="자료 등록" onSubmit={(form) => mutation.mutate(form)}>
-      <Field name="name" label="자료 이름" required maxLength={160} />
-      <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
-    </SaveForm></Fold>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && !query.data.documents.length && <p>아직 등록한 자료가 없어요.</p>}
-    {query.data?.documents.map((doc) => <article key={doc.id} className="nr-reading-section">
-      <SectionHeading title={doc.name} icon={FolderOpen} action={<span className="text-xs text-muted">{label(documentKinds,doc.kind)}</span>} />
-      <NewVersion client={client} documentId={doc.id} />
-      {query.data?.versions.filter((v) => v.document_id===doc.id).map((version) => {
-        const linked = query.data.submissions.filter((entry) => entry.version_id === version.id)
-        return <section key={version.id} className="space-y-2 border-t border-line pt-3">
-          <h3 className="font-medium">v{version.version_no}{version.label ? ` · ${version.label}` : ''}</h3>
-          <VersionOpen client={client} version={version} />
-          {linked.length > 0 && <ul className="list-none space-y-1 p-0 text-sm">{linked.map((link) => <li key={link.application_id}>
-            <Link className="underline" to={`/applications/${link.application_id}`}>{link.company_name}{link.title && ` · ${link.title}`}</Link>
-          </li>)}</ul>}
-        </section>
-      })}
-    </article>)}
+    {query.data?.documents.map((doc) => {
+      const versions = query.data.versions.filter((version) => version.document_id === doc.id)
+      return <article key={doc.id} className="nr-reading-section">
+        <SectionHeading title={doc.name} icon={FolderOpen} action={<span className="text-xs text-muted">{label(documentKinds,doc.kind)}</span>} />
+        <div className="nr-document-group">
+          {versions.length > 0 ? <ul className="nr-version-list">{versions.map((version) => {
+            const linked = query.data.submissions.filter((entry) => entry.version_id === version.id)
+            return <li key={version.id} className="nr-version-item">
+              <h3 className="break-words text-sm font-medium">v{version.version_no}{version.label ? ` · ${version.label}` : ''}</h3>
+              <VersionOpen client={client} version={version} />
+              {linked.length > 0 && <ul className="nr-version-links list-none space-y-1 p-0 text-xs text-muted">{linked.map((link) => <li key={link.application_id}>
+                <Link className="underline" to={`/applications/${link.application_id}`}>{link.company_name}{link.title && ` · ${link.title}`}</Link>
+              </li>)}</ul>}
+            </li>
+          })}</ul> : <p className="text-sm text-muted">등록한 버전이 없어요.</p>}
+          <NewVersion client={client} documentId={doc.id} />
+        </div>
+      </article>
+    })}
+    <div className="max-w-sm"><Fold title="자료 추가"><SaveForm pending={mutation.isPending} error={mutation.error} text="자료 등록" onSubmit={(form) => mutation.mutate(form)}>
+      <Field name="name" label="자료 이름" required maxLength={160} />
+      <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
+    </SaveForm></Fold></div>
   </section>
 }
 export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) => {

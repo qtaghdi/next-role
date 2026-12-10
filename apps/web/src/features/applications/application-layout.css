@@ -1,0 +1,57 @@
+@layer components {
+  .nr-list-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: .5rem;
+  }
+  .nr-list-filters > .om-input-with-icon { grid-column: 1 / -1; }
+  .nr-list-filters :is(.om-input-with-icon, .om-input, .om-select-dropdown, .om-select),
+  :is(.nr-application-document, .nr-application-create) form :is(.om-input, .om-textarea, .om-select-dropdown, .om-select) {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .nr-list-reset { justify-self: start; }
+  .nr-list-reset:disabled { visibility: hidden; }
+  .nr-application-list .nr-table-hint { text-align: end; }
+
+  .nr-application-header { display: grid; gap: 1rem; }
+  .nr-application-titlebar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
+  .nr-application-title { display: flex; flex: 1 1 13rem; min-inline-size: 0; align-items: center; gap: .75rem; }
+  .nr-application-properties {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem 1rem;
+    margin: 0;
+    font-size: .8125rem;
+  }
+  .nr-application-property {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    align-items: start;
+    gap: .5rem;
+    min-block-size: 1.75rem;
+  }
+  .nr-application-property dt, .nr-application-property dd { display: flex; align-items: center; gap: .375rem; min-block-size: 1.5rem; margin: 0; }
+  .nr-application-property dt { color: var(--nr-muted); }
+  .nr-application-property dd { min-inline-size: 0; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  .nr-application-property dd a { color: var(--nr-ink); }
+  .nr-application-property dd a svg { color: var(--nr-muted); }
+  .nr-application-overview { gap: .5rem; }
+  .nr-application-overview > p { font-size: .9375rem; line-height: 1.6; }
+  .nr-application-edit-actions { display: grid; min-inline-size: 0; }
+  .nr-application-edit-actions .nr-fold > summary { color: var(--nr-muted); }
+  .nr-application-edit-actions .nr-fold:is([open], :hover) > summary { color: var(--nr-ink); }
+  .nr-application-document form .nr-field { align-content: start; }
+  .nr-application-create { max-inline-size: 37rem; }
+  .nr-application-create-form { display: grid; min-inline-size: 0; gap: 1rem; max-inline-size: 32rem; }
+  .nr-application-create-field { display: grid; min-inline-size: 0; gap: .375rem; font-size: .875rem; font-weight: 500; }
+  .nr-application-create-field [role='alert'] { color: var(--om-semantic-color-danger); }
+  .nr-application-create-field label small { margin-inline-start: .375rem; color: var(--nr-muted); font-size: .75rem; font-weight: 400; }
+
+  @media (min-width: 42rem) {
+    .nr-application-properties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nr-list-filters { grid-template-columns: minmax(9rem, 1fr) repeat(3, minmax(0, 8rem)) auto; }
+    .nr-list-filters > .om-input-with-icon { grid-column: auto; }
+  }
+}

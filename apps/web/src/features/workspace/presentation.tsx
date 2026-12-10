@@ -8,9 +8,9 @@ export const Icon = ({ icon: Graphic, className = 'size-4' }: { icon: LucideIcon
   <Graphic aria-hidden="true" className={className} strokeWidth={1.75} />
 
 export const PageHeading = ({ title, description, action }: { title: string; description?: string; action?: ReactNode }) =>
-  <header className="flex flex-wrap items-start justify-between gap-4 pb-2">
+  <header className="nr-page-heading">
     <div className="space-y-1.5">
-      <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+      <h1>{title}</h1>
       {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
     </div>
     {action}

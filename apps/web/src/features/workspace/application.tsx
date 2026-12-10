@@ -1,11 +1,15 @@
 import { Badge } from '@oddmash/ui/badge'
 import { Button } from '@oddmash/ui/button'
 import { EmptyState } from '@oddmash/ui/empty-state'
+import { Input } from '@oddmash/ui/input'
 import { Select } from '@oddmash/ui/select'
 import { Table } from '@oddmash/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
-import { Archive, ArchiveRestore, CalendarDays, ChevronRight, ClipboardCheck, Columns3, ExternalLink, Files, NotebookPen } from 'lucide-react'
+import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Search, Send } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
+import { useId } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -44,27 +48,25 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   const visible = rows.filter((x) => (!search.trim() || [x.company_name,x.title,x.region,x.role].join(' ').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
     && (!region || region === x.region) && (!role || role === x.role) && (!status || status === x.status))
   const filter = (title: string, selected: string, set: (val: string) => void, values: string[], display: (value: string) => string = (value) => value) => (
-    <div className="grid min-w-0 gap-1.5 text-sm font-medium">
-      <span>{title}</span>
+    <div className="nr-list-filter">
       <Select aria-label={title} value={selected} onValueChange={set}
-        options={[{ value:'', label:'전체' }, ...[...new Set([...values,...(selected ? [selected] : [])])].map((value) => ({ value, label:display(value) }))]} />
+        options={[{ value:'', label:`${title} 전체` }, ...[...new Set([...values,...(selected ? [selected] : [])])].map((value) => ({ value, label:display(value) }))]} />
     </div>)
   const panel = <>
-    <div className="nr-filter-bar">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Field className="w-full" label="공고 검색" type="search" value={search} onChange={(event) => updateList({q:event.target.value})} placeholder="회사·공고명" />
-        {filter('지역', region, (value) => updateList({region:value}), options(rows.map((x) => x.region)))}
-        {filter('직군', role, (value) => updateList({role:value}), options(rows.map((x) => x.role)))}
-        {filter('상태', status, (value) => updateList({status:value}), options(rows.map((x) => x.status)), statusLabel)}
-      </div>
-      {hasFilters && <Button size="sm" variant="ghost" onClick={resetFilters}>필터 초기화</Button>}
+    <div className="nr-list-filters" role="group" aria-label="목록 검색 및 필터">
+      <Input aria-label="공고 검색" leadingIcon={<Icon icon={Search} />} type="search" value={search}
+        onChange={(event) => updateList({q:event.target.value})} placeholder="회사·공고 검색" />
+      {filter('지역', region, (value) => updateList({region:value}), options(rows.map((x) => x.region)))}
+      {filter('직군', role, (value) => updateList({role:value}), options(rows.map((x) => x.role)))}
+      {filter('상태', status, (value) => updateList({status:value}), options(rows.map((x) => x.status)), statusLabel)}
+      <Button className="nr-list-reset" size="sm" variant="ghost" disabled={!hasFilters} onClick={resetFilters}>필터 초기화</Button>
     </div>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && visible.length === 0 && <EmptyState className="space-y-2">
       <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
     </EmptyState>}
     {visible.length > 0 && <>
-      <p className="nr-table-hint">행을 누르면 상세가 열려요. 옆으로 밀면 더 많은 열을 볼 수 있어요.</p>
+      <p className="nr-table-hint">옆으로 밀어 더 보기</p>
       <div className="nr-table-wrap" role="region" aria-label="공고 목록" tabIndex={0}>
         <Table className="nr-table">
           <thead><tr>
@@ -88,7 +90,7 @@ export const WorkspaceList = ({ client }: ClientProps) => {
     </>}
   </>
 
-  return <section className="space-y-4">
+  return <section className="nr-application-list space-y-4">
     <PageHeading title="공고" action={<AddApplicationLink />} />
     <Tabs value={archived ? 'archived' : 'active'} onValueChange={(value) => updateList({scope:value === 'archived' ? 'archived' : '',region:'',role:'',status:''})}>
       <div className="nr-application-toolbar">
@@ -107,8 +109,9 @@ export const WorkspaceList = ({ client }: ClientProps) => {
 }
 
 const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: () => void }) => {
+  const deadlineHelp = useId()
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'edit',payload))
-  return <SaveForm pending={mutation.isPending} error={mutation.error} after={<Button onClick={refresh}>최신 기록 불러오기</Button>} onSubmit={(form) => {
+  return <SaveForm pending={mutation.isPending} error={mutation.error} after={mutation.error && <Button variant="ghost" onClick={refresh}>최신 기록 불러오기</Button>} onSubmit={(form) => {
     const time = readText(form,'deadline_at')
     mutation.mutate({
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
@@ -127,7 +130,10 @@ const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: ()
       <Field name="role" label="직군" defaultValue={row.role ?? ''} />
       <Field name="region" label="지역 (시·군)" defaultValue={row.region ?? ''} />
       <Field name="deadline_on" label="마감일" type="date" defaultValue={row.deadline_on ?? ''} />
-      <Field name="deadline_at" label="마감 일시 (한국 시간, 입력하면 마감일 대신 사용)" type="datetime-local" defaultValue={localTime(row.deadline_at)} />
+      <div className="min-w-0 space-y-1">
+        <Field name="deadline_at" label="마감 일시 (한국 시간)" type="datetime-local" defaultValue={localTime(row.deadline_at)} aria-describedby={deadlineHelp} />
+        <p id={deadlineHelp} className="text-xs text-muted">일시를 입력하면 마감일 대신 사용해요.</p>
+      </div>
       <Field name="education" label="학력" defaultValue={row.education ?? ''} />
       <Field name="experience" label="경력" defaultValue={row.experience ?? ''} />
       <Field name="annual_salary_min_krw" type="number" min={0} label="예상 연봉 하한 (원)" defaultValue={row.annual_salary_min_krw ?? ''} />
@@ -167,7 +173,7 @@ const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { ro
   const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
   const save = (payload: Payload) => mutation.mutateAsync({ op:'save_checklist',payload })
   return <div className="space-y-3">
-    <ul className="list-none space-y-2 p-0">
+    {items.length > 0 && <ul className="m-0 list-none space-y-2 p-0">
       {items.map((item) => <li className="nr-checklist-row" key={item.id}>
         <label className="flex min-w-0 items-center gap-2"><Checkbox checked={item.checked} disabled={mutation.isPending}
           onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>
@@ -180,10 +186,13 @@ const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { ro
             onConfirm={() => mutation.mutate({op:'remove_checklist',payload:{id:item.id}})} />
         </div>
       </li>)}
-    </ul>
-    <SaveForm pending={mutation.isPending} error={mutation.error} text="항목 추가" onSubmit={(form) => {
-      void save({ label:readText(form,'label'),stage_id:stageId,section }).catch(() => undefined)
-    }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
+    </ul>}
+    <Fold title="체크리스트 항목 추가">
+      <SaveForm pending={mutation.isPending} text="항목 추가" onSubmit={(form) => {
+        void save({ label:readText(form,'label'),stage_id:stageId,section }).catch(() => undefined)
+      }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
+    </Fold>
+    <ErrorMessage error={mutation.error} />
   </div>
 }
 const StageForm = ({ client,row,stage }: ClientProps & { row: Detail; stage?: Stage }) => {
@@ -261,6 +270,14 @@ const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Deta
 
 const External = ({ url, children }: { url: string; children: string }) => /^https?:\/\//i.test(url)
   ? <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />{children}</a> : null
+
+const ApplicationProperty = ({ icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) => (
+  <div className="nr-application-property">
+    <dt><Icon icon={icon} className="size-3.5 shrink-0" />{title}</dt>
+    <dd>{children}</dd>
+  </div>
+)
+
 export const WorkspaceDetails = ({ client }: ClientProps) => {
   const { id } = useParams()
   const valid = z.uuid().safeParse(id)
@@ -270,25 +287,45 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
   if (!row) return <div className="space-y-4"><ApplicationBreadcrumb current="공고 상세" /><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</div>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
-  return <article className="nr-detail">
+  return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current={row.company_name} />
-    <header className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3"><CompanyLogo client={client} row={row} /><h1 className="text-3xl font-semibold">{row.company_name}</h1></div>
-      {row.title && <p>{row.title}</p>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
-        <Badge>{statusLabel(row.status)}</Badge>
-        {row.archived_at && <span>보관됨</span>}
-        <span className="inline-flex items-center gap-1"><Icon icon={CalendarDays} />마감 {displayDate(row.deadline_on,row.deadline_at)}</span>
-        {row.submitted_on && <span>지원 {row.submitted_on}</span>}
+    <header className="nr-application-header">
+      <div className="nr-application-titlebar">
+        <div className="nr-application-title">
+          <CompanyLogo client={client} row={row} />
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-3xl font-semibold tracking-tight">{row.company_name}</h1>
+            {row.title && <p className="text-sm text-muted">{row.title}</p>}
+          </div>
+        </div>
+        <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>
+          <Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" />
+        </Button>
       </div>
-      {row.posting_url && <External url={row.posting_url}>공고 링크 열기</External>}
-      <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
-      <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}><Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" /></Button>
+      <dl className="nr-application-properties" aria-label="공고 속성">
+        <ApplicationProperty title="상태" icon={CircleDot}>
+          <Badge>{statusLabel(row.status)}</Badge>{row.archived_at && <span className="text-muted">보관됨</span>}
+        </ApplicationProperty>
+        <ApplicationProperty title="마감" icon={CalendarDays}>
+          {row.deadline_on || row.deadline_at ? displayDate(row.deadline_on,row.deadline_at) : <span className="text-muted">미정</span>}
+        </ApplicationProperty>
+        <ApplicationProperty title="지원일" icon={Send}>
+          {row.submitted_on ?? <span className="text-muted">미기록</span>}
+        </ApplicationProperty>
+        {row.role && <ApplicationProperty title="직군" icon={BriefcaseBusiness}>{row.role}</ApplicationProperty>}
+        {row.region && <ApplicationProperty title="지역" icon={MapPin}>{row.region}</ApplicationProperty>}
+        {row.posting_url && /^https?:\/\//i.test(row.posting_url) && <ApplicationProperty title="링크" icon={Link2}>
+          <External url={row.posting_url}>공고 링크 열기</External>
+        </ApplicationProperty>}
+      </dl>
       <ErrorMessage error={archive.error} />
     </header>
-    <section className="nr-reading-section"><SectionHeading title="개요" icon={Files} />
-      {row.notes && <p className="whitespace-pre-wrap">{row.notes}</p>}
-      <Fold key={row.id} title="공고 수정"><Edit row={row} client={client} refresh={() => void query.refetch()} /></Fold>
+    <section className="nr-reading-section nr-application-overview" aria-label="개요 및 공고 편집">
+      {row.notes && <><SectionHeading title="개요" icon={Files} /><p className="whitespace-pre-wrap">{row.notes}</p></>}
+      <div className="nr-application-edit-actions">
+        <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
+        <Fold key={row.id} title="공고 수정"><Edit row={row} client={client} refresh={() => void query.refetch()} /></Fold>
+      </div>
     </section>
     <section className="nr-reading-section"><SectionHeading title="지원 체크리스트" icon={ClipboardCheck} />
       <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" />
