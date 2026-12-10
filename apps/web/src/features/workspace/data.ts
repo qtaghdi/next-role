@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseQueryOptions } from '@tanstack/react-query'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { z } from 'zod'
@@ -71,8 +72,8 @@ export const rpc = async <T>(client: SupabaseClient, name: string, schema: z.Zod
   if (!parsed.success) throw new Error('저장소 응답의 형식을 확인할 수 없어요.')
   return parsed.data
 }
-export const useWorkspaceQuery = <T>(client: SupabaseClient, name: string, schema: z.ZodType<T>, args?: object) =>
-  useQuery({ queryKey: ['workspace', name, args], queryFn: () => rpc(client, name, schema, args) })
+export const useWorkspaceQuery = <T>(client: SupabaseClient, name: string, schema: z.ZodType<T>, args?: object, options?: Pick<UseQueryOptions<T>, 'placeholderData'>) =>
+  useQuery({ queryKey: ['workspace', name, args], queryFn: () => rpc(client, name, schema, args), ...options })
 export const useWorkspaceMutation = <T>(work: (input: T) => Promise<unknown>) => {
   const cache = useQueryClient()
   return useMutation({ mutationFn: work, onSuccess: async () => {

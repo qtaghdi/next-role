@@ -36,12 +36,19 @@ export const Choice = ({ name, label, options, defaultValue }: {
   </label>
 }
 
+export const StableButtonLabel = ({ pending, text, pendingText = '저장 중…' }: {
+  pending: boolean; text: string; pendingText?: string
+}) => <span className="nr-stable-label">
+  <span aria-hidden="true">{text}</span><span aria-hidden="true">{pendingText}</span>
+  <span>{pending ? pendingText : text}</span>
+</span>
+
 export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', after }: {
   children: ReactNode; pending: boolean; error?: unknown; onSubmit: (form: FormData) => void; text?: string; after?: ReactNode
 }) => <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)) }}>
   <fieldset disabled={pending} className="min-w-0 space-y-3 border-0 p-0">{children}</fieldset>
   <ErrorMessage error={error} />
-  <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending}>{pending ? '저장 중…' : text}</Button>{after}</div>
+  <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending}><StableButtonLabel pending={pending} text={text} /></Button>{after}</div>
 </form>
 
 export const Fold = ({ title, children }: { title: string; children: ReactNode }) =>

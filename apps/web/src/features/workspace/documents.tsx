@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { bucket, documentChange, documents, documentKinds, label, readText, readNullable, rpc, safeUrl, selection,
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
-import { Choice, ErrorMessage, Field, Fold, QueryMessage, SaveForm } from './controls'
+import { Choice, ErrorMessage, Field, Fold, QueryMessage, SaveForm, StableButtonLabel } from './controls'
 import { Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
@@ -258,7 +258,7 @@ export const CompanyLogo = ({ client,row,editable = true }: ClientProps & { row:
             }}>로고 제거</Button> : <span />}
             <div className="flex flex-wrap gap-2">
               <DialogClose asChild><Button variant="secondary" disabled={mutation.isPending}>취소</Button></DialogClose>
-              <Button type="submit" disabled={!change || mutation.isPending}>{mutation.isPending ? '저장 중…' : '변경 저장'}</Button>
+              <Button type="submit" disabled={!change || mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
             </div>
           </div>
         </form>

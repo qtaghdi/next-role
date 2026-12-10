@@ -67,6 +67,9 @@
     font-size: .875rem; font-weight: 600; background: var(--nr-ink); color: var(--nr-inverse);
   }
   .nr-primary:hover { opacity: .84; }
+  .nr-stable-label { display: inline-grid; }
+  .nr-stable-label > * { grid-area: 1 / 1; }
+  .nr-stable-label > [aria-hidden='true'] { visibility: hidden; }
   .nr-icon-button { inline-size: 2rem; padding: 0; color: var(--nr-muted); }
   .nr-icon-button:hover { background: var(--nr-soft); color: var(--nr-ink); }
   .nr-header { border-block-end: 1px solid var(--nr-line); background: var(--nr-surface); }
@@ -75,9 +78,9 @@
   .nr-brand { min-block-size: 3.25rem; display: inline-flex; align-items: center; justify-self: start; gap: .55rem; text-decoration: none; font-size: .875rem; font-weight: 650; }
   .nr-brand-mark { display: grid; place-items: center; inline-size: 1.5rem; aspect-ratio: 1; border-radius: .375rem; background: var(--nr-ink); color: var(--nr-inverse); font-size: .75rem; }
   .nr-nav { grid-column: 1 / -1; grid-row: 2; display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding-block: .125rem .5rem; }
-  .nr-nav-link { display: inline-flex; align-items: center; gap: .375rem; padding-inline: .625rem; min-block-size: 2rem; flex: none; white-space: nowrap; border-radius: .375rem; color: var(--nr-muted); font-size: .8125rem; text-decoration: none; }
+  .nr-nav-link { display: inline-flex; align-items: center; gap: .375rem; padding-inline: .625rem; min-block-size: 2rem; flex: none; white-space: nowrap; border-radius: .375rem; color: var(--nr-muted); font-size: .8125rem; font-weight: 600; text-decoration: none; }
   .nr-nav-link:hover { color: var(--nr-ink); background: var(--nr-soft); }
-  .nr-nav-link[aria-current='page'] { color: var(--nr-ink); background: var(--om-semantic-workspace-selected, var(--nr-soft)); font-weight: 600; }
+  .nr-nav-link[aria-current='page'] { color: var(--nr-ink); background: var(--om-semantic-workspace-selected, var(--nr-soft)); }
   .nr-nav-link:focus-visible { outline-offset: -2px; }
   .nr-main { padding-block: clamp(1.5rem, 4vw, 3rem); }
   .nr-workspace { display: grid; gap: 1.5rem; }

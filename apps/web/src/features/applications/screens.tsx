@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { z } from 'zod'
 import { applicationFormSchema } from './model'
 import type { ApplicationForm, ApplicationGateway } from './model'
+import { StableButtonLabel } from '../workspace/controls'
 import { ApplicationBreadcrumb, useApplicationListSearch } from '../workspace/presentation'
 
 const listKey = ['applications'] as const
@@ -90,7 +91,7 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
         </div>
         {mutation.isError && <p role="alert">{mutation.error.message}</p>}
         <div className="flex items-center gap-4">
-          <Button type="submit" disabled={isSubmitting}>{isSubmitting ? '저장 중…' : '저장'}</Button>
+          <Button type="submit" disabled={isSubmitting}><StableButtonLabel pending={isSubmitting} text="저장" /></Button>
           <Link to={{ pathname:"/applications",search:listSearch }} className="underline underline-offset-4">취소</Link>
         </div>
       </form>

@@ -157,8 +157,23 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(selectedDate.locator('time')).toHaveCSS('text-decoration-line','none')
     await expect(selectedDate.locator('time .om-schedule-date-dot')).toBeVisible()
     await expect(page.locator('html')).toHaveCSS('scrollbar-gutter','stable')
+    const geometry = () => page.locator('.om-schedule').evaluate((calendar) => {
+      const rect = (selector: string) => {
+        const bounds = calendar.querySelector(selector)?.getBoundingClientRect()
+        return bounds ? [bounds.x,bounds.width,bounds.height].map(Math.round) : null
+      }
+      return {
+        toolbar:rect('.om-schedule-toolbar'), previous:rect('.om-schedule-period > button:first-child'),
+        next:rect('.om-schedule-period > button:last-child'), month:rect('.om-schedule-month-layout'),
+        agenda:rect('.om-schedule-month-agenda'),
+      }
+    })
+    const todayGeometry = await geometry()
+    await page.locator('.om-schedule-month td:not([data-adjacent]) button[aria-pressed="false"]').first().click()
+    expect(await geometry()).toEqual(todayGeometry)
     await page.getByRole('button',{ name:'다음 달',exact:true }).click()
     await expect(page.getByRole('button',{ name:'오늘로',exact:true })).toBeVisible()
+    expect(await geometry()).toEqual(todayGeometry)
     await page.getByRole('button',{ name:'오늘로',exact:true }).click()
     await expect(page.getByRole('button',{ name:/일정 1건/ })).toBeFocused()
     await expect(page.getByRole('link',{ name:/달력 합성 회사/ })).toHaveAttribute('href',`/applications/${rowId}`)

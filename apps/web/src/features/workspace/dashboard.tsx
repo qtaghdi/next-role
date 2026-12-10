@@ -3,6 +3,7 @@ import type { ScheduleCalendarLabels } from '@oddmash/ui/schedule-calendar'
 import { ArrowUpRight, ChartPie, Clock3, FileText, ListFilter, Phone, Terminal, Timer, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { keepPreviousData } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { agenda, displayDate, insights, kinds,today,useWorkspaceQuery } from './data'
 import type { Counts, ScheduleEvent } from './data'
@@ -38,16 +39,17 @@ const eventTime = (event: ScheduleEvent) => {
 export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   const [date,setDate] = useState(today)
   const range = getScheduleRange('month',date)
-  const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end})
-  const rows = new Map(query.data?.events.map((row) => [row.event_id,row]))
+  const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{placeholderData:keepPreviousData})
+  const events = query.isPlaceholderData ? [] : query.data?.events ?? []
+  const rows = new Map(events.map((row) => [row.event_id,row]))
   return <section className="nr-workspace">
     <PageHeading title="일정" action={<AddApplicationLink />} />
     <div className="nr-calendar">
       <ScheduleCalendar
         date={date} today={today()} view="month" onDateChange={setDate}
         locale="ko-KR" labels={scheduleLabels}
-        events={query.data?.events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name })) ?? []}
-        status={query.data ? undefined : <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />}
+        events={events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name }))}
+        status={query.data && !query.isPlaceholderData ? undefined : <QueryMessage pending={query.isPending || query.isPlaceholderData} error={query.error} retry={() => void query.refetch()} />}
         renderEvent={(event) => {
           const row = rows.get(event.id)
           if (!row) return null
