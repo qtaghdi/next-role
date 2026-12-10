@@ -11,7 +11,7 @@ import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentati
 import { OutcomeRing, decidedOutcome } from './outcome-ring'
 
 const scheduleLabels: ScheduleCalendarLabels = {
-  day: '일', week: '주', month: '월', previous: '이전 기간', next: '다음 기간',
+  day: '일', week: '주', month: '월', agenda: '목록', previous: '이전 기간', next: '다음 기간',
   today: '오늘', view: '캘린더 보기', empty: '일정 없음', openDay: '일간 보기',
   eventCount: (count) => `일정 ${count}건`,
 }

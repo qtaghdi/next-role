@@ -14,7 +14,7 @@
   "dependencies": {
     "@date-fns/tz": "1.5.0",
     "@hookform/resolvers": "7.0.12",
-    "@oddmash/ui": "github:Oddmash/oddmash-ui#e8157db875901f9785743c42114c41a3bb31efbd",
+    "@oddmash/ui": "file:../../vendor/oddmash-ui-workspace.tgz",
     "@supabase/supabase-js": "2.120.0",
     "@tanstack/react-query": "5.108.7",
     "@tauri-apps/api": "^2.13.0",

@@ -1,6 +1,5 @@
 packages:
   - apps/*
 allowBuilds:
-  "@oddmash/ui@https://codeload.github.com/Oddmash/oddmash-ui/tar.gz/e8157db875901f9785743c42114c41a3bb31efbd": true
   esbuild: true
   supabase: true

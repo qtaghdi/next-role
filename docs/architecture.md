@@ -36,7 +36,7 @@ flowchart TD
 
 Vite를 한 번 빌드하는 동일 앱에서 실행 대상별 어댑터만 고른다. Vercel은 apps/web/dist를 배포하며 Tauri는 데스크톱용으로 빌드된 같은 소스를 패키징한다. OAuth callback 등 실행 대상에 필요한 설정만 다르다. 앱은 URL의 원격 웹 페이지를 WebView에 로드하지 않는다. 별도 React 셸, 프런트 공유 패키지, Boundra는 만들지 않는다.
 
-Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과 간격에 적용하고 Preflight 없이 시작한다. Styles CSS는 한 번만 로드하고 라이트/다크는 data-om-theme으로 전환한다. 실제 공용 컴포넌트 결함만 최소 재현과 회귀 검증을 붙여 Oddmash UI에 별도 수정한다. 범용 일정은 Oddmash UI의 ScheduleCalendar에 두고, Next Role은 한국어 라벨과 마감·전형 데이터, 상세 링크를 연결한다. npm 정식 릴리스 전까지는 검증한 Oddmash UI 커밋을 고정하며 릴리스 후 npm 버전으로 돌아간다. Next Role 전용 화면은 개인 레포에 남긴다.
+Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과 간격에 적용하고 Preflight 없이 시작한다. Styles CSS는 한 번만 로드하고 라이트/다크는 data-om-theme으로 전환한다. 실제 공용 컴포넌트 결함만 최소 재현과 회귀 검증을 붙여 Oddmash UI에 별도 수정한다. 범용 일정은 Oddmash UI의 ScheduleCalendar에 두고, Next Role은 한국어 라벨과 마감·전형 데이터, 상세 링크를 연결한다. npm 정식 릴리스 전에는 검증한 Oddmash UI 커밋에서 빌드한 패키지 아카이브를 사용한다. Windows에서 실패한 Git 의존성의 prepare를 소비자 설치 중 실행하지 않는다. 릴리스 후에는 npm 버전으로 돌아간다. Next Role 전용 화면은 개인 레포에 남긴다.
 
 ## 권한과 로그인
 
