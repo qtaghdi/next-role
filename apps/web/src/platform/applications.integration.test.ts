@@ -34,6 +34,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210000000_create_applications.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210010000_workspace.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210020000_documents.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210030000_schedule_ranges.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -81,6 +82,28 @@ describe('local workspace', () => {
     db.query<{ rev:number }>('select public.workspace_change($1,$2,$3,$4) rev',[op,app,revision,JSON.stringify(payload)])
   const asset = (op: string, payload: object) =>
     db.query<{ value:{id:string;storage_key?:string} }>('select public.workspace_document_change($1,$2) value',[op,JSON.stringify(payload)])
+  it('filters civil dates by exclusive bounds and protects schedule data by owner', async () => {
+    await asActor('authenticated',owner)
+    const { rows:[{id}] } = await create(crypto.randomUUID(),'일정 범위 테스트')
+    await mutate(id,1,'edit',{company_name:'일정 범위 테스트',deadline_at:'2026-12-31T15:00:00Z'})
+    const schedule = (start: string, end: string) => db.query<{value:{events:unknown[]}}>(
+      'select public.workspace_schedule($1,$2) value',[start,end])
+    expect((await schedule('2026-12-31','2027-01-01')).rows[0]?.value.events)
+      .not.toContainEqual(expect.objectContaining({application_id:id}))
+    const event = { event_id:id,application_id:id,event_on:'2027-01-01',kind:'deadline',ends_at:null }
+    expect((await schedule('2026-12-01','2027-01-12')).rows[0]?.value.events)
+      .toContainEqual(expect.objectContaining(event))
+    await mutate(id,2,'record_submission',{submitted_on:'2026-12-31'})
+    await mutate(id,3,'save_stage',{kind:'interview_1',activity:'planned',starts_at:'2027-01-01T15:00:00Z',ends_at:'2027-01-01T16:00:00Z'})
+    expect((await schedule('2027-01-02','2027-01-03')).rows[0]?.value.events)
+      .toContainEqual(expect.objectContaining({application_id:id,event_on:'2027-01-02',kind:'interview_1',ends_at:expect.any(String)}))
+    await expect(schedule('2026-12-01','2027-01-13')).rejects.toMatchObject({code:'22023'})
+    await asActor('authenticated',other)
+    expect((await schedule('2027-01-01','2027-01-03')).rows[0]?.value.events).toEqual([])
+    await asActor('anon')
+    await expect(schedule('2027-01-01','2027-01-03')).rejects.toMatchObject({code:'42501'})
+  })
+
   it('edits and archives without overwriting a newer revision, and aggregates attempts', async () => {
     await asActor('authenticated',owner)
     const { rows:[{id}] } = await create(crypto.randomUUID(),'워크스페이스 테스트')

@@ -4,8 +4,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const enabled = info.project.name === 'enabled'
   const ownerId = '9c5fa8ac-fb98-48f7-b214-056d2a969aaf'
   const rowId = '58f82149-1516-4801-bab1-a59ec4c4c451'
+  const calendarDate = new Date().toLocaleDateString('sv-SE', { timeZone:'Asia/Seoul' })
   const started: string[] = []
   let linked = false
+  const insightRequests: unknown[] = []
   const user = () => ({
     id: ownerId,
     aud: 'authenticated',
@@ -39,18 +41,36 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/auth/v1/user') return route.fulfill({ headers: cors, json: user() })
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors })
-    if (url.pathname === '/rest/v1/rpc/workspace_insights') return route.fulfill({ headers: cors, json: {
-      overall:{passed:2,failed:3,pending:1,excluded:0}, stages:[
-        {kind:'document',passed:0,failed:3,pending:0,excluded:0},
-        {kind:'interview_2',passed:0,failed:0,pending:1,excluded:0},
-      ], missing_dates:0,
-    } })
+    if (url.pathname === '/rest/v1/rpc/workspace_schedule') {
+      const { range_start,range_end } = request.postDataJSON()
+      return route.fulfill({ headers:cors, json:{
+        events:range_start <= calendarDate && calendarDate < range_end ? [{
+          event_id:rowId,application_id:rowId,company_name:'달력 합성 회사',title:null,kind:'deadline',
+          label:null,event_on:calendarDate,starts_at:null,ends_at:null,
+        }] : [],upcoming:[],
+      } })
+    }
+    if (url.pathname === '/rest/v1/rpc/workspace_documents') {
+      return route.fulfill({ headers:cors, json:{documents:[],versions:[],submissions:[]} })
+    }
+    if (url.pathname === '/rest/v1/rpc/workspace_insights') {
+      insightRequests.push(request.postDataJSON())
+      return route.fulfill({ headers:cors, json:{
+        overall:{passed:2,failed:3,pending:1,excluded:0}, stages:[
+          {kind:'document',passed:0,failed:3,pending:0,excluded:0},
+          {kind:'interview_2',passed:0,failed:0,pending:1,excluded:0},
+        ], missing_dates:0,
+      } })
+    }
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
-    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers: cors, json: [{
-      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role: null,region:null,
+    const application = {
+      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role:'프론트엔드',region:null,
       status:'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
       notes:null,tags:[],intent:'reviewing',submitted_on:null,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
-    }] })
+    }
+    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers:cors, json:request.postDataJSON().include_archived ? [] : [application] })
+    if (url.pathname === '/rest/v1/rpc/workspace_detail') return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:"합성 체크리스트",checked:false}],questions:[],outcome:null} })
+    if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
     return route.fulfill({ status: 404, headers: cors, json: { message: 'Unhandled synthetic endpoint' } })
   })
 
@@ -59,6 +79,92 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('button', { name: 'GitHub로 계속하기' })).toHaveCount(enabled ? 1 : 0)
   await page.getByRole('button', { name: 'Google로 계속하기' }).click()
   await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+  const activeApplications = page.getByRole('tab',{ name:'공고 목록' })
+  await expect(activeApplications).toHaveAttribute('aria-selected','true')
+  await activeApplications.press('ArrowRight')
+  const archive = page.getByRole('tab',{ name:'보관함' })
+  await expect(archive).toHaveAttribute('aria-selected','true')
+  await expect(page.getByText('표시할 보관 공고가 없어요.')).toBeVisible()
+  await archive.press('ArrowLeft')
+  const applicationLink = page.getByRole('link', { name: '계정 연결 합성 공고' })
+  await applicationLink.hover()
+  await expect(applicationLink).toHaveCSS('text-decoration-line','none')
+
+  const search = page.getByRole('searchbox',{ name:'공고 검색' })
+  await search.fill('합성')
+  await page.getByRole('cell',{ name:'프론트엔드',exact:true }).click({ force:true })
+  await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
+  const breadcrumb = page.getByRole('navigation',{ name:'현재 위치' })
+  await expect(breadcrumb.getByText('계정 연결 합성 공고')).toHaveAttribute('aria-current','page')
+  await breadcrumb.getByRole('link',{ name:'공고',exact:true }).click()
+  await expect(search).toHaveValue('합성')
+  await page.getByRole('link',{ name:'계정 연결 합성 공고' }).press('Enter')
+  await expect(page.getByRole('heading',{ name:'계정 연결 합성 공고' })).toBeVisible()
+  const editLogo = page.getByRole('button',{ name:'회사 로고 편집' })
+  await expect(editLogo.getByText('로고 없음')).toBeVisible()
+  const logoOverlay = editLogo.locator('.nr-company-logo-edit')
+  await expect(logoOverlay).toHaveCSS('opacity','0')
+  await editLogo.hover()
+  await expect(logoOverlay).toHaveCSS('opacity','1')
+  await editLogo.click()
+  const logoDialog = page.getByRole('dialog',{ name:'회사 로고' })
+  const logoSave = logoDialog.getByRole('button',{ name:'변경 저장' })
+  await expect(logoSave).toBeDisabled()
+  const imageFile = logoDialog.getByLabel('이미지 파일')
+  await imageFile.setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('invalid')})
+  await expect(logoDialog.getByRole('alert')).toBeVisible()
+  await expect(logoSave).toBeDisabled()
+  await imageFile.setInputFiles({
+    name:'fixture.png',mimeType:'image/png',
+    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qV0AAAAASUVORK5CYII=','base64'),
+  })
+  await expect(logoDialog.getByText('선택한 이미지 미리보기')).toBeVisible()
+  await expect(logoSave).toBeEnabled()
+  await logoDialog.getByRole('button',{ name:'취소' }).click()
+  await expect(editLogo).toBeFocused()
+  await editLogo.click()
+  await expect(logoSave).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(editLogo).toBeFocused()
+  await page.getByRole('button',{ name:'삭제',exact:true }).click()
+  const confirm = page.getByRole('alertdialog',{ name:'체크리스트 항목을 삭제할까요?' })
+  await expect(confirm.getByText('합성 체크리스트')).toBeVisible()
+  await confirm.getByRole('button',{ name:'취소' }).click()
+  await expect(page.getByRole('checkbox',{ name:'합성 체크리스트' })).toBeVisible()
+  const checklistAdd = page.locator('summary').filter({ hasText:'체크리스트 항목 추가' })
+  const checklistField = page.getByRole('textbox',{ name:'새 체크리스트 항목' })
+  await expect(checklistField).toBeHidden()
+  await checklistAdd.press('Enter')
+  await expect(checklistField).toBeVisible()
+  await checklistAdd.press('Enter')
+  await expect(checklistField).toBeHidden()
+
+  const desktop = page.viewportSize()
+  await page.setViewportSize({width:900,height:720})
+  const edit = page.getByText('공고 수정',{exact:true})
+  await edit.click()
+  const linkField = await page.getByRole('textbox',{name:'공고 링크',exact:true}).boundingBox()
+  const statusField = await page.getByRole('combobox',{name:'지원 전 상태',exact:true}).boundingBox()
+  expect(linkField).not.toBeNull()
+  expect(statusField).not.toBeNull()
+  expect(statusField?.width).toBeCloseTo(linkField?.width ?? 0,0)
+  expect(statusField?.height).toBe(linkField?.height)
+  expect(statusField?.y).toBeCloseTo(linkField?.y ?? 0,0)
+
+  await page.setViewportSize({width:320,height:720})
+  await expect(page.getByRole('textbox',{name:'회사명'})).toBeVisible()
+  await expect(page.locator('details[open]').filter({hasText:'공고 수정'})).toHaveCSS('border-block-end-width','0px')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  const save = page.getByRole('button',{name:'저장',exact:true})
+  await save.hover()
+  await expect(save).toHaveCSS('animation-name','none')
+  if (desktop) await page.setViewportSize(desktop)
+
+  await page.goBack()
+  await expect(search).toHaveValue('합성')
+  await page.getByRole('button',{ name:'필터 초기화' }).click()
+  await expect(search).toHaveValue('')
+
   await page.getByRole('link', { name: '설정' }).click()
   await page.getByRole('button', { name: 'GitHub 연결' }).click()
   await expect(page.getByRole('status')).toHaveText('같은 Next Role 계정에 GitHub를 연결했어요.')
@@ -68,11 +174,105 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   if (enabled) {
     await page.getByRole('button', { name: 'GitHub로 계속하기' }).click()
     await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+    await page.getByRole('link',{ name:'홈',exact:true }).click()
+    await expect(page.getByRole('table')).toBeVisible()
+    await expect(page.getByRole('group',{ name:'캘린더 보기' })).toHaveCount(0)
+    await expect(page.getByRole('button',{ name:'일간 보기',exact:true })).toHaveCount(0)
+    await expect(page.getByRole('button',{ name:'오늘로',exact:true })).toHaveCount(0)
+    await expect(page.getByRole('button',{ name:/일정 1건/ })).toHaveAttribute('aria-current','date')
+    const selectedDate = page.getByRole('button',{name:/일정 1건/})
+    await expect(selectedDate).toHaveAttribute('aria-pressed','true')
+    await expect(selectedDate.locator('time')).toHaveCSS('text-decoration-line','none')
+    await expect(selectedDate.locator('time .om-schedule-date-dot')).toBeVisible()
+    await expect(page.locator('html')).toHaveCSS('scrollbar-gutter','stable')
+    const geometry = () => page.locator('.om-schedule').evaluate((calendar) => {
+      const rect = (selector: string) => {
+        const bounds = calendar.querySelector(selector)?.getBoundingClientRect()
+        return bounds ? [bounds.x,bounds.width,bounds.height].map(Math.round) : null
+      }
+      return {
+        toolbar:rect('.om-schedule-toolbar'), previous:rect('.om-schedule-period > button:first-child'),
+        next:rect('.om-schedule-period > button:last-child'), month:rect('.om-schedule-month-layout'),
+        agenda:rect('.om-schedule-month-agenda'),
+      }
+    })
+    const todayGeometry = await geometry()
+    await page.locator('.om-schedule-month td:not([data-adjacent]) button[aria-pressed="false"]').first().click()
+    expect(await geometry()).toEqual(todayGeometry)
+    await page.getByRole('button',{ name:'다음 달',exact:true }).click()
+    await expect(page.getByRole('button',{ name:'오늘로',exact:true })).toBeVisible()
+    expect(await geometry()).toEqual(todayGeometry)
+    await page.getByRole('button',{ name:'오늘로',exact:true }).click()
+    await expect(page.getByRole('button',{ name:/일정 1건/ })).toBeFocused()
+    await expect(page.getByRole('link',{ name:/달력 합성 회사/ })).toHaveAttribute('href',`/applications/${rowId}`)
+    await page.getByRole('link',{ name:'제출 자료',exact:true }).click()
+    await page.getByText('자료 추가',{ exact:true }).click()
+    const documentKind = page.getByRole('combobox',{ name:'자료 종류',exact:true })
+    await documentKind.press('ArrowDown')
+    await page.getByRole('option',{ name:'포트폴리오',exact:true }).click()
+    await expect(documentKind).toContainText('포트폴리오')
+    await expect(page.locator('input[type="hidden"][name="kind"]')).toHaveValue('portfolio')
     await page.getByRole('link',{name:'통계'}).click()
     await expect(page.getByRole('link',{name:'통계'})).toHaveAttribute('aria-current','page')
+    const period = page.getByRole('combobox',{name:'지원 기간',exact:true})
+    await expect(period).toHaveText('전체 기간')
+    await expect(page.getByRole('group',{name:'지원 시작일',exact:true})).toHaveCount(0)
     await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:/서류: 0.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:'2차 면접: 집계할 결과 없음'})).toBeVisible()
+    await period.click()
+    await page.getByRole('option',{name:'최근 30일',exact:true}).click()
+    await expect(period).toHaveText('최근 30일')
+    const recentStart = new Date(Date.parse(calendarDate) - 29 * 86_400_000).toISOString().slice(0,10)
+    await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:recentStart,to_date:calendarDate})
+    await period.press('ArrowDown')
+    await page.getByRole('option',{name:'전체 기간',exact:true}).click()
+    await expect(period).toHaveText('전체 기간')
+    await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:null,to_date:null})
+    const insightViewport = page.viewportSize()
+    await page.setViewportSize({width:320,height:720})
+    await period.click()
+    await page.getByRole('option',{name:'직접 설정',exact:true}).click()
+    const dialog = page.getByRole('dialog',{name:'지원 기간 설정',exact:true})
+    const startDate = dialog.getByRole('group',{name:'지원 시작일',exact:true})
+    const endDate = dialog.getByRole('group',{name:'지원 종료일',exact:true})
+    const submit = dialog.getByRole('button',{name:'적용',exact:true})
+    const initialRequests = insightRequests.length
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    expect(await dialog.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate((el) => el.clientWidth))
+    await expect(startDate.getByRole('combobox')).toHaveCount(3)
+    await expect(endDate.getByRole('combobox')).toHaveCount(3)
+    await startDate.getByRole('combobox',{name:'년',exact:true}).selectOption('2026')
+    await startDate.getByRole('combobox',{name:'월',exact:true}).selectOption('11')
+    await startDate.getByRole('combobox',{name:'일',exact:true}).selectOption('24')
+    await endDate.getByRole('combobox',{name:'년',exact:true}).selectOption('2025')
+    await expect(dialog.getByText('지원 시작일이 종료일보다 늦어요.',{exact:true})).toBeVisible()
+    await expect(startDate.getByRole('combobox',{name:'년',exact:true})).toHaveAttribute('aria-invalid','true')
+    await expect(endDate.getByRole('combobox',{name:'년',exact:true})).toHaveAttribute('aria-invalid','true')
+    await expect(submit).toBeDisabled()
+    expect(insightRequests).toHaveLength(initialRequests)
+    await endDate.getByRole('combobox',{name:'년',exact:true}).selectOption('2027')
+    await expect(submit).toBeEnabled()
+    await submit.click()
+    await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:'2026-11-24',to_date:expect.stringMatching(/^2027-/)})
+    await expect(dialog).toBeHidden()
+    await expect(period).toBeFocused()
+    await expect(period).toHaveText('지정한 기간')
+    await period.click()
+    await page.getByRole('option',{name:'직접 설정',exact:true}).click()
+    await expect(startDate.getByRole('combobox',{name:'년',exact:true})).toHaveValue('2026')
+    await startDate.getByRole('combobox',{name:'일',exact:true}).selectOption('25')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(period).toBeFocused()
+    await period.click()
+    await page.getByRole('option',{name:'직접 설정',exact:true}).click()
+    await expect(startDate.getByRole('combobox',{name:'일',exact:true})).toHaveValue('24')
+    await dialog.getByRole('button',{name:'취소',exact:true}).click()
+    await period.click()
+    await page.getByRole('option',{name:'전체 기간',exact:true}).click()
+    await expect(period).toHaveText('전체 기간')
+    if (insightViewport) await page.setViewportSize(insightViewport)
   }
   expect(started).toEqual(enabled ? ['google', 'github'] : ['google'])
 })

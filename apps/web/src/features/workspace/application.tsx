@@ -1,8 +1,17 @@
+import { Badge } from '@oddmash/ui/badge'
+import type { BadgeProps } from '@oddmash/ui/badge'
 import { Button } from '@oddmash/ui/button'
-import { Archive, ArchiveRestore, CalendarDays, ClipboardCheck, Columns3, ExternalLink, Files, ListFilter, NotebookPen } from 'lucide-react'
+import { EmptyState } from '@oddmash/ui/empty-state'
+import { Input } from '@oddmash/ui/input'
+import { Select } from '@oddmash/ui/select'
+import { Table } from '@oddmash/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
+import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Search, Send } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
-import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useId } from 'react'
+import type { ReactNode } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import {
@@ -11,70 +20,109 @@ import {
   selection, label, readText, readNullable, readNumber, localTime, toInstant, today,
 } from './data'
 import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
-import { Choice, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage } from './controls'
+import { Choice, ConfirmDelete, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage, StableButtonLabel } from './controls'
 import { CompanyLogo, SubmissionPanel } from './documents'
-import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentation'
+import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
+const applicationStatusTones: Record<string, BadgeProps['tone']> = {
+  planned:'accent', submitted:'info', in_progress:'active', waiting:'warning', offer_review:'warning',
+  accepted:'success', final_fail:'danger', declined:'danger',
+}
+const ApplicationStatus = ({ status }: { status: string }) => (
+  <Badge className="nr-application-status whitespace-nowrap" tone={status.endsWith('_pass') ? 'success' : applicationStatusTones[status]}>
+    {statusLabel(status)}
+  </Badge>
+)
+
 export const WorkspaceList = ({ client }: ClientProps) => {
-  const [search, setSearch] = useState('')
-  const [region, setRegion] = useState('')
-  const [role, setRole] = useState('')
-  const [status, setStatus] = useState('')
-  const [archived, setArchived] = useState(false)
-  const [compare, setCompare] = useState(false)
+  const [params,setParams] = useSearchParams()
+  const search = params.get('q') ?? ''
+  const region = params.get('region') ?? ''
+  const role = params.get('role') ?? ''
+  const status = params.get('status') ?? ''
+  const archived = params.get('scope') === 'archived'
+  const compare = params.get('compare') === '1'
+  const hasFilters = Boolean(search || region || role || status)
+  const updateList = (values: Record<string,string>) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    for (const [key,value] of Object.entries(values)) {
+      if (value) next.set(key,value)
+      else next.delete(key)
+    }
+    return next
+  },{replace:true})
+  const resetFilters = () => updateList({q:'',region:'',role:'',status:''})
   const query = useWorkspaceQuery(client, 'workspace_list', z.array(application), { include_archived: archived })
   const rows = query.data ?? []
   const options = (values: (string | null)[]) => [...new Set(values.filter((x): x is string => Boolean(x)))].sort()
   const visible = rows.filter((x) => (!search.trim() || [x.company_name,x.title,x.region,x.role].join(' ').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
     && (!region || region === x.region) && (!role || role === x.role) && (!status || status === x.status))
   const filter = (title: string, selected: string, set: (val: string) => void, values: string[], display: (value: string) => string = (value) => value) => (
-    <label className="grid gap-1 text-sm">{title}<select className="rounded border border-neutral-500/40 bg-transparent p-2" value={selected} onChange={(event) => set(event.target.value)}>
-      <option value="">전체</option>{values.map((value) => <option key={value} value={value}>{display(value)}</option>)}
-    </select></label>)
-  return <section className="space-y-5">
-    <PageHeading title="공고" description="지원할 공고와 진행 중인 전형을 관리하세요." action={<AddApplicationLink />} />
-    <div className="nr-panel space-y-3 p-4 sm:px-5">
-    <SectionHeading title="공고 필터" icon={ListFilter} />
-    <div className="grid gap-3 sm:grid-cols-4">
-      <Field label="공고 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="회사·공고명" />
-      {filter('지역', region, setRegion, options(rows.map((x) => x.region)))}
-      {filter('직군', role, setRole, options(rows.map((x) => x.role)))}
-      {filter('상태', status, setStatus, options(rows.map((x) => x.status)), statusLabel)}
+    <div className="nr-list-filter">
+      <Select aria-label={title} value={selected} onValueChange={set}
+        options={[{ value:'', label:`${title} 전체` }, ...[...new Set([...values,...(selected ? [selected] : [])])].map((value) => ({ value, label:display(value) }))]} />
+    </div>)
+  const panel = <>
+    <div className="nr-list-filters" role="group" aria-label="목록 검색 및 필터">
+      <Input aria-label="공고 검색" leadingIcon={<Icon icon={Search} />} type="search" value={search}
+        onChange={(event) => updateList({q:event.target.value})} placeholder="회사·공고 검색" />
+      {filter('지역', region, (value) => updateList({region:value}), options(rows.map((x) => x.region)))}
+      {filter('직군', role, (value) => updateList({role:value}), options(rows.map((x) => x.role)))}
+      {filter('상태', status, (value) => updateList({status:value}), options(rows.map((x) => x.status)), statusLabel)}
+      <Button className="nr-list-reset" size="sm" variant="ghost" disabled={!hasFilters} onClick={resetFilters}>필터 초기화</Button>
     </div>
-    <div className="flex flex-wrap gap-2">
-      <Button aria-pressed={archived} onClick={() => setArchived(!archived)}><Icon icon={Archive} />보관한 공고</Button>
-      <Button aria-pressed={compare} onClick={() => setCompare(!compare)}><Icon icon={Columns3} />비교 열</Button>
-    </div></div>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    {query.isSuccess && visible.length === 0 && <div className="space-y-2">
+    {query.isSuccess && visible.length === 0 && <EmptyState className="space-y-2">
       <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
-      {Boolean(search || region || role || status) && <Button onClick={() => { setSearch(''); setRegion(''); setRole(''); setStatus('') }}>필터 초기화</Button>}
-    </div>}
-    {visible.length > 0 && <div className="nr-panel overflow-x-auto">
-      <table className="w-full min-w-150 border-collapse text-left text-sm">
-        <thead className="border-b border-line bg-soft text-muted"><tr>
-          {['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])].map((name) =>
-            <th key={name} scope="col" className="px-3 py-3 whitespace-nowrap">{name}</th>)}
-        </tr></thead>
-        <tbody className="divide-y divide-line">{visible.map((row) => <tr key={row.id} className="hover:bg-soft">
-          <th scope="row" className="min-w-32 px-3 py-3"><Link className="underline underline-offset-4" to={`/applications/${row.id}`}>{row.company_name}</Link>
-            {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
-          <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><span className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${['waiting','in_progress','final_pass'].includes(row.status) ? 'bg-accent-soft text-accent' : 'bg-soft text-muted'}`}>{statusLabel(row.status)}</span></td>
-          <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
-          <td className="px-2">{row.next_stage ? `${row.next_stage.label ?? kinds[row.next_stage.kind]} · ${displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}` : '—'}</td>
-          {compare && <><td className="px-2">{row.education ?? '—'}</td><td className="px-2">{row.experience ?? '—'}</td>
-            <td className="px-2">{formatMoney(row.annual_salary_min_krw,row.annual_salary_max_krw)}</td>
-            <td className="px-2">{row.rating ?? '—'}</td><td className="px-2">{row.tags.join(', ') || '—'}</td></>}
-        </tr>)}</tbody>
-      </table>
-    </div>}
+    </EmptyState>}
+    {visible.length > 0 && <>
+      <p className="nr-table-hint">옆으로 밀어 더 보기</p>
+      <div className="nr-table-wrap" role="region" aria-label="공고 목록" tabIndex={0}>
+        <Table className="nr-table">
+          <thead><tr>
+            {['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])].map((name) =>
+              <th key={name} scope="col" className="whitespace-nowrap">{name}</th>)}
+            <th scope="col"><span className="sr-only">상세</span></th>
+          </tr></thead>
+          <tbody>{visible.map((row) => <tr key={row.id} className="nr-application-row">
+            <th scope="row" className="min-w-36"><Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch:params.toString()}}>{row.company_name}</Link>
+              {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
+            <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><ApplicationStatus status={row.status} /></td>
+            <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
+            <td className="px-2">{row.next_stage ? `${row.next_stage.label ?? kinds[row.next_stage.kind]} · ${displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}` : '—'}</td>
+            {compare && <><td className="px-2">{row.education ?? '—'}</td><td className="px-2">{row.experience ?? '—'}</td>
+              <td className="px-2">{formatMoney(row.annual_salary_min_krw,row.annual_salary_max_krw)}</td>
+              <td className="px-2">{row.rating ?? '—'}</td><td className="px-2">{row.tags.join(', ') || '—'}</td></>}
+            <td className="nr-row-chevron"><Icon icon={ChevronRight} /></td>
+          </tr>)}</tbody>
+        </Table>
+      </div>
+    </>}
+  </>
+
+  return <section className="nr-application-list space-y-4">
+    <PageHeading title="공고" action={<AddApplicationLink />} />
+    <Tabs value={archived ? 'archived' : 'active'} onValueChange={(value) => updateList({scope:value === 'archived' ? 'archived' : '',region:'',role:'',status:''})}>
+      <div className="nr-application-toolbar">
+        <TabsList aria-label="공고 범위">
+          <TabsTrigger value="active"><Icon icon={Files} />공고 목록</TabsTrigger>
+          <TabsTrigger value="archived"><Icon icon={Archive} />보관함</TabsTrigger>
+        </TabsList>
+        <Button size="sm" variant={compare ? 'secondary' : 'ghost'} aria-pressed={compare} onClick={() => updateList({compare:compare ? '' : '1'})}>
+          <Icon icon={Columns3} />비교 열
+        </Button>
+      </div>
+      <TabsContent value="active" className="space-y-4">{!archived && panel}</TabsContent>
+      <TabsContent value="archived" className="space-y-4">{archived && panel}</TabsContent>
+    </Tabs>
   </section>
 }
 
 const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: () => void }) => {
+  const deadlineHelp = useId()
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'edit',payload))
-  return <SaveForm pending={mutation.isPending} error={mutation.error} after={<Button onClick={refresh}>최신 기록 불러오기</Button>} onSubmit={(form) => {
+  return <SaveForm pending={mutation.isPending} error={mutation.error} after={mutation.error && <Button variant="ghost" onClick={refresh}>최신 기록 불러오기</Button>} onSubmit={(form) => {
     const time = readText(form,'deadline_at')
     mutation.mutate({
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
@@ -93,7 +141,10 @@ const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: ()
       <Field name="role" label="직군" defaultValue={row.role ?? ''} />
       <Field name="region" label="지역 (시·군)" defaultValue={row.region ?? ''} />
       <Field name="deadline_on" label="마감일" type="date" defaultValue={row.deadline_on ?? ''} />
-      <Field name="deadline_at" label="마감 일시 (한국 시간, 입력하면 마감일 대신 사용)" type="datetime-local" defaultValue={localTime(row.deadline_at)} />
+      <div className="min-w-0 space-y-1">
+        <Field name="deadline_at" label="마감 일시 (한국 시간)" type="datetime-local" defaultValue={localTime(row.deadline_at)} aria-describedby={deadlineHelp} />
+        <p id={deadlineHelp} className="text-xs text-muted">일시를 입력하면 마감일 대신 사용해요.</p>
+      </div>
       <Field name="education" label="학력" defaultValue={row.education ?? ''} />
       <Field name="experience" label="경력" defaultValue={row.experience ?? ''} />
       <Field name="annual_salary_min_krw" type="number" min={0} label="예상 연봉 하한 (원)" defaultValue={row.annual_salary_min_krw ?? ''} />
@@ -133,22 +184,26 @@ const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { ro
   const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
   const save = (payload: Payload) => mutation.mutateAsync({ op:'save_checklist',payload })
   return <div className="space-y-3">
-    <ul className="list-none space-y-2 p-0">
-      {items.map((item) => <li className="flex flex-wrap items-center justify-between gap-2" key={item.id}>
-        <label className="flex items-center gap-2"><Checkbox checked={item.checked} disabled={mutation.isPending}
-          onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} />{item.label}</label>
-        <div className="flex gap-2">
+    {items.length > 0 && <ul className="m-0 list-none space-y-2 p-0">
+      {items.map((item) => <li className="nr-checklist-row" key={item.id}>
+        <label className="flex min-w-0 items-center gap-2"><Checkbox checked={item.checked} disabled={mutation.isPending}
+          onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>
+        <div className="nr-checklist-actions">
           <Fold title="이름 수정"><SaveForm pending={mutation.isPending} text="수정 저장"
             onSubmit={(form) => void save({ id:item.id,label:readText(form,'label') }).catch(() => undefined)}>
             <Field name="label" label="항목" required defaultValue={item.label} />
           </SaveForm></Fold>
-          <Button disabled={mutation.isPending} onClick={() => { if (window.confirm('이 체크리스트 항목을 삭제할까요?')) mutation.mutate({op:'remove_checklist',payload:{id:item.id}}) }}>삭제</Button>
+          <ConfirmDelete label="삭제" title="체크리스트 항목을 삭제할까요?" detail={item.label} disabled={mutation.isPending}
+            onConfirm={() => mutation.mutate({op:'remove_checklist',payload:{id:item.id}})} />
         </div>
       </li>)}
-    </ul>
-    <SaveForm pending={mutation.isPending} error={mutation.error} text="항목 추가" onSubmit={(form) => {
-      void save({ label:readText(form,'label'),stage_id:stageId,section }).catch(() => undefined)
-    }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
+    </ul>}
+    <Fold title="체크리스트 항목 추가">
+      <SaveForm pending={mutation.isPending} text="항목 추가" onSubmit={(form) => {
+        void save({ label:readText(form,'label'),stage_id:stageId,section }).catch(() => undefined)
+      }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
+    </Fold>
+    <ErrorMessage error={mutation.error} />
   </div>
 }
 const StageForm = ({ client,row,stage }: ClientProps & { row: Detail; stage?: Stage }) => {
@@ -184,7 +239,8 @@ const StageForm = ({ client,row,stage }: ClientProps & { row: Detail; stage?: St
 const QuestionForm = ({ client,row,stage,question }: ClientProps & { row: Detail; stage: Stage; question?: Question }) => {
   const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
   return <SaveForm pending={mutation.isPending} error={mutation.error} text={question ? '질문 저장' : '질문 추가'} after={question &&
-    <Button onClick={() => { if (window.confirm('이 면접 질문을 삭제할까요?')) mutation.mutate({op:'remove_question',payload:{id:question.id}}) }}>질문 삭제</Button>}
+    <ConfirmDelete label="질문 삭제" title="면접 질문을 삭제할까요?" detail={question.question} disabled={mutation.isPending}
+      onConfirm={() => mutation.mutate({op:'remove_question',payload:{id:question.id}})} />}
     onSubmit={(form) => mutation.mutate({
       op:'save_question',payload:{ id:question?.id ?? null,stage_id:stage.id,kind:readText(form,'kind'),question:readText(form,'question'),
         answer:readNullable(form,'answer'),reflection:readNullable(form,'reflection') },
@@ -199,15 +255,15 @@ const QuestionForm = ({ client,row,stage,question }: ClientProps & { row: Detail
 const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Detail }) => {
   const cancel = useWorkspaceMutation(() => change(client,row,'cancel_stage',{id:stage.id}))
   const interview = stage.kind.startsWith('interview') || stage.kind === 'final_interview'
-  return <article className="space-y-4 border-b border-neutral-500/25 py-5">
+  return <article className="nr-stage space-y-3">
     <h3 className="text-base font-semibold">{stage.label ?? kinds[stage.kind]} {stage.attempt_no > 1 && `· 시도 ${stage.attempt_no}`}</h3>
-    <p>{displayDate(stage.planned_on,stage.starts_at)}{stage.ends_at && ` ~ ${displayDate(null,stage.ends_at)}`} · {label(formats,stage.format)} · {label(activities,stage.activity)}{stage.result && ` · ${label(results,stage.result)}`}</p>
+    <p className="text-sm text-muted">{displayDate(stage.planned_on,stage.starts_at)}{stage.ends_at && ` ~ ${displayDate(null,stage.ends_at)}`} · {label(formats,stage.format)} · {label(activities,stage.activity)}{stage.result && ` · ${label(results,stage.result)}`}</p>
     {stage.venue && <p>{stage.venue}</p>}{stage.join_url && <External url={stage.join_url}>접속 링크</External>}
     {stage.notes && <p className="whitespace-pre-wrap">{stage.notes}</p>}
-    <div className="flex flex-wrap gap-2">
-      <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>
-      {stage.activity !== 'canceled' && !stage.result && <Button disabled={cancel.isPending} onClick={() => cancel.mutate()}>전형 취소</Button>}
-    </div>
+    <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>
+    {(!stage.result || stage.activity === 'canceled') && <Button size="sm" variant="ghost" disabled={cancel.isPending || stage.activity === 'canceled'} onClick={() => cancel.mutate()}>
+      <StableButtonLabel pending={stage.activity === 'canceled'} text="전형 취소" pendingText="전형 취소됨" />
+    </Button>}
     <ErrorMessage error={cancel.error} />
     {interview && <>
       {[['prepare','면접 준비'],['reflect','면접 후']].map(([section,title]) => <Fold key={section} title={title}>
@@ -225,35 +281,67 @@ const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Deta
 
 const External = ({ url, children }: { url: string; children: string }) => /^https?:\/\//i.test(url)
   ? <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />{children}</a> : null
+
+const ApplicationProperty = ({ icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) => (
+  <div className="nr-application-property">
+    <dt><Icon icon={icon} className="size-3.5 shrink-0" />{title}</dt>
+    <dd>{children}</dd>
+  </div>
+)
+
 export const WorkspaceDetails = ({ client }: ClientProps) => {
   const { id } = useParams()
   const valid = z.uuid().safeParse(id)
   const query = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:valid.success ? valid.data : '00000000-0000-0000-0000-000000000000'})
   const row = query.data
   const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
-  if (!row) return <><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</>
+  if (!row) return <div className="space-y-4"><ApplicationBreadcrumb current="공고 상세" /><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+    {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</div>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
-  return <article className="space-y-8">
-    <header className="nr-panel space-y-3 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center gap-3"><CompanyLogo client={client} row={row} /><h1 className="text-3xl font-semibold">{row.company_name}</h1></div>
-      {row.title && <p>{row.title}</p>}
-      <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted"><Icon icon={CalendarDays} />{statusLabel(row.status)}{row.archived_at && ' · 보관됨'} · 마감 {displayDate(row.deadline_on,row.deadline_at)}{row.submitted_on && ` · 지원 ${row.submitted_on}`}</p>
-      {row.posting_url && <External url={row.posting_url}>공고 링크 열기</External>}
-      <div className="flex flex-wrap gap-3">
-        <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
-        <Button disabled={archive.isPending} onClick={() => archive.mutate()}><Icon icon={row.archived_at ? ArchiveRestore : Archive} />{row.archived_at ? '보관 해제' : '보관'}</Button>
+  return <article className="nr-detail nr-application-document">
+    <ApplicationBreadcrumb current={row.company_name} />
+    <header className="nr-application-header">
+      <div className="nr-application-titlebar">
+        <div className="nr-application-title">
+          <CompanyLogo client={client} row={row} />
+          <div className="nr-application-name">
+            <h1>{row.company_name}</h1>
+            {row.title && <p>{row.title}</p>}
+          </div>
+        </div>
+        <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>
+          <Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" />
+        </Button>
       </div>
+      <dl className="nr-application-properties" aria-label="공고 속성">
+        <ApplicationProperty title="상태" icon={CircleDot}>
+          <ApplicationStatus status={row.status} />{row.archived_at && <span className="text-muted">보관됨</span>}
+        </ApplicationProperty>
+        <ApplicationProperty title="마감" icon={CalendarDays}>
+          {row.deadline_on || row.deadline_at ? displayDate(row.deadline_on,row.deadline_at) : <span className="text-muted">미정</span>}
+        </ApplicationProperty>
+        <ApplicationProperty title="지원일" icon={Send}>
+          {row.submitted_on ?? <span className="text-muted">미기록</span>}
+        </ApplicationProperty>
+        {row.role && <ApplicationProperty title="직군" icon={BriefcaseBusiness}>{row.role}</ApplicationProperty>}
+        {row.region && <ApplicationProperty title="지역" icon={MapPin}>{row.region}</ApplicationProperty>}
+        {row.posting_url && /^https?:\/\//i.test(row.posting_url) && <ApplicationProperty title="링크" icon={Link2}>
+          <External url={row.posting_url}>공고 링크 열기</External>
+        </ApplicationProperty>}
+      </dl>
       <ErrorMessage error={archive.error} />
     </header>
-    <section className="nr-panel space-y-4 p-4 sm:p-5"><SectionHeading title="개요" icon={Files} />
-      {row.notes && <p className="whitespace-pre-wrap">{row.notes}</p>}
-      <Fold key={row.id} title="공고 수정"><Edit row={row} client={client} refresh={() => void query.refetch()} /></Fold>
+    <section className="nr-reading-section nr-application-overview" aria-label="개요 및 공고 편집">
+      {row.notes && <><SectionHeading title="개요" icon={Files} /><p className="whitespace-pre-wrap">{row.notes}</p></>}
+      <div className="nr-application-edit-actions">
+        <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
+        <Fold key={row.id} title="공고 수정"><Edit row={row} client={client} refresh={() => void query.refetch()} /></Fold>
+      </div>
     </section>
-    <section className="nr-panel space-y-4 p-4 sm:p-5"><SectionHeading title="지원 체크리스트" icon={ClipboardCheck} />
+    <section className="nr-reading-section"><SectionHeading title="지원 체크리스트" icon={ClipboardCheck} />
       <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" />
     </section>
-    <section className="nr-panel space-y-4 p-4 sm:p-5"><SectionHeading title="전형과 면접" icon={NotebookPen} />
+    <section className="nr-reading-section"><SectionHeading title="전형과 면접" icon={NotebookPen} />
       {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
       {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} />)}
       {submitted && <Fold title="전형 추가"><StageForm client={client} row={row} /></Fold>}

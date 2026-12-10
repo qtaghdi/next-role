@@ -1,128 +1,223 @@
-import { Button } from '@oddmash/ui/button'
-import { addDays, startOfWeek,format } from 'date-fns'
 import { TZDate } from '@date-fns/tz'
-import { ArrowUpRight, CalendarDays, ChartPie, ChevronLeft, ChevronRight, Clock3, ListFilter, Timer, Video } from 'lucide-react'
-import { useState } from 'react'
+import { Button } from '@oddmash/ui/button'
+import { DateSelect } from '@oddmash/ui/date-select'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@oddmash/ui/dialog'
+import { Select } from '@oddmash/ui/select'
+import { getScheduleRange, ScheduleCalendar } from '@oddmash/ui/schedule-calendar'
+import type { ScheduleCalendarLabels } from '@oddmash/ui/schedule-calendar'
+import { ArrowUpRight, ChartPie, Clock3, FileText, Phone, Terminal, Timer, Users } from 'lucide-react'
+import { format, subDays } from 'date-fns'
+import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { keepPreviousData } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { agenda, displayDate, insights, kinds,seoul,today,useWorkspaceQuery } from './data'
-import type { Counts } from './data'
-import { Field,QueryMessage } from './controls'
+import { agenda, displayDate, insights, kinds, seoul, today, useWorkspaceQuery } from './data'
+import type { Counts, ScheduleEvent } from './data'
+import { QueryMessage } from './controls'
 import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentation'
 import { OutcomeRing, decidedOutcome } from './outcome-ring'
 
-const getMonday = () => startOfWeek(TZDate.tz(seoul),{weekStartsOn:1})
-const iso = (day: Date) => format(day,'yyyy-MM-dd')
-const short = (day: Date) => format(day,'MM.dd')
-const weekday = ['월','화','수','목','금','토','일']
+const scheduleLabels: ScheduleCalendarLabels = {
+  day: '일', week: '주', month: '월', agenda: '목록', previous: '이전 달', next: '다음 달',
+  today: '오늘로', view: '캘린더 보기', empty: '일정 없음', openDay: '일간 보기', nextEvent: '다음 일정',
+  eventCount: (count) => `일정 ${count}건`,
+}
+
+const eventIcon = (kind: ScheduleEvent['kind']) => {
+  switch (kind) {
+    case 'deadline': return Clock3
+    case 'coding_test': return Terminal
+    case 'assignment':
+    case 'document': return FileText
+    case 'screening_call': return Phone
+    default: return Users
+  }
+}
+
+const eventTime = (event: ScheduleEvent) => {
+  if (!event.starts_at) return ''
+  const start = displayDate(null,event.starts_at)
+  if (!event.ends_at) return start.slice(11)
+  const end = displayDate(null,event.ends_at)
+  return `${start.slice(11)}–${start.slice(0,11) === end.slice(0,11) ? end.slice(11) : end}`
+}
 
 export const Dashboard = ({ client }: { client: SupabaseClient }) => {
-  const [monday,setMonday] = useState<Date>(getMonday)
-  const query = useWorkspaceQuery(client,'workspace_agenda',agenda,{monday:iso(monday)})
-  const days = Array.from({length:7},(_,i) => addDays(monday,i))
-  return <section className="space-y-7">
-    <PageHeading title="홈" description="이번 주 마감과 전형 일정을 확인하세요." action={<AddApplicationLink />} />
-    <section className="nr-panel overflow-hidden">
-      <div className="border-b border-line px-4 py-3 sm:px-5">
-        <SectionHeading title="주간 일정" icon={CalendarDays} action={<div className="flex items-center gap-2">
-          <span className="hidden text-sm tabular-nums text-muted sm:inline">{short(monday)} – {short(days[6])}</span>
-          <button className="nr-icon-button" type="button" aria-label="이전 주" title="이전 주" onClick={() => setMonday(addDays(monday,-7))}><Icon icon={ChevronLeft} /></button>
-          <Button onClick={() => setMonday(getMonday())}>이번 주</Button>
-          <button className="nr-icon-button" type="button" aria-label="다음 주" title="다음 주" onClick={() => setMonday(addDays(monday,7))}><Icon icon={ChevronRight} /></button>
-        </div>} />
-      </div>
-      {!query.data && <div className="p-4 sm:p-5"><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} /></div>}
-      {query.data && <ol aria-label="요일별 일정" className="m-0 grid list-none gap-px bg-line p-0 lg:grid-cols-7">
-        {days.map((day,i) => {
-          const date = iso(day)
-          const events = query.data.events.filter((x) => x.event_on===date)
-          const current = date === today()
-          return <li key={date} className={`min-w-0 space-y-2 px-3 py-3 lg:min-h-36 ${current ? 'bg-accent-soft' : 'bg-surface'}`}>
-            <p className="flex items-center justify-between gap-1 text-sm font-semibold">
-              <time dateTime={date} className="inline-flex items-center gap-2"><span className="text-muted">{weekday[i]}</span><span className="tabular-nums">{format(day,'d')}</span></time>
-              {current && <span className="text-xs text-accent">오늘</span>}
-            </p>
-            {events.length ? <ul className="m-0 list-none space-y-1.5 p-0">{events.map((x,j) =>
-              <li key={`${x.application_id}-${j}`}>
-                <Link to={`/applications/${x.application_id}`} className="block rounded-md border border-line bg-surface px-2 py-1.5 no-underline hover:bg-soft">
-                  <span className="flex items-center gap-1 text-xs text-muted">
-                    <Icon icon={x.kind === 'deadline' ? Clock3 : Video} className="size-3 shrink-0" />
-                    <span className="truncate">{x.kind === 'deadline' ? '공고 마감' : x.label ?? kinds[x.kind]}</span>
-                    {x.starts_at && <span className="tabular-nums">{displayDate(null,x.starts_at).slice(11)}</span>}
-                  </span>
-                  <strong className="mt-0.5 block truncate text-sm font-medium">{x.company_name}</strong>
-                </Link>
-              </li>)}</ul> : <p className="text-xs text-muted">일정 없음</p>}
-          </li>
-        })}
-      </ol>}
-    </section>
-    {query.data && <section className="nr-panel overflow-hidden">
-      <div className="border-b border-line px-4 py-3 sm:px-5"><SectionHeading title="마감 가까운 공고" icon={Timer} /></div>
+  const [date,setDate] = useState(today)
+  const range = getScheduleRange('month',date)
+  const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{placeholderData:keepPreviousData})
+  const events = query.isPlaceholderData ? [] : query.data?.events ?? []
+  const rows = new Map(events.map((row) => [row.event_id,row]))
+  return <section className="nr-workspace">
+    <PageHeading title="일정" action={<AddApplicationLink />} />
+    <div className="nr-calendar">
+      <ScheduleCalendar
+        date={date} today={today()} view="month" onDateChange={setDate}
+        locale="ko-KR" labels={scheduleLabels}
+        events={events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name }))}
+        status={query.data && !query.isPlaceholderData ? undefined : <QueryMessage pending={query.isPending || query.isPlaceholderData} error={query.error} retry={() => void query.refetch()} />}
+        renderEvent={(event) => {
+          const row = rows.get(event.id)
+          if (!row) return null
+          return <Link to={`/applications/${row.application_id}`} className="nr-event">
+            <Icon icon={eventIcon(row.kind)} className="nr-event-icon" />
+            <span className="min-w-0">
+              <strong className="nr-event-name" title={row.company_name}>{event.title}</strong>
+              <span className="nr-event-meta">{row.kind === 'deadline' ? '공고 마감' : row.label ?? kinds[row.kind]}
+                {row.starts_at && <> · <span className="tabular-nums">{eventTime(row)}</span></>}
+              </span>
+            </span>
+          </Link>
+        }}
+      />
+    </div>
+    {query.data && <section className="nr-deadlines">
+      <SectionHeading title="마감 가까운 공고" icon={Timer} />
       {query.data.upcoming.length ? <ul className="m-0 list-none divide-y divide-line p-0">
         {query.data.upcoming.map((x) => <li key={x.application_id}>
-          <Link to={`/applications/${x.application_id}`} className="flex items-center gap-4 px-4 py-3 no-underline hover:bg-soft sm:px-5">
+          <Link to={`/applications/${x.application_id}`} className="nr-list-row">
             <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{x.company_name}</strong>
               {x.title && <span className="mt-0.5 block truncate text-xs text-muted">{x.title}</span>}</span>
             <time className="shrink-0 text-sm tabular-nums text-muted">{displayDate(x.deadline_on,x.deadline_at)}</time>
             <Icon icon={ArrowUpRight} className="hidden size-4 text-muted sm:block" />
           </Link>
         </li>)}
-      </ul> : <p className="px-4 py-5 text-sm text-muted sm:px-5">마감이 정해진 지원 예정 공고가 없어요.</p>}
+      </ul> : <p className="py-3 text-sm text-muted">마감이 정해진 지원 예정 공고가 없어요.</p>}
     </section>}
   </section>
 }
 
-const OutcomeLegend = ({ counts,whole = false }: { counts: Counts; whole?: boolean }) => {
+const OutcomeLegend = ({ counts, whole = false }: { counts: Counts; whole?: boolean }) => {
   const { total } = decidedOutcome(counts)
-  return <div className="min-w-0 space-y-2 text-sm">
-    <p className="font-medium">{total > 0 ? `확정 ${total}건` : '집계할 결과 없음'}</p>
-    <dl className="m-0 flex flex-wrap gap-x-4 gap-y-1.5 text-muted">
-      <div className="flex items-center gap-1.5"><span aria-hidden="true" className="nr-dot-pass size-2 rounded-full" /><dt>{whole ? '합격' : '통과'}</dt><dd className="m-0 font-medium tabular-nums text-ink">{counts.passed}</dd></div>
-      <div className="flex items-center gap-1.5"><span aria-hidden="true" className="nr-dot-rejected size-2 rounded-full" /><dt>{whole ? '불합격' : '탈락'}</dt><dd className="m-0 font-medium tabular-nums text-ink">{counts.failed}</dd></div>
+  return <div className={whole ? 'nr-insights-legend nr-insights-legend--overall' : 'nr-insights-legend'}>
+    <p className="nr-insights-decided">{total > 0 ? `결과 확정 ${total}건` : '집계할 결과 없음'}</p>
+    <dl>
+      <div><span aria-hidden="true" className="nr-dot-pass" /><dt>{whole ? '합격' : '통과'}</dt><dd>{counts.passed}</dd></div>
+      <div><span aria-hidden="true" className="nr-dot-rejected" /><dt>{whole ? '불합격' : '탈락'}</dt><dd>{counts.failed}</dd></div>
     </dl>
-    {(counts.pending > 0 || counts.excluded > 0) && <p className="text-xs text-muted">미결정 {counts.pending} · 제외 {counts.excluded}</p>}
+    {(counts.pending > 0 || counts.excluded > 0) &&
+      <p className="nr-insights-outstanding">{[counts.pending > 0 && `미결정 ${counts.pending}`, counts.excluded > 0 && `제외 ${counts.excluded}`].filter(Boolean).join(' · ')}</p>}
   </div>
 }
 
+type Period = { from: string; to: string }
+type Preset = 'all' | '30' | '90'
+type Filter = { preset: Preset | 'custom'; period: Period }
+
+const emptyPeriod: Period = { from:'',to:'' }
+const dateLabels = { year:'년',month:'월',day:'일',clear:'날짜 지우기' }
+const periodOptions = [
+  { value:'all',label:'전체 기간' },
+  { value:'30',label:'최근 30일' },
+  { value:'90',label:'최근 90일' },
+  { value:'custom',label:'직접 설정' },
+]
+
+const presetPeriod = (days: number): Period => {
+  const end = TZDate.tz(seoul)
+  return { from:format(subDays(end,days-1),'yyyy-MM-dd'), to:format(end,'yyyy-MM-dd') }
+}
+
+const periodSummary = ({ from, to }: Period) => {
+  if (from && to) return `${from} ~ ${to}`
+  return from ? `${from} 이후` : `${to} 이전`
+}
+
+const CustomPeriodDialog = ({ open, onOpenChange, initial, onApply, restoreFocus }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initial: Period
+  onApply: (period: Period) => void
+  restoreFocus: () => void
+}) => {
+  const [draft,setDraft] = useState(initial)
+  const errorId = useId()
+  const invalid = Boolean(draft.from && draft.to && draft.from > draft.to)
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="nr-insights-period-dialog" onCloseAutoFocus={(event) => {
+      event.preventDefault()
+      restoreFocus()
+    }}>
+      <DialogTitle className="text-lg font-semibold tracking-tight">지원 기간 설정</DialogTitle>
+      <DialogDescription className="mt-1 text-sm text-muted">시작일, 종료일 중 하나만 지정해도 돼요.</DialogDescription>
+      <form className="nr-insights-period-form" onSubmit={(event) => {
+        event.preventDefault()
+        if (!invalid && (draft.from || draft.to)) onApply(draft)
+      }}>
+        <div className="nr-insights-period-dates">
+          <DateSelect mode="date" label="지원 시작일" labels={dateLabels} value={draft.from}
+            aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
+            onValueChange={(from) => setDraft(current => ({...current,from}))} />
+          <DateSelect mode="date" label="지원 종료일" labels={dateLabels} value={draft.to}
+            aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
+            onValueChange={(to) => setDraft(current => ({...current,to}))} />
+        </div>
+        <p id={errorId} aria-live="polite" className="nr-insights-period-error">{invalid && '지원 시작일이 종료일보다 늦어요.'}</p>
+        <div className="nr-insights-period-actions">
+          <DialogClose asChild><Button size="sm" variant="ghost">취소</Button></DialogClose>
+          <Button size="sm" type="submit" disabled={invalid || (!draft.from && !draft.to)}>적용</Button>
+        </div>
+      </form>
+    </DialogContent>
+  </Dialog>
+}
+
+const primaryStages = ['document','coding_test','assignment','interview_1','interview_2','interview_3_plus','final_interview']
+
 export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
-  const [from,setFrom] = useState('')
-  const [to,setTo] = useState('')
-  const query = useWorkspaceQuery(client,'workspace_insights',insights,{from_date:from || null,to_date:to || null})
-  const required = ['document','coding_test','assignment','interview_1','interview_2','interview_3_plus','final_interview']
-  return <section className="space-y-6">
-    <PageHeading title="통계" description="최종 합격률과 전형별 통과율을 한눈에 보세요." />
-    <section className="nr-panel flex flex-wrap items-end justify-between gap-3 p-4 sm:px-5">
-      <SectionHeading title="지원일로 필터" icon={ListFilter} />
-      <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
-        <Field label="지원 시작일" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
-        <Field label="지원 종료일" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
-      </div>
-    </section>
-    {from && to && from > to ? <p role="alert">지원 시작일이 종료일보다 늦어요.</p> : <>
-      <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-      {query.data && <>
-        <section className="nr-panel space-y-4 px-5 py-4 sm:px-7 sm:py-5">
+  const [{preset,period},setFilter] = useState<Filter>({preset:'all',period:emptyPeriod})
+  const [editor,setEditor] = useState({open:false,instance:0})
+  const trigger = useRef<HTMLButtonElement>(null)
+  const scopeId = useId()
+  const query = useWorkspaceQuery(client,'workspace_insights',insights,
+    {from_date:period.from || null,to_date:period.to || null},{placeholderData:keepPreviousData})
+  const pending = query.isPending || query.isPlaceholderData
+  const choosePeriod = (value: string) => {
+    if (value === 'custom') {
+      setEditor(current => ({open:true,instance:current.instance+1}))
+    } else if (value === 'all' || value === '30' || value === '90') {
+      setFilter({preset:value,period:value === 'all' ? emptyPeriod : presetPeriod(Number(value))})
+    }
+  }
+  return <section className="nr-insights">
+    <PageHeading title="통계" action={
+      <Select ref={trigger} className="nr-insights-period-trigger" aria-label="지원 기간"
+        aria-describedby={preset !== 'all' ? scopeId : undefined}
+        options={periodOptions} value={preset === 'custom' ? '' : preset} placeholder="지정한 기간" onValueChange={choosePeriod} />
+    } />
+    <CustomPeriodDialog key={editor.instance} open={editor.open} initial={period}
+      onOpenChange={(open) => setEditor(current => ({...current,open}))}
+      onApply={(period) => {
+        setFilter({preset:'custom',period})
+        setEditor(current => ({...current,open:false}))
+      }}
+      restoreFocus={() => trigger.current?.focus()} />
+    <span className="sr-only" id={scopeId}>{preset !== 'all' && periodSummary(period)}</span>
+    <div className="sr-only" role="status">{query.isPlaceholderData ? '기간 적용 중 · 이전 집계 표시' : ''}</div>
+    {query.data ? <div className="nr-insights-results" aria-busy={pending}>
+      <section className="nr-insights-overview">
+        <div className="nr-insights-section-heading">
           <SectionHeading title="전체 합격률" icon={ChartPie} />
-          <div className="flex flex-wrap items-center gap-5 sm:gap-9">
-            <OutcomeRing title="전체 합격률" counts={query.data.overall} large />
-            <div className="space-y-2">
-              <OutcomeLegend counts={query.data.overall} whole />
-              <p className="text-xs leading-relaxed text-muted">비율에는 확정된 결과만 포함해요.{query.data.missing_dates > 0 && ` 지원일 미상 ${query.data.missing_dates}건 제외.`}</p>
-            </div>
-          </div>
-        </section>
-        <section className="nr-panel overflow-hidden">
-          <div className="border-b border-line px-4 py-3 sm:px-5"><SectionHeading title="전형별 통과율" icon={ChartPie} /></div>
-          <ul className="m-0 grid list-none gap-px bg-line p-0 sm:grid-cols-2 lg:grid-cols-3">
-            {query.data.stages.filter((r) => required.includes(r.kind) || r.passed+r.failed+r.pending+r.excluded>0)
-              .map((r) => <li key={r.kind} className="flex min-w-0 items-center gap-3 bg-surface px-4 py-4 sm:px-5">
-                <OutcomeRing title={kinds[r.kind]} counts={r} />
-                <div className="min-w-0 space-y-1"><h3 className="text-sm font-semibold">{kinds[r.kind]}</h3><OutcomeLegend counts={r} /></div>
-              </li>)}
-          </ul>
-        </section>
-      </>}
-    </>}
+          <span className="nr-insights-scope" aria-hidden="true">{query.isPlaceholderData
+            ? '기간 적용 중 · 이전 집계 표시'
+            : preset !== 'all' && periodSummary(period)}</span>
+        </div>
+        <div className="nr-insights-overview-body">
+          <OutcomeRing title="전체 합격률" counts={query.data.overall} large />
+          <OutcomeLegend counts={query.data.overall} whole />
+        </div>
+        <p className="nr-insights-note">비율은 합격·불합격이 확정된 지원만 집계해요.{query.data.missing_dates > 0 && ` 지원일 미상 ${query.data.missing_dates}건 제외.`}</p>
+      </section>
+      <section className="nr-insights-stages">
+        <SectionHeading title="전형별 통과율" icon={ChartPie} />
+        <ul>
+          {query.data.stages.filter((r) => primaryStages.includes(r.kind) || r.passed+r.failed+r.pending+r.excluded>0)
+            .map((r) => <li key={r.kind}>
+              <OutcomeRing title={kinds[r.kind]} counts={r} />
+              <div className="nr-insights-stage-info"><h3>{kinds[r.kind]}</h3><OutcomeLegend counts={r} /></div>
+            </li>)}
+        </ul>
+      </section>
+    </div> : <QueryMessage pending={pending} error={query.error} retry={() => void query.refetch()} />}
   </section>
 }

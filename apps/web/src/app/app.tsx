@@ -1,6 +1,6 @@
-import { Button } from '@oddmash/ui/button'
+import { Button, IconButton } from '@oddmash/ui/button'
 import { createClient } from '@supabase/supabase-js'
-import { BriefcaseBusiness, ChartPie, Files, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
+import { BriefcaseBusiness, ChartPie, Files, KeyRound, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
@@ -14,7 +14,8 @@ import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
 import { DocumentsPage } from '../features/workspace/documents'
-import { Icon } from '../features/workspace/presentation'
+import { StableButtonLabel } from '../features/workspace/controls'
+import { Icon, PageHeading, SectionHeading } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
 
@@ -44,32 +45,31 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
   const items = [...(workspace ? primaryNavigation : []), ...(settings ? [{ to:'/settings', label:'설정', icon:Settings }] : [])]
   return (
     <>
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-7">
-          <Link className="inline-flex items-center gap-2.5 font-semibold tracking-tight no-underline" to={workspace ? '/' : '/applications'}>
-            <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-ink text-sm font-bold [color:var(--nr-inverse)]">N</span>
+      <header className="nr-header">
+        <div className="nr-header-inner">
+          <Link className="nr-brand" to={workspace ? '/' : '/applications'}>
+            <span aria-hidden="true" className="nr-brand-mark">N</span>
             Next Role
           </Link>
-          <div className="flex items-center gap-2">
-            <button type="button" className="nr-icon-button" aria-label="어두운 테마" aria-pressed={dark}
+          {items.length > 0 && <nav className="nr-nav" aria-label="주 메뉴">
+            {items.map(({ to,label,icon }) => <NavLink key={to} to={to} end={to === '/'} className="nr-nav-link">
+              <Icon icon={icon} />{label}
+            </NavLink>)}
+          </nav>}
+          <div className="nr-header-actions">
+            <IconButton size="sm" className="nr-icon-button" aria-label="어두운 테마" aria-pressed={dark}
               title={dark ? '밝은 테마로 전환' : '어두운 테마로 전환'} onClick={() => setDark(!dark)}>
               <Icon icon={dark ? Sun : Moon} />
-            </button>
-            {signOut && <button type="button" className="nr-icon-button" aria-label="로그아웃" title="로그아웃"
+            </IconButton>
+            {signOut && <IconButton size="sm" className="nr-icon-button" aria-label="로그아웃" title="로그아웃"
               onClick={() => {
                 setSignOutError(false)
                 void signOut().catch(() => setSignOutError(true))
-              }}><Icon icon={LogOut} /></button>}
+              }}><Icon icon={LogOut} /></IconButton>}
           </div>
         </div>
-        {items.length > 0 && <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:gap-4 sm:px-7" aria-label="주 메뉴">
-          {items.map(({ to,label,icon }) => <NavLink key={to} to={to} end={to === '/'}
-            className={({ isActive }) => `inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-sm no-underline sm:gap-2 sm:px-3 ${isActive ? 'border-ink font-semibold text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
-            <Icon icon={icon} />{label}
-          </NavLink>)}
-        </nav>}
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-7 sm:py-10">
+      <main className="nr-main">
         {banner && <p className="mb-5 text-sm text-muted">{banner}</p>}
         {signOutError && <p role="alert" className="mb-5">로그아웃에 실패했어요. 다시 시도하세요.</p>}
         <Outlet />
@@ -104,16 +104,14 @@ const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; 
   const [error, setError] = useState(false)
   const linked = notice === 'linked' || hasGitHubIdentity(session.user)
   return (
-    <section className="space-y-5">
-      <h1 className="text-3xl font-semibold">설정</h1>
-      <section className="space-y-3" aria-labelledby="account-heading">
-        <h2 id="account-heading" className="text-lg font-semibold">로그인 방법</h2>
+      <section className="nr-reading-section">
+        <SectionHeading title="로그인 방법" icon={KeyRound} />
         {linked ? (
-          <p>{github === 'enabled' ? 'GitHub가 연결되어 있어요.' : 'GitHub 연결 완료. 로그인 화면에서는 아직 Google만 사용할 수 있어요.'}</p>
+          <p className="text-sm text-muted">{github === 'enabled' ? 'GitHub가 연결되어 있어요.' : 'GitHub 연결 완료. 로그인 화면에서는 아직 Google만 사용할 수 있어요.'}</p>
         ) : (
           <>
-            <p>현재 계정에 GitHub를 추가해 같은 지원 기록을 열 수 있어요.</p>
-            <Button disabled={pending} onClick={() => {
+            <p className="text-sm text-muted">현재 계정에 GitHub를 추가해 같은 지원 기록을 열 수 있어요.</p>
+            <Button className="justify-self-start" variant="secondary" disabled={pending} onClick={() => {
               setPending(true)
               setError(false)
               void startOAuth(client.auth, flowStorage, window.location.origin, {
@@ -122,13 +120,12 @@ const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; 
                 setError(true)
                 setPending(false)
               })
-            }}>{pending ? 'GitHub로 이동 중…' : 'GitHub 연결'}</Button>
+            }}><StableButtonLabel pending={pending} text="GitHub 연결" pendingText="GitHub로 이동 중…" /></Button>
           </>
         )}
         {notice === 'linked' && <p role="status">같은 Next Role 계정에 GitHub를 연결했어요.</p>}
         {(error || notice === 'link-failed') && <p role="alert">GitHub 연결을 완료하지 못했어요. 현재 계정에서 다시 시도하세요.</p>}
       </section>
-    </section>
   )
 }
 
@@ -148,7 +145,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
     <Route path="*" element={<p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p>} />
   </Route></Routes>
   return <ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
-    settings={<div className="space-y-8">{github !== 'off' ? <AccountSettings client={client} session={session} notice={notice} /> : <h1 className="text-3xl font-semibold">설정</h1>}<WorkspaceBackup client={client} /></div>} />
+    settings={<section className="nr-document-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<WorkspaceBackup client={client} /></section>} />
 }
 
 const SignedApp = ({ client }: { client: SupabaseClient }) => {
@@ -223,9 +220,9 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
       <h1 className="text-3xl font-semibold">Next Role</h1>
       <p>내 공고와 지원 기록을 한곳에서 확인하세요.</p>
       <div className="flex flex-wrap gap-3">
-        <Button disabled={authPending !== null} onClick={() => login('google')}>{authPending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}</Button>
+        <Button disabled={authPending !== null} onClick={() => login('google')}><StableButtonLabel pending={authPending === 'google'} text="Google로 계속하기" pendingText="Google로 이동 중…" /></Button>
         {github === 'enabled' && <Button disabled={authPending !== null} onClick={() => login('github')}>
-          {authPending === 'github' ? 'GitHub로 이동 중…' : 'GitHub로 계속하기'}
+          <StableButtonLabel pending={authPending === 'github'} text="GitHub로 계속하기" pendingText="GitHub로 이동 중…" />
         </Button>}
       </div>
       {github === 'enabled' && <p className="text-sm opacity-80">처음이라면 Google로 로그인한 뒤 설정에서 GitHub를 연결하세요.</p>}
