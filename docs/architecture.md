@@ -36,7 +36,7 @@ flowchart TD
 
 Vite를 한 번 빌드하는 동일 앱에서 실행 대상별 어댑터만 고른다. Vercel은 apps/web/dist를 배포하며 Tauri는 데스크톱용으로 빌드된 같은 소스를 패키징한다. OAuth callback 등 실행 대상에 필요한 설정만 다르다. 앱은 URL의 원격 웹 페이지를 WebView에 로드하지 않는다. 별도 React 셸, 프런트 공유 패키지, Boundra는 만들지 않는다.
 
-Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과 간격에 적용하고 Preflight 없이 시작한다. Styles CSS는 한 번만 로드하고 라이트/다크는 data-om-theme으로 전환한다. 실제 공용 컴포넌트 결함만 최소 재현과 회귀 검증을 붙여 Oddmash UI에 별도 수정한다. Next Role 전용 화면은 개인 레포에 남긴다.
+Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과 간격에 적용하고 Preflight 없이 시작한다. Styles CSS는 한 번만 로드하고 라이트/다크는 data-om-theme으로 전환한다. 실제 공용 컴포넌트 결함만 최소 재현과 회귀 검증을 붙여 Oddmash UI에 별도 수정한다. 범용 일정은 Oddmash UI의 ScheduleCalendar에 두고, Next Role은 한국어 라벨과 마감·전형 데이터, 상세 링크를 연결한다. npm 정식 릴리스 전까지는 검증한 Oddmash UI 커밋을 고정하며 릴리스 후 npm 버전으로 돌아간다. Next Role 전용 화면은 개인 레포에 남긴다.
 
 ## 권한과 로그인
 
@@ -58,7 +58,7 @@ Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과
 | company_list/update, application_record_submission, application_set_outcome | 회사 조회/편집, 지원일 및 명시 결과 기록. 상태는 서버 계산. |
 | stage_create/update, checklist_create/update/delete, question_create/update/delete | 단계·회차·면접 처리. 같은 공고·전형 범위를 검증하고 전형은 삭제 대신 취소. |
 | document_list/create/update, document_version_create_link/reserve/finalize, submission_link/unlink | 제출 자료 버전·파일 승인·공고 연결. 기존 파일/링크는 덮어쓰지 않는다. |
-| calendar_get, deadlines_list, insights_get | 서울 시간 주간 일정·임박 마감·코호트 통계. [데이터 모델](data-model.md)의 규칙과 일치. |
+| workspace_schedule, workspace_insights | 서울 시간 일·주·월 범위 일정·임박 마감·코호트 통계. [데이터 모델](data-model.md)의 규칙과 일치. |
 
 오류 분류는 AUTH_REQUIRED, ACCESS_DENIED, INVALID_INPUT, NOT_FOUND, REVISION_CONFLICT, BACKEND_UNAVAILABLE, UPLOAD_FAILED. 저수준 SQL·URL·토큰은 화면에 보이지 않는다. 원격 요청 실패를 빈 공고나 빈 통계로 처리하지 않고, 아직 저장되지 않은 입력을 탭 메모리 안에 유지한다. 첫 버전은 오프라인 작성·조회 캐시·백그라운드 큐를 제공하지 않는다.
 

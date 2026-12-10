@@ -95,15 +95,15 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
   const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
   return <section className="space-y-6">
-    <PageHeading title="제출 자료" description="이력서와 포트폴리오를 버전별로 관리하고 공고에 연결하세요." />
+    <PageHeading title="제출 자료" />
     <Fold title="자료 추가"><SaveForm pending={mutation.isPending} error={mutation.error} text="자료 등록" onSubmit={(form) => mutation.mutate(form)}>
       <Field name="name" label="자료 이름" required maxLength={160} />
       <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
     </SaveForm></Fold>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && !query.data.documents.length && <p>아직 등록한 자료가 없어요.</p>}
-    {query.data?.documents.map((doc) => <article key={doc.id} className="nr-panel space-y-4 p-4 sm:p-5">
-      <SectionHeading title={doc.name} icon={FolderOpen} action={<span className="rounded-md bg-soft px-2 py-0.5 text-xs text-muted">{label(documentKinds,doc.kind)}</span>} />
+    {query.data?.documents.map((doc) => <article key={doc.id} className="nr-reading-section">
+      <SectionHeading title={doc.name} icon={FolderOpen} action={<span className="text-xs text-muted">{label(documentKinds,doc.kind)}</span>} />
       <NewVersion client={client} documentId={doc.id} />
       {query.data?.versions.filter((v) => v.document_id===doc.id).map((version) => {
         const linked = query.data.submissions.filter((entry) => entry.version_id === version.id)
@@ -126,7 +126,7 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
     documentChange(client,operation,{application_id:row.id,revision:row.revision,version_id:versionId}))
   const describe = (version: DocumentVersion) => `${data?.documents.find((d) => d.id===version.document_id)?.name ?? '자료'} · v${version.version_no}${version.label ? ` · ${version.label}` : ''}`
   const available = data?.versions.filter((entry) => !attached.has(entry.id)) ?? []
-  return <section className="nr-panel space-y-4 p-4 sm:p-5">
+  return <section className="nr-reading-section">
     <SectionHeading title="제출 자료" icon={Files} />
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {!attached.size && <p>연결한 제출본이 없어요.</p>}

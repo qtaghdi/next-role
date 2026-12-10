@@ -4,6 +4,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const enabled = info.project.name === 'enabled'
   const ownerId = '9c5fa8ac-fb98-48f7-b214-056d2a969aaf'
   const rowId = '58f82149-1516-4801-bab1-a59ec4c4c451'
+  const calendarDate = new Date().toLocaleDateString('sv-SE', { timeZone:'Asia/Seoul' })
   const started: string[] = []
   let linked = false
   const user = () => ({
@@ -39,6 +40,18 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/auth/v1/user') return route.fulfill({ headers: cors, json: user() })
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors })
+    if (url.pathname === '/rest/v1/rpc/workspace_schedule') {
+      const { range_start,range_end } = request.postDataJSON()
+      return route.fulfill({ headers:cors, json:{
+        events:range_start <= calendarDate && calendarDate < range_end ? [{
+          event_id:rowId,application_id:rowId,company_name:'달력 합성 회사',title:null,kind:'deadline',
+          label:null,event_on:calendarDate,starts_at:null,ends_at:null,
+        }] : [],upcoming:[],
+      } })
+    }
+    if (url.pathname === '/rest/v1/rpc/workspace_documents') {
+      return route.fulfill({ headers:cors, json:{documents:[],versions:[],submissions:[]} })
+    }
     if (url.pathname === '/rest/v1/rpc/workspace_insights') return route.fulfill({ headers: cors, json: {
       overall:{passed:2,failed:3,pending:1,excluded:0}, stages:[
         {kind:'document',passed:0,failed:3,pending:0,excluded:0},
@@ -68,6 +81,26 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   if (enabled) {
     await page.getByRole('button', { name: 'GitHub로 계속하기' }).click()
     await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+    await page.getByRole('link',{ name:'홈',exact:true }).click()
+    await expect(page.getByRole('button',{ name:'주',exact:true })).toHaveAttribute('aria-pressed','true')
+    await expect(page.getByRole('link',{ name:/달력 합성 회사/ })).toBeVisible()
+    await page.getByRole('button',{ name:'월',exact:true }).click()
+    await expect(page.getByRole('table')).toBeVisible()
+    await expect(page.getByRole('button',{ name:/일정 1건/ })).toHaveAttribute('aria-current','date')
+    await page.getByRole('button',{ name:'일간 보기',exact:true }).click()
+    await expect(page.getByRole('button',{ name:'일',exact:true })).toHaveAttribute('aria-pressed','true')
+    await expect(page.getByRole('button',{ name:'일',exact:true })).toBeFocused()
+    await page.getByRole('button',{ name:'다음 기간',exact:true }).click()
+    await expect(page.getByText('일정 없음',{ exact:true })).toBeVisible()
+    await page.getByRole('button',{ name:'오늘',exact:true }).click()
+    await expect(page.getByRole('link',{ name:/달력 합성 회사/ })).toHaveAttribute('href',`/applications/${rowId}`)
+    await page.getByRole('link',{ name:'제출 자료',exact:true }).click()
+    await page.getByText('자료 추가',{ exact:true }).click()
+    const documentKind = page.getByRole('combobox',{ name:'자료 종류',exact:true })
+    await documentKind.press('ArrowDown')
+    await page.getByRole('option',{ name:'포트폴리오',exact:true }).click()
+    await expect(documentKind).toContainText('포트폴리오')
+    await expect(page.locator('input[type="hidden"][name="kind"]')).toHaveValue('portfolio')
     await page.getByRole('link',{name:'통계'}).click()
     await expect(page.getByRole('link',{name:'통계'})).toHaveAttribute('aria-current','page')
     await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()

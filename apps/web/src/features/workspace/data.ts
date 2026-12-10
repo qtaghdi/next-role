@@ -36,8 +36,8 @@ const question = z.object({ id, stage_id: id, kind: z.string(), question: z.stri
 const checklist = z.object({ id, stage_id: id.nullable(), section: z.string(), label: z.string(), checked: z.boolean() })
 const outcome = z.object({ decision: nullable, decision_on: nullable, disposition: z.string(), disposition_on: nullable, note: nullable })
 export const detail = application.extend({ stages: z.array(stage), checklist: z.array(checklist), questions: z.array(question), outcome: outcome.nullable() })
-export const agenda = z.object({ events: z.array(z.object({ application_id: id, company_name: z.string(), title: nullable,
-  kind: z.union([kind, z.literal('deadline')]), label: nullable, event_on: z.string(), starts_at: nullable })),
+export const agenda = z.object({ events: z.array(z.object({ event_id:id, application_id: id, company_name: z.string(), title: nullable,
+  kind: z.union([kind, z.literal('deadline')]), label: nullable, event_on: z.string(), starts_at: nullable,ends_at:nullable })),
   upcoming: z.array(z.object({ application_id: id, company_name: z.string(), title: nullable, deadline_on: nullable, deadline_at: nullable })) })
 const counts = z.object({ passed: positive, failed: positive, pending: positive, excluded: positive })
 export const insights = z.object({ overall: counts, stages: z.array(counts.extend({ kind })), missing_dates: positive })
@@ -54,6 +54,7 @@ export type Checklist = z.infer<typeof checklist>
 export type Outcome = z.infer<typeof outcome>
 export type DocumentVersion = z.infer<typeof documents>['versions'][number]
 export type Counts = z.infer<typeof counts>
+export type ScheduleEvent = z.infer<typeof agenda>['events'][number]
 export type Payload = Record<string, string | number | boolean | string[] | null>
 
 export const bucket = 'next-role-files'

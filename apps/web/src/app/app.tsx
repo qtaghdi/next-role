@@ -1,4 +1,4 @@
-import { Button } from '@oddmash/ui/button'
+import { Button, IconButton } from '@oddmash/ui/button'
 import { createClient } from '@supabase/supabase-js'
 import { BriefcaseBusiness, ChartPie, Files, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
@@ -44,32 +44,31 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
   const items = [...(workspace ? primaryNavigation : []), ...(settings ? [{ to:'/settings', label:'설정', icon:Settings }] : [])]
   return (
     <>
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-7">
-          <Link className="inline-flex items-center gap-2.5 font-semibold tracking-tight no-underline" to={workspace ? '/' : '/applications'}>
-            <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-ink text-sm font-bold [color:var(--nr-inverse)]">N</span>
+      <header className="nr-header">
+        <div className="nr-header-inner">
+          <Link className="nr-brand" to={workspace ? '/' : '/applications'}>
+            <span aria-hidden="true" className="nr-brand-mark">N</span>
             Next Role
           </Link>
-          <div className="flex items-center gap-2">
-            <button type="button" className="nr-icon-button" aria-label="어두운 테마" aria-pressed={dark}
+          {items.length > 0 && <nav className="nr-nav" aria-label="주 메뉴">
+            {items.map(({ to,label,icon }) => <NavLink key={to} to={to} end={to === '/'} className="nr-nav-link">
+              <Icon icon={icon} />{label}
+            </NavLink>)}
+          </nav>}
+          <div className="flex items-center gap-1">
+            <IconButton size="sm" className="nr-icon-button" aria-label="어두운 테마" aria-pressed={dark}
               title={dark ? '밝은 테마로 전환' : '어두운 테마로 전환'} onClick={() => setDark(!dark)}>
               <Icon icon={dark ? Sun : Moon} />
-            </button>
-            {signOut && <button type="button" className="nr-icon-button" aria-label="로그아웃" title="로그아웃"
+            </IconButton>
+            {signOut && <IconButton size="sm" className="nr-icon-button" aria-label="로그아웃" title="로그아웃"
               onClick={() => {
                 setSignOutError(false)
                 void signOut().catch(() => setSignOutError(true))
-              }}><Icon icon={LogOut} /></button>}
+              }}><Icon icon={LogOut} /></IconButton>}
           </div>
         </div>
-        {items.length > 0 && <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:gap-4 sm:px-7" aria-label="주 메뉴">
-          {items.map(({ to,label,icon }) => <NavLink key={to} to={to} end={to === '/'}
-            className={({ isActive }) => `inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-sm no-underline sm:gap-2 sm:px-3 ${isActive ? 'border-ink font-semibold text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
-            <Icon icon={icon} />{label}
-          </NavLink>)}
-        </nav>}
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-7 sm:py-10">
+      <main className="nr-main">
         {banner && <p className="mb-5 text-sm text-muted">{banner}</p>}
         {signOutError && <p role="alert" className="mb-5">로그아웃에 실패했어요. 다시 시도하세요.</p>}
         <Outlet />

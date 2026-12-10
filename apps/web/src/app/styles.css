@@ -17,31 +17,31 @@
 @layer base {
   :root {
     color-scheme: light;
-    --nr-canvas: #fafafa;
-    --nr-surface: #fff;
-    --nr-soft: #f5f5f5;
-    --nr-line: #e5e5e5;
-    --nr-ink: #171717;
-    --nr-muted: #5c5c5c;
+    --nr-canvas: var(--om-semantic-color-surface);
+    --nr-surface: var(--om-semantic-color-surface);
+    --nr-soft: var(--om-semantic-workspace-hover);
+    --nr-line: var(--om-semantic-workspace-line);
+    --nr-ink: var(--om-semantic-color-text);
+    --nr-muted: var(--om-semantic-color-muted);
     --nr-accent: #1764c4;
     --nr-accent-soft: #edf5ff;
     --nr-ring-rejected: #dedede;
     --nr-ring-empty: #ededed;
-    --nr-inverse: #fff;
+    --nr-inverse: var(--om-semantic-color-on-action);
   }
   :root[data-om-theme="dark"] {
     color-scheme: dark;
-    --nr-canvas: #0a0a0a;
-    --nr-surface: #111;
-    --nr-soft: #1a1a1a;
-    --nr-line: #2d2d2d;
-    --nr-ink: #ededed;
-    --nr-muted: #a3a3a3;
+    --nr-canvas: var(--om-semantic-color-surface);
+    --nr-surface: var(--om-semantic-color-surface);
+    --nr-soft: var(--om-semantic-workspace-hover);
+    --nr-line: var(--om-semantic-workspace-line);
+    --nr-ink: var(--om-semantic-color-text);
+    --nr-muted: var(--om-semantic-color-muted);
     --nr-accent: #68a7ff;
     --nr-accent-soft: #102542;
     --nr-ring-rejected: #424242;
     --nr-ring-empty: #2a2a2a;
-    --nr-inverse: #171717;
+    --nr-inverse: var(--om-semantic-color-on-action);
   }
   body {
     margin: 0;
@@ -64,12 +64,62 @@
     font-size: .875rem; font-weight: 600; background: var(--nr-ink); color: var(--nr-inverse);
   }
   .nr-primary:hover { opacity: .84; }
-  .nr-icon-button {
-    display: inline-grid; width: 36px; height: 36px; place-items: center; cursor: pointer;
-    border: 1px solid var(--nr-line); border-radius: 7px; background: var(--nr-surface); color: var(--nr-muted);
-  }
+  .nr-icon-button { inline-size: 2rem; padding: 0; color: var(--nr-muted); }
   .nr-icon-button:hover { background: var(--nr-soft); color: var(--nr-ink); }
-  .nr-icon-button:focus-visible { outline: 2px solid var(--nr-accent); outline-offset: 2px; }
+  .nr-header { border-block-end: 1px solid var(--nr-line); background: var(--nr-surface); }
+  .nr-header-inner, .nr-main { max-inline-size: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
+  .nr-header-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem 1rem; }
+  .nr-brand { min-block-size: 3.25rem; display: inline-flex; align-items: center; justify-self: start; gap: .55rem; text-decoration: none; font-size: .875rem; font-weight: 650; }
+  .nr-brand-mark { display: grid; place-items: center; inline-size: 1.5rem; aspect-ratio: 1; border-radius: .375rem; background: var(--nr-ink); color: var(--nr-inverse); font-size: .75rem; }
+  .nr-nav { grid-column: 1 / -1; grid-row: 2; display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding-block: .125rem .5rem; }
+  .nr-nav-link { display: inline-flex; align-items: center; gap: .375rem; padding-inline: .625rem; min-block-size: 2rem; flex: none; white-space: nowrap; border-radius: .375rem; color: var(--nr-muted); font-size: .8125rem; text-decoration: none; }
+  .nr-nav-link:hover { color: var(--nr-ink); background: var(--nr-soft); }
+  .nr-nav-link[aria-current='page'] { color: var(--nr-ink); background: var(--om-semantic-workspace-selected, var(--nr-soft)); font-weight: 600; }
+  .nr-nav-link:focus-visible { outline-offset: -2px; }
+  .nr-main { padding-block: clamp(1.5rem, 4vw, 3rem); }
+  .nr-workspace { display: grid; gap: 1.5rem; }
+  .nr-calendar { min-inline-size: 0; border: 1px solid var(--nr-line); border-radius: .625rem; }
+  .nr-calendar .om-schedule { border-radius: inherit; }
+  .nr-calendar .om-schedule-agenda { min-block-size: var(--om-semantic-control-height); }
+  .nr-calendar .om-schedule-week h4 { font-size: .8125rem; }
+  .nr-calendar .om-schedule-week ul { margin-block-start: .5rem; }
+  .nr-calendar .om-schedule-week:has(.om-schedule-events) .om-schedule-empty { display: none; }
+  .nr-event { display: flex; align-items: flex-start; gap: .375rem; padding: .375rem; border-radius: .375rem; text-decoration: none; }
+  .nr-event:hover { background: var(--nr-soft); }
+  .nr-event-icon { inline-size: .875rem; block-size: .875rem; flex: none; margin-block-start: .1rem; color: var(--nr-muted); }
+  .nr-event-name { display: block; font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+  .nr-event-meta { display: block; margin-block-start: .15rem; color: var(--nr-muted); font-size: .75rem; }
+  .nr-detail { max-inline-size: 51rem; display: grid; gap: 1.5rem; }
+  .nr-back { justify-self: start; color: var(--nr-muted); font-size: .8125rem; text-underline-offset: .2em; }
+  .nr-reading-section { display: grid; align-content: start; gap: .875rem; padding-block-start: 1rem; border-block-start: 1px solid var(--nr-line); }
+  .nr-deadlines { display: grid; gap: .625rem; }
+  .nr-deadlines ul { border-block-start: 1px solid var(--nr-line); }
+  .nr-list-row { display: flex; align-items: center; gap: .75rem; padding: .625rem .25rem; text-decoration: none; }
+  .nr-list-row:hover { background: var(--nr-soft); }
+  .nr-filter-bar { padding-block: .25rem .625rem; border-block-end: 1px solid var(--nr-line); }
+  .nr-filter-bar :is(.om-select-dropdown, .om-select) { inline-size: 100%; }
+  .nr-table-wrap { overflow-x: auto; border: 1px solid var(--nr-line); border-radius: .5rem; }
+  .nr-table-wrap:focus-visible { outline: 2px solid var(--om-semantic-color-focus); outline-offset: 2px; }
+  .nr-table { inline-size: 100%; min-inline-size: 40rem; text-align: start; font-size: .8125rem; }
+  .nr-company-link { font-weight: 600; text-decoration: none; }
+  .nr-company-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+
+  @media (max-width: 36rem) {
+    .nr-nav { gap: .1875rem; }
+    .nr-nav-link { padding-inline: .425rem; font-size: .75rem; }
+    .nr-nav-link svg { inline-size: .875rem; block-size: .875rem; }
+  }
+
+  @media (min-width: 48rem) {
+    .nr-header-inner { grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.5rem; }
+    .nr-nav { grid-column: 2; grid-row: 1; padding-block: .35rem; }
+    .nr-calendar .om-schedule-week .om-schedule-agenda { min-block-size: 8.5rem; }
+  }
+
+  @media (pointer: coarse) {
+    .nr-icon-button, .nr-nav-link { min-block-size: 2.75rem; }
+    .nr-icon-button { inline-size: 2.75rem; }
+  }
   .nr-ring-pass { stroke: var(--nr-accent); }
   .nr-ring-rejected { stroke: var(--nr-ring-rejected); }
   .nr-ring-empty { stroke: var(--nr-ring-empty); }
