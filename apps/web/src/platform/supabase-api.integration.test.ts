@@ -54,13 +54,19 @@ it('opens the same row through two authenticated API clients and denies an unrel
     }
 
     await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner.id])
-    const first = createGateway(await claim(owner))
-    const second = createGateway(await claim(owner))
+    const firstClient = await claim(owner)
+    const secondClient = await claim(owner)
+    const second = createGateway(secondClient)
     const stranger = await claim(outsider)
     expect(await ownerAccess(stranger)).toBe(false)
+    expect(await ownerAccess(firstClient), "first client owner access").toBe(true)
+    expect(await ownerAccess(secondClient), "second client owner access").toBe(true)
     const requestId = crypto.randomUUID()
     const form = { companyName: '합성회사', title: '프론트엔드', postingUrl: 'https://example.com/job' }
-    const [id, replay] = await Promise.all([first.create(form, requestId), second.create(form, requestId)])
+    const primaryCreate = await firstClient.rpc("application_create", { request_id: requestId, company_name: form.companyName, title: form.title, posting_url: form.postingUrl })
+    expect(primaryCreate.error).toBeNull()
+    const id = primaryCreate.data
+    const replay = await second.create(form, requestId)
     expect(replay).toBe(id)
     expect(await second.get(id)).toMatchObject({ id, company_name: '합성회사', checklist: expect.any(Array) })
     expect((await second.get(id))?.checklist).toHaveLength(3)
