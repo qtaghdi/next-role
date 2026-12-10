@@ -16,9 +16,9 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'pnpm dev --mode demo --port 5178 --strictPort', url: host(5178), reuseExistingServer: false },
-    { command: 'pnpm dev --port 5179 --strictPort', url: host(5179), reuseExistingServer: false,
+    { command: 'pnpm dev --mode e2e-link --port 5179 --strictPort', url: host(5179), reuseExistingServer: false,
       env: { ...authEnv, VITE_GITHUB_AUTH_MODE: 'link' } },
-    { command: 'pnpm dev --port 5180 --strictPort', url: host(5180), reuseExistingServer: false,
+    { command: 'pnpm dev --mode e2e-enabled --port 5180 --strictPort', url: host(5180), reuseExistingServer: false,
       env: { ...authEnv, VITE_GITHUB_AUTH_MODE: 'enabled' } },
   ],
 })
