@@ -1,4 +1,5 @@
 import { Button } from '@oddmash/ui/button'
+import { Archive, ArchiveRestore, CalendarDays, ClipboardCheck, Columns3, ExternalLink, Files, ListFilter, NotebookPen } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -12,6 +13,7 @@ import {
 import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
 import { Choice, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage } from './controls'
 import { CompanyLogo, SubmissionPanel } from './documents'
+import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
 export const WorkspaceList = ({ client }: ClientProps) => {
@@ -31,7 +33,9 @@ export const WorkspaceList = ({ client }: ClientProps) => {
       <option value="">전체</option>{values.map((value) => <option key={value} value={value}>{display(value)}</option>)}
     </select></label>)
   return <section className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-3xl font-semibold">공고</h1><Link className="font-semibold underline" to="/applications/new">공고 추가</Link></header>
+    <PageHeading title="공고" description="지원할 공고와 진행 중인 전형을 관리하세요." action={<AddApplicationLink />} />
+    <div className="nr-panel space-y-3 p-4 sm:px-5">
+    <SectionHeading title="공고 필터" icon={ListFilter} />
     <div className="grid gap-3 sm:grid-cols-4">
       <Field label="공고 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="회사·공고명" />
       {filter('지역', region, setRegion, options(rows.map((x) => x.region)))}
@@ -39,24 +43,24 @@ export const WorkspaceList = ({ client }: ClientProps) => {
       {filter('상태', status, setStatus, options(rows.map((x) => x.status)), statusLabel)}
     </div>
     <div className="flex flex-wrap gap-2">
-      <Button aria-pressed={archived} onClick={() => setArchived(!archived)}>보관한 공고</Button>
-      <Button aria-pressed={compare} onClick={() => setCompare(!compare)}>비교 열</Button>
-    </div>
+      <Button aria-pressed={archived} onClick={() => setArchived(!archived)}><Icon icon={Archive} />보관한 공고</Button>
+      <Button aria-pressed={compare} onClick={() => setCompare(!compare)}><Icon icon={Columns3} />비교 열</Button>
+    </div></div>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && visible.length === 0 && <div className="space-y-2">
       <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
       {Boolean(search || region || role || status) && <Button onClick={() => { setSearch(''); setRegion(''); setRole(''); setStatus('') }}>필터 초기화</Button>}
     </div>}
-    {visible.length > 0 && <div className="overflow-x-auto">
+    {visible.length > 0 && <div className="nr-panel overflow-x-auto">
       <table className="w-full min-w-150 border-collapse text-left text-sm">
-        <thead className="border-b border-neutral-500/30"><tr>
+        <thead className="border-b border-line bg-soft text-muted"><tr>
           {['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])].map((name) =>
-            <th key={name} scope="col" className="px-2 py-3 whitespace-nowrap">{name}</th>)}
+            <th key={name} scope="col" className="px-3 py-3 whitespace-nowrap">{name}</th>)}
         </tr></thead>
-        <tbody className="divide-y divide-neutral-500/30">{visible.map((row) => <tr key={row.id}>
-          <th scope="row" className="min-w-32 px-2 py-3"><Link className="underline underline-offset-4" to={`/applications/${row.id}`}>{row.company_name}</Link>
+        <tbody className="divide-y divide-line">{visible.map((row) => <tr key={row.id} className="hover:bg-soft">
+          <th scope="row" className="min-w-32 px-3 py-3"><Link className="underline underline-offset-4" to={`/applications/${row.id}`}>{row.company_name}</Link>
             {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
-          <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2">{statusLabel(row.status)}</td>
+          <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><span className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${['waiting','in_progress','final_pass'].includes(row.status) ? 'bg-accent-soft text-accent' : 'bg-soft text-muted'}`}>{statusLabel(row.status)}</span></td>
           <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
           <td className="px-2">{row.next_stage ? `${row.next_stage.label ?? kinds[row.next_stage.kind]} · ${displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}` : '—'}</td>
           {compare && <><td className="px-2">{row.education ?? '—'}</td><td className="px-2">{row.experience ?? '—'}</td>
@@ -220,7 +224,7 @@ const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Deta
 }
 
 const External = ({ url, children }: { url: string; children: string }) => /^https?:\/\//i.test(url)
-  ? <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-4">{children}</a> : null
+  ? <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />{children}</a> : null
 export const WorkspaceDetails = ({ client }: ClientProps) => {
   const { id } = useParams()
   const valid = z.uuid().safeParse(id)
@@ -231,25 +235,25 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
     {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
   return <article className="space-y-8">
-    <header className="space-y-3">
+    <header className="nr-panel space-y-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-3"><CompanyLogo client={client} row={row} /><h1 className="text-3xl font-semibold">{row.company_name}</h1></div>
       {row.title && <p>{row.title}</p>}
-      <p>{statusLabel(row.status)}{row.archived_at && ' · 보관됨'} · 마감 {displayDate(row.deadline_on,row.deadline_at)}{row.submitted_on && ` · 지원 ${row.submitted_on}`}</p>
+      <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted"><Icon icon={CalendarDays} />{statusLabel(row.status)}{row.archived_at && ' · 보관됨'} · 마감 {displayDate(row.deadline_on,row.deadline_at)}{row.submitted_on && ` · 지원 ${row.submitted_on}`}</p>
       {row.posting_url && <External url={row.posting_url}>공고 링크 열기</External>}
       <div className="flex flex-wrap gap-3">
         <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
-        <Button disabled={archive.isPending} onClick={() => archive.mutate()}>{row.archived_at ? '보관 해제' : '보관'}</Button>
+        <Button disabled={archive.isPending} onClick={() => archive.mutate()}><Icon icon={row.archived_at ? ArchiveRestore : Archive} />{row.archived_at ? '보관 해제' : '보관'}</Button>
       </div>
       <ErrorMessage error={archive.error} />
     </header>
-    <section className="space-y-3"><h2 className="text-xl font-semibold">개요</h2>
+    <section className="nr-panel space-y-4 p-4 sm:p-5"><SectionHeading title="개요" icon={Files} />
       {row.notes && <p className="whitespace-pre-wrap">{row.notes}</p>}
       <Fold key={row.id} title="공고 수정"><Edit row={row} client={client} refresh={() => void query.refetch()} /></Fold>
     </section>
-    <section className="space-y-3"><h2 className="text-xl font-semibold">지원 체크리스트</h2>
+    <section className="nr-panel space-y-4 p-4 sm:p-5"><SectionHeading title="지원 체크리스트" icon={ClipboardCheck} />
       <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" />
     </section>
-    <section className="space-y-3"><h2 className="text-xl font-semibold">전형과 면접</h2>
+    <section className="nr-panel space-y-4 p-4 sm:p-5"><SectionHeading title="전형과 면접" icon={NotebookPen} />
       {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
       {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} />)}
       {submitted && <Fold title="전형 추가"><StageForm client={client} row={row} /></Fold>}

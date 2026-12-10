@@ -3,16 +3,76 @@
 @import "@oddmash/ui/styles.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+@theme inline {
+  --color-canvas: var(--nr-canvas);
+  --color-surface: var(--nr-surface);
+  --color-soft: var(--nr-soft);
+  --color-line: var(--nr-line);
+  --color-ink: var(--nr-ink);
+  --color-muted: var(--nr-muted);
+  --color-accent: var(--nr-accent);
+  --color-accent-soft: var(--nr-accent-soft);
+}
+
 @layer base {
+  :root {
+    color-scheme: light;
+    --nr-canvas: #fafafa;
+    --nr-surface: #fff;
+    --nr-soft: #f5f5f5;
+    --nr-line: #e5e5e5;
+    --nr-ink: #171717;
+    --nr-muted: #5c5c5c;
+    --nr-accent: #1764c4;
+    --nr-accent-soft: #edf5ff;
+    --nr-ring-rejected: #dedede;
+    --nr-ring-empty: #ededed;
+    --nr-inverse: #fff;
+  }
+  :root[data-om-theme="dark"] {
+    color-scheme: dark;
+    --nr-canvas: #0a0a0a;
+    --nr-surface: #111;
+    --nr-soft: #1a1a1a;
+    --nr-line: #2d2d2d;
+    --nr-ink: #ededed;
+    --nr-muted: #a3a3a3;
+    --nr-accent: #68a7ff;
+    --nr-accent-soft: #102542;
+    --nr-ring-rejected: #424242;
+    --nr-ring-empty: #2a2a2a;
+    --nr-inverse: #171717;
+  }
   body {
     margin: 0;
-    font-family: system-ui, sans-serif;
-    background-color: light-dark(#fafaf9, #111110);
-    color: light-dark(#201f1f, #efeeeb);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: var(--nr-canvas);
+    color: var(--nr-ink);
+    -webkit-font-smoothing: antialiased;
   }
-  :root { color-scheme: light; }
-  :root[data-om-theme="dark"] { color-scheme: dark; }
   a { color: inherit; }
-  h1, h2, p { margin: 0; }
-  a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  h1, h2, h3, p { margin: 0; }
+  a:focus-visible { outline: 2px solid var(--nr-accent); outline-offset: 3px; }
+  *, *::before, *::after { box-sizing: border-box; }
+}
+
+@layer components {
+  .nr-panel { border: 1px solid var(--nr-line); border-radius: 12px; background: var(--nr-surface); }
+  .nr-primary {
+    display: inline-flex; align-items: center; gap: .45rem; min-height: 36px; flex-shrink: 0;
+    padding: .4375rem .75rem; border-radius: 7px; text-decoration: none;
+    font-size: .875rem; font-weight: 600; background: var(--nr-ink); color: var(--nr-inverse);
+  }
+  .nr-primary:hover { opacity: .84; }
+  .nr-icon-button {
+    display: inline-grid; width: 36px; height: 36px; place-items: center; cursor: pointer;
+    border: 1px solid var(--nr-line); border-radius: 7px; background: var(--nr-surface); color: var(--nr-muted);
+  }
+  .nr-icon-button:hover { background: var(--nr-soft); color: var(--nr-ink); }
+  .nr-icon-button:focus-visible { outline: 2px solid var(--nr-accent); outline-offset: 2px; }
+  .nr-ring-pass { stroke: var(--nr-accent); }
+  .nr-ring-rejected { stroke: var(--nr-ring-rejected); }
+  .nr-ring-empty { stroke: var(--nr-ring-empty); }
+  .nr-dot-pass { background: var(--nr-accent); }
+  .nr-dot-rejected { background: var(--nr-ring-rejected); }
 }
