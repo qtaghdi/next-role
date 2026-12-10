@@ -12,7 +12,7 @@ import { OutcomeRing, decidedOutcome } from './outcome-ring'
 
 const scheduleLabels: ScheduleCalendarLabels = {
   day: '일', week: '주', month: '월', agenda: '목록', previous: '이전 기간', next: '다음 기간',
-  today: '오늘', view: '캘린더 보기', empty: '일정 없음', openDay: '일간 보기',
+  today: '오늘로', view: '캘린더 보기', empty: '일정 없음', openDay: '일간 보기', nextEvent: '다음 일정',
   eventCount: (count) => `일정 ${count}건`,
 }
 
@@ -37,7 +37,7 @@ const eventTime = (event: ScheduleEvent) => {
 
 export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   const [date,setDate] = useState(today)
-  const [view,setView] = useState<ScheduleView>('week')
+  const [view,setView] = useState<ScheduleView>('month')
   const range = getScheduleRange(view,date)
   const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end})
   const rows = new Map(query.data?.events.map((row) => [row.event_id,row]))
