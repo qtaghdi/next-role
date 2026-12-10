@@ -104,3 +104,8 @@ export const safeUrl = (value: string) => {
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('http:// 또는 https:// 링크를 입력하세요.')
   return url.href
 }
+
+export const backupManifest = z.looseObject({
+  schema_version:z.literal(1),
+  blobs:z.array(z.looseObject({storage_key:z.string().regex(/^[0-9a-f-]+\/[0-9a-f-]+$/),size:z.number().int(),sha256:z.string()})),
+})

@@ -1,23 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { zip, strToU8 } from 'fflate'
-import { z } from 'zod'
 import { useMutation } from '@tanstack/react-query'
 import { Field,SaveForm } from './controls'
-import { rpc,readText,today } from './data'
+import { backupManifest,rpc,readText,today } from './data'
 import { fileForExport, filenameForExport,fingerprint } from './documents'
 import { sealBackup } from './backup-crypto'
 
-const manifest = z.looseObject({
-  schema_version:z.literal(1),
-  blobs:z.array(z.object({storage_key:z.string().regex(/^[0-9a-f-]+\/[0-9a-f-]+$/),size:z.number().int(),sha256:z.string()})),
-})
 const archive = (files: Record<string,Uint8Array>) => new Promise<Uint8Array<ArrayBuffer>>((resolve,reject) =>
   zip(files,{level:3},(error,data) => error ? reject(error) : resolve(new Uint8Array(data))))
 export const WorkspaceBackup = ({ client }: { client: SupabaseClient }) => {
   const exportData = useMutation({ mutationFn:async (form: FormData) => {
     const pass = readText(form,'password')
     if (pass.length < 12 || pass !== readText(form,'confirm')) throw new Error('12자 이상으로 입력하고 확인 값도 맞춰 주세요.')
-    const snapshot = await rpc(client,'workspace_export',manifest,undefined)
+    const snapshot = await rpc(client,'workspace_export',backupManifest,undefined)
     if (snapshot.blobs.reduce((sum,row) => sum+row.size,0) > 250*1024*1024) throw new Error('브라우저 내보내기는 250 MiB까지 지원해요. 더 큰 백업은 운영 도구를 사용하세요.')
     const entries: Record<string,Uint8Array> = { 'manifest.json': strToU8(JSON.stringify(snapshot)) }
     for (const row of snapshot.blobs) {

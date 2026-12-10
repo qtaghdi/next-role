@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zipSync, strToU8 } from 'fflate'
+import { backupManifest } from '../features/workspace/data'
 import { sealBackup } from '../features/workspace/backup-crypto'
 import { expect, it } from 'vitest'
 import { createGateway, ownerAccess } from './gateway'
@@ -114,7 +115,7 @@ it('opens the same row through two authenticated API clients and denies an unrel
     const exported = await firstClient.rpc('workspace_export')
     expect(exported.error).toBeNull()
     const archive = zipSync({
-      'manifest.json':strToU8(JSON.stringify(exported.data)),
+      'manifest.json':strToU8(JSON.stringify(backupManifest.parse(exported.data))),
       [`files/${file}`]:strToU8(pdf),
     })
     const passphrase = 'synthetic restore password'
