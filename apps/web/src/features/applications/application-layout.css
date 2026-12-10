@@ -1,0 +1,78 @@
+@layer components {
+  .nr-list-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: .5rem;
+  }
+  .nr-list-filters > .om-input-with-icon { grid-column: 1 / -1; }
+  .nr-list-filters :is(.om-input-with-icon, .om-input, .om-select-dropdown, .om-select),
+  :is(.nr-application-document, .nr-application-create) form :is(.om-input, .om-textarea, .om-select-dropdown, .om-select) {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .nr-list-reset { justify-self: start; }
+  .nr-list-reset:disabled { visibility: hidden; }
+  .nr-application-list .nr-table-hint { text-align: end; }
+
+  .nr-application-header { display: grid; gap: 1rem; }
+  .nr-application-titlebar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
+  .nr-application-title { display: flex; flex: 1 1 13rem; min-inline-size: 0; align-items: center; gap: .75rem; }
+  .nr-application-name { min-inline-size: 0; }
+  .nr-application-name h1 { font-size: 1.875rem; line-height: 2rem; font-weight: 600; letter-spacing: -.025em; }
+  .nr-application-name p { margin-block-start: .25rem; font-size: .875rem; line-height: 1.25rem; color: var(--nr-muted); }
+  :is(.nr-company-logo.om-button, .nr-company-logo-preview) {
+    position: relative; display: grid; flex: none; place-items: center; padding: 0;
+    inline-size: max-content; min-inline-size: 3.5rem; max-inline-size: 6.5rem; block-size: 3.5rem;
+    border: 1px solid var(--nr-line); border-radius: .5rem; overflow: hidden; background: var(--nr-surface);
+  }
+  .nr-company-logo-image { display: block; inline-size: auto; block-size: calc(3.5rem - 2px); max-inline-size: calc(6.5rem - 2px); object-fit: contain; }
+  .nr-company-logo-empty { display: grid; place-items: center; gap: .2rem; padding-inline: .2rem; color: var(--nr-muted); font-size: .625rem; line-height: 1; }
+  .nr-company-logo-edit { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .48); color: white; opacity: 0; pointer-events: none; transition: opacity 140ms ease-out; }
+  .nr-company-logo:is(:hover, :focus-visible) .nr-company-logo-edit { opacity: 1; }
+  .nr-company-logo:focus-visible { outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .nr-company-logo-edit { transition: none; } }
+  @media (forced-colors: active) { .nr-company-logo-edit { background: Canvas; color: CanvasText; } }
+  @media not (forced-colors: active) {
+    .nr-application-status.om-badge--accent { --om-semantic-color-accent: #0e6477; }
+    .nr-application-status.om-badge--active { --om-badge-state-color: #6941a5; }
+    :root[data-om-theme='dark'] .nr-application-status.om-badge--accent { --om-semantic-color-accent: #93d6e2; }
+    :root[data-om-theme='dark'] .nr-application-status.om-badge--active { --om-badge-state-color: #cbb2fb; }
+  }
+  .nr-application-properties {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem 1rem;
+    margin: 0;
+    font-size: .8125rem;
+  }
+  .nr-application-property {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    align-items: start;
+    gap: .5rem;
+    min-block-size: 1.75rem;
+  }
+  .nr-application-property dt, .nr-application-property dd { display: flex; align-items: center; gap: .375rem; min-block-size: 1.5rem; margin: 0; }
+  .nr-application-property dt { color: var(--nr-muted); }
+  .nr-application-property dd { min-inline-size: 0; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  .nr-application-property dd a { color: var(--nr-ink); }
+  .nr-application-property dd a svg { color: var(--nr-muted); }
+  .nr-application-overview { gap: .5rem; }
+  .nr-application-overview > p { font-size: .9375rem; line-height: 1.6; }
+  .nr-application-edit-actions { display: grid; min-inline-size: 0; }
+  .nr-application-edit-actions .nr-fold > summary { color: var(--nr-muted); }
+  .nr-application-edit-actions .nr-fold:is([open], :hover) > summary { color: var(--nr-ink); }
+  .nr-application-document form .nr-field { align-content: start; }
+  .nr-application-create { max-inline-size: 37rem; }
+  .nr-application-create-form { display: grid; min-inline-size: 0; gap: 1rem; max-inline-size: 32rem; }
+  .nr-application-create-field { display: grid; min-inline-size: 0; gap: .375rem; font-size: .875rem; font-weight: 500; }
+  .nr-application-create-field [role='alert'] { color: var(--om-semantic-color-danger); }
+  .nr-application-create-field label small { margin-inline-start: .375rem; color: var(--nr-muted); font-size: .75rem; font-weight: 400; }
+
+  @media (min-width: 42rem) {
+    .nr-application-properties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nr-list-filters { grid-template-columns: minmax(9rem, 1fr) repeat(3, minmax(0, 8rem)) auto; }
+    .nr-list-filters > .om-input-with-icon { grid-column: auto; }
+  }
+}
