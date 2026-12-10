@@ -41,7 +41,7 @@ Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과
 ## 권한과 로그인
 
 - 가입 초기화 단계에서 운영자가 본인 Google 계정으로 최초 로그인해 Auth 사용자 UUID를 얻는다. DB와 파일 권한은 그 전까지 모두 거부된다. 운영자가 해당 UUID를 내부 owner 테이블에 직접 등록하고, 가능하면 신규 가입을 비활성화한 뒤 기존 로그인 재성공을 검증한다. 신규 가입 차단 UI나 이메일 문자열만 접근 제어로 사용하지 않는다.
-- GitHub는 소유자가 로그인한 상태에서 설정의 GitHub 연결로 추가한다. 연결 시작의 사용자 ID와 복귀 후 인증 서버의 사용자 ID 및 GitHub identity가 일치해야 성공으로 표시한다. 이메일 주소로 제품 데이터를 합치거나 소유자 ID를 변경하지 않는다. 로그인 화면의 GitHub 버튼은 [연결을 실제 검증한 뒤](deployment-operations.md#github-로그인-활성화) 공개한다.
+- GitHub는 소유자가 로그인한 상태에서 설정의 GitHub 연결로 추가한다. 연결 시작의 사용자 ID와 복귀 후 인증 서버의 사용자 ID 및 GitHub identity가 일치해야 성공으로 표시한다. 이메일 주소로 제품 데이터를 합치거나 소유자 ID를 변경하지 않는다. 로그인 화면에 두 버튼을 기본으로 노출한다. [공급자 설정과 계정 연결](deployment-operations.md#github-로그인-활성화)이 실제 로그인에 필요하며, 준비 중에는 GitHub 버튼을 숨길 수 있다.
 - 모든 제품 테이블과 Storage의 서버 측 규칙은 **인증된 대상 UUID + 레코드/경로 소유권**을 검사한다. 미로그인 사용자·연결되지 않은 타 계정·다른 소유자 ID 조작은 전부 거부한다. owner 테이블은 앱 클라이언트에서 쓰거나 조회할 수 없다. 읽기 view는 security_invoker 또는 동등한 RPC를 사용한다.
 - 공고 생성과 체크리스트처럼 여러 변경을 포함하는 작업은 인증된 SQL RPC로 원자적으로 처리한다. 규칙이 있는 필드의 직접 테이블 변경은 허용하지 않는다. 권한 제어가 필요한 쓰기 함수는 전용 최소권한 소유 역할, 고정 search_path, schema-qualified 참조, 명시한 EXECUTE 권한을 쓰고 함수 내부에서 auth.uid()와 대상 소유권을 검증한다. 익명 및 기본 공개 함수 권한을 제거한다. 읽기에는 RLS를 우회하는 뷰나 서비스 키를 쓰지 않는다.
 - 앱에 들어가는 값은 Supabase URL과 publishable key만이다. Google·GitHub OAuth secret은 Supabase 설정, 관리자 키와 DB 접속값은 로컬 운영 환경에만 둔다. Vite/Vercel 공개 환경변수와 Tauri 설치본에 privileged key를 넣지 않는다. 세션·문서명·공고 내용은 로그나 분석 서비스로 보내지 않는다.

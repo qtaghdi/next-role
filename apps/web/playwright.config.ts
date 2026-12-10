@@ -19,6 +19,6 @@ export default defineConfig({
     { command: 'pnpm dev --mode e2e-link --port 5179 --strictPort', url: host(5179), reuseExistingServer: false,
       env: { ...authEnv, VITE_GITHUB_AUTH_MODE: 'link' } },
     { command: 'pnpm dev --mode e2e-enabled --port 5180 --strictPort', url: host(5180), reuseExistingServer: false,
-      env: { ...authEnv, VITE_GITHUB_AUTH_MODE: 'enabled' } },
+      env: { ...authEnv, VITE_GITHUB_AUTH_MODE: '' } },
   ],
 })

@@ -16,7 +16,10 @@ type OAuthApi = Pick<SupabaseClient['auth'], 'signInWithOAuth' | 'exchangeCodeFo
 }
 type StorageApi = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-export const gitHubMode = (value: unknown): GitHubMode => value === 'link' || value === 'enabled' ? value : 'off'
+export const gitHubMode = (value: unknown): GitHubMode => {
+  if (value === undefined || value === '') return 'enabled'
+  return value === 'link' || value === 'enabled' ? value : 'off'
+}
 export const hasGitHubIdentity = (user: User) => Boolean(user.identities?.some(({ provider }) => provider === 'github'))
 
 export const startOAuth = async (auth: OAuthApi, storage: StorageApi, origin: string, flow: StartFlow) => {

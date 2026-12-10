@@ -26,10 +26,10 @@ Hobby의 비공개 Git 저장소에는 배포 커밋 작성자와 Hobby 소유�
 
 ## GitHub 로그인 활성화
 
-1. **off**가 기본값이다. 첫 Google 로그인과 단일 소유자 UUID 등록부터 검증한다. 공개 빌드에 OAuth 비밀값이나 서비스 키를 넣지 않는다.
+1. **enabled**가 기본값이며 Google과 GitHub 버튼이 같이 보인다. 버튼 표시와 실제 공급자 연결은 별개다. 첫 계정은 Google로 로그인하고 단일 소유자 UUID를 등록한다. 공개 빌드에 OAuth 비밀값이나 서비스 키를 넣지 않는다.
 2. GitHub에 OAuth App을 준비하고, Authorization callback URL은 Supabase Auth가 표시하는 주소로 등록한다. Supabase에 provider를 설정하고 수동 Identity Linking을 활성화한다. 테스트·운영 OAuth 설정을 섞지 않는다. 연결하려는 GitHub가 이미 별도 Supabase 계정에 붙어 있다면 앱 기록을 합치거나 소유자를 교체하지 말고 연결 설정과 기존 계정을 먼저 확인한다.
-3. Vercel 공개 설정 `VITE_GITHUB_AUTH_MODE=link`로 웹 빌드를 활성화한다. 현재 소유자가 **설정 → GitHub 연결**을 진행한다. 복귀 후 Supabase Auth의 기존 사용자 UUID에 GitHub identity가 붙었는지 확인한다. 취소가 기존 Google 세션에 영향을 주지 않고, 연결 결과가 다른 UUID면 성공으로 처리되지 않는지 확인한다.
-4. 같은 UUID가 확인되면 `VITE_GITHUB_AUTH_MODE=enabled`로 두 번째 로그인 버튼을 노출한다. Google과 GitHub에서 각각 로그아웃 후 재로그인하고 기존 합성 공고를 확인한다. 타 사용자에게 차단이 유지되어야 한다. UI의 이 설정은 출시 상태만 제어하며, 데이터 권한은 기존 owner RLS가 결정한다.
+3. Vercel 공개 설정 `VITE_GITHUB_AUTH_MODE=link`를 쓰면 준비 중 GitHub 로그인 버튼을 숨기고 설정에서 연결만 할 수 있다. 현재 소유자가 **설정 → GitHub 연결**을 진행한다. 복귀 후 Supabase Auth의 기존 사용자 UUID에 GitHub identity가 붙었는지 확인한다. 취소가 기존 Google 세션에 영향을 주지 않고, 연결 결과가 다른 UUID면 성공으로 처리되지 않는지 확인한다.
+4. 같은 UUID가 확인되면 기본값을 유지한다. 연결 전 `link` 또는 `off`로 설정했다면 `VITE_GITHUB_AUTH_MODE=enabled`로 변경하거나 값을 제거한다. Google과 GitHub에서 각각 로그아웃 후 재로그인하고 기존 합성 공고를 확인한다. 타 사용자에게 차단이 유지되어야 한다. UI의 이 설정은 출시 상태만 제어하며, 데이터 권한은 기존 owner RLS가 결정한다.
 5. 회귀가 있으면 `link` 또는 `off`로 되돌린다. 로그인 버튼을 숨기는 것과 GitHub provider의 서버 비활성화는 별개다. 운영 OAuth나 Vercel 설정은 승인된 환경에서만 바꾼다.
 
 공식 참고. [Supabase GitHub OAuth](https://supabase.com/docs/guides/auth/social-login/auth-github), [Identity Linking](https://supabase.com/docs/guides/auth/auth-identity-linking).

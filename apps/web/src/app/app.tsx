@@ -184,6 +184,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
           {authPending === 'github' ? 'GitHub로 이동 중…' : 'GitHub로 계속하기'}
         </Button>}
       </div>
+      {github === 'enabled' && <p className="text-sm opacity-80">처음이라면 Google로 로그인한 뒤 설정에서 GitHub를 연결하세요.</p>}
       {loginError && <p role="alert">로그인하지 못했어요. 다시 시도하세요.</p>}
     </main>
   )

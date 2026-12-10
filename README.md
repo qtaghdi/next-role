@@ -20,6 +20,6 @@ NR-01 웹에서는 공고 목록·추가·상세를 구현한다. Tauri 패키�
 
 Node 24.14.0과 pnpm 12.14.0으로 `pnpm install --frozen-lockfile`을 실행한다. `pnpm dev:demo`는 합성 전용이며 세션에만 저장한다. 실제 지원 기록을 입력하지 않는다. 정상 앱 빌드에서 데모 경로는 열리지 않는다.
 
-공유 저장 흐름을 확인하려면 Docker에서 `pnpm db:start`를 실행한다. `pnpm test:api`는 전용 localhost 프로젝트의 빈 소유자 테이블에서만 테스트 계정 두 개를 만들고 종료 후 삭제한다. 방화벽 또는 Docker 네트워크 설정으로 개발용 포트를 loopback에만 노출한다. `apps/web/.env.example`를 참고해 로컬 URL과 공개 키만 환경에 넣는다. 실제 웹 OAuth는 공급자 설정, 허용 callback, 운영자 UUID 등록이 필요한 별도 검증 대상이다. 단일 소유자에게만 GitHub를 연결하고 로그인 버튼을 여는 순서는 [배포와 운영](docs/deployment-operations.md#github-로그인-활성화)에 있다.
+공유 저장 흐름을 확인하려면 Docker에서 `pnpm db:start`를 실행한다. `pnpm test:api`는 전용 localhost 프로젝트의 빈 소유자 테이블에서만 테스트 계정 두 개를 만들고 종료 후 삭제한다. 방화벽 또는 Docker 네트워크 설정으로 개발용 포트를 loopback에만 노출한다. `apps/web/.env.example`를 참고해 로컬 URL과 공개 키만 환경에 넣는다. 실제 웹 OAuth는 공급자 설정, 허용 callback, 운영자 UUID 등록이 필요한 별도 검증 대상이다. 단일 소유자에게만 GitHub를 연결하고 기존 기록으로 로그인하는 순서는 [배포와 운영](docs/deployment-operations.md#github-로그인-활성화)에 있다.
 
 정적 검사와 테스트는 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, `pnpm build:web`로 실행한다. PGlite 테스트는 SQL/RLS를 검증하며 로컬 Auth/PostgREST는 `pnpm test:api`로 따로 검증한다. 브라우저는 Chromium 설치 후 `pnpm test:e2e`를 실행한다.

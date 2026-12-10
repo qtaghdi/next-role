@@ -31,8 +31,10 @@ const fixture = () => {
 }
 
 describe('staged GitHub authentication', () => {
-  it('requires an explicit rollout value and otherwise stays off', () => {
-    expect(gitHubMode(undefined)).toBe('off')
+  it('shows both providers by default and supports explicit rollout overrides', () => {
+    expect(gitHubMode(undefined)).toBe('enabled')
+    expect(gitHubMode('')).toBe('enabled')
+    expect(gitHubMode('off')).toBe('off')
     expect(gitHubMode('true')).toBe('off')
     expect(gitHubMode('link')).toBe('link')
     expect(gitHubMode('enabled')).toBe('enabled')
