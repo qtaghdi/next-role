@@ -1,0 +1,260 @@
+import { Button } from '@oddmash/ui/button'
+import { Checkbox } from '@oddmash/ui/checkbox'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import {
+  application, detail, useWorkspaceQuery, useWorkspaceMutation, change, displayDate, formatMoney,
+  statusLabel, formats, activities, results, kinds, dispositions, decisionChoices,
+  selection, label, readText, readNullable, readNumber, localTime, toInstant, today,
+} from './data'
+import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
+import { Choice, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage } from './controls'
+import { CompanyLogo, SubmissionPanel } from './documents'
+
+type ClientProps = { client: SupabaseClient }
+export const WorkspaceList = ({ client }: ClientProps) => {
+  const [search, setSearch] = useState('')
+  const [region, setRegion] = useState('')
+  const [role, setRole] = useState('')
+  const [status, setStatus] = useState('')
+  const [archived, setArchived] = useState(false)
+  const [compare, setCompare] = useState(false)
+  const query = useWorkspaceQuery(client, 'workspace_list', z.array(application), { include_archived: archived })
+  const rows = query.data ?? []
+  const options = (values: (string | null)[]) => [...new Set(values.filter((x): x is string => Boolean(x)))].sort()
+  const visible = rows.filter((x) => (!search.trim() || [x.company_name,x.title,x.region,x.role].join(' ').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    && (!region || region === x.region) && (!role || role === x.role) && (!status || status === x.status))
+  const filter = (title: string, selected: string, set: (val: string) => void, values: string[], display: (value: string) => string = (value) => value) => (
+    <label className="grid gap-1 text-sm">{title}<select className="rounded border border-neutral-500/40 bg-transparent p-2" value={selected} onChange={(event) => set(event.target.value)}>
+      <option value="">전체</option>{values.map((value) => <option key={value} value={value}>{display(value)}</option>)}
+    </select></label>)
+  return <section className="space-y-5">
+    <header className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-3xl font-semibold">공고</h1><Link className="font-semibold underline" to="/applications/new">공고 추가</Link></header>
+    <div className="grid gap-3 sm:grid-cols-4">
+      <Field label="공고 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="회사·공고명" />
+      {filter('지역', region, setRegion, options(rows.map((x) => x.region)))}
+      {filter('직군', role, setRole, options(rows.map((x) => x.role)))}
+      {filter('상태', status, setStatus, options(rows.map((x) => x.status)), statusLabel)}
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <Button aria-pressed={archived} onClick={() => setArchived(!archived)}>보관한 공고</Button>
+      <Button aria-pressed={compare} onClick={() => setCompare(!compare)}>비교 열</Button>
+    </div>
+    <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+    {query.isSuccess && visible.length === 0 && <div className="space-y-2">
+      <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
+      {Boolean(search || region || role || status) && <Button onClick={() => { setSearch(''); setRegion(''); setRole(''); setStatus('') }}>필터 초기화</Button>}
+    </div>}
+    {visible.length > 0 && <div className="overflow-x-auto">
+      <table className="w-full min-w-150 border-collapse text-left text-sm">
+        <thead className="border-b border-neutral-500/30"><tr>
+          {['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])].map((name) =>
+            <th key={name} scope="col" className="px-2 py-3 whitespace-nowrap">{name}</th>)}
+        </tr></thead>
+        <tbody className="divide-y divide-neutral-500/30">{visible.map((row) => <tr key={row.id}>
+          <th scope="row" className="min-w-32 px-2 py-3"><Link className="underline underline-offset-4" to={`/applications/${row.id}`}>{row.company_name}</Link>
+            {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
+          <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2">{statusLabel(row.status)}</td>
+          <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
+          <td className="px-2">{row.next_stage ? `${row.next_stage.label ?? kinds[row.next_stage.kind]} · ${displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}` : '—'}</td>
+          {compare && <><td className="px-2">{row.education ?? '—'}</td><td className="px-2">{row.experience ?? '—'}</td>
+            <td className="px-2">{formatMoney(row.annual_salary_min_krw,row.annual_salary_max_krw)}</td>
+            <td className="px-2">{row.rating ?? '—'}</td><td className="px-2">{row.tags.join(', ') || '—'}</td></>}
+        </tr>)}</tbody>
+      </table>
+    </div>}
+  </section>
+}
+
+const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: () => void }) => {
+  const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'edit',payload))
+  return <SaveForm pending={mutation.isPending} error={mutation.error} after={<Button onClick={refresh}>최신 기록 불러오기</Button>} onSubmit={(form) => {
+    const time = readText(form,'deadline_at')
+    mutation.mutate({
+      company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
+      role: readNullable(form,'role'), region: readNullable(form,'region'), education: readNullable(form,'education'), experience: readNullable(form,'experience'),
+      annual_salary_min_krw: readNumber(form,'annual_salary_min_krw'), annual_salary_max_krw: readNumber(form,'annual_salary_max_krw'),
+      rating: readNumber(form,'rating'), notes: readNullable(form,'notes'), intent: readText(form,'intent'),
+      deadline_on: time ? null : readNullable(form,'deadline_on'), deadline_at: toInstant(time),
+      tags: readText(form,'tags').split(',').map((value) => value.trim()).filter(Boolean),
+    })
+  }}>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field name="company_name" label="회사명" required maxLength={120} defaultValue={row.company_name} />
+      <Field name="title" label="공고명" maxLength={160} defaultValue={row.title ?? ''} />
+      <Field name="posting_url" label="공고 링크" type="url" defaultValue={row.posting_url ?? ''} />
+      <Choice name="intent" label="지원 전 상태" defaultValue={row.intent} options={[['reviewing','검토 중'],['planned','지원 예정']]} />
+      <Field name="role" label="직군" defaultValue={row.role ?? ''} />
+      <Field name="region" label="지역 (시·군)" defaultValue={row.region ?? ''} />
+      <Field name="deadline_on" label="마감일" type="date" defaultValue={row.deadline_on ?? ''} />
+      <Field name="deadline_at" label="마감 일시 (한국 시간, 입력하면 마감일 대신 사용)" type="datetime-local" defaultValue={localTime(row.deadline_at)} />
+      <Field name="education" label="학력" defaultValue={row.education ?? ''} />
+      <Field name="experience" label="경력" defaultValue={row.experience ?? ''} />
+      <Field name="annual_salary_min_krw" type="number" min={0} label="예상 연봉 하한 (원)" defaultValue={row.annual_salary_min_krw ?? ''} />
+      <Field name="annual_salary_max_krw" type="number" min={0} label="예상 연봉 상한 (원)" defaultValue={row.annual_salary_max_krw ?? ''} />
+      <Field name="rating" type="number" min={1} max={5} label="개인 평점 (1~5)" defaultValue={row.rating ?? ''} />
+      <Field name="tags" label="비고 태그 (쉼표 구분)" defaultValue={row.tags.join(', ')} />
+    </div>
+    <Note name="notes" label="메모" defaultValue={row.notes ?? ''} />
+    {mutation.isSuccess && <p role="status">저장했어요.</p>}
+  </SaveForm>
+}
+
+const SubmissionDate = ({ row, client }: ClientProps & { row: Detail }) => {
+  const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'record_submission',payload))
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text="지원일 저장"
+    onSubmit={(form) => mutation.mutate({ submitted_on: readText(form,'submitted_on') })}>
+    <Field name="submitted_on" label="실제 지원일" type="date" required defaultValue={row.submitted_on ?? today()} />
+  </SaveForm>
+}
+const FinalOutcome = ({ row, client }: ClientProps & { row: Detail }) => {
+  const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'set_outcome',payload))
+  const existing: Outcome | null = row.outcome
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text="결과 저장" onSubmit={(form) => mutation.mutate(Object.fromEntries(
+    ['decision','decision_on','disposition','disposition_on','note'].map((key) => [key,readNullable(form,key)])
+  ))}>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Choice name="decision" label="최종 결과" defaultValue={existing?.decision} options={[['','미기록'],...decisionChoices]} />
+      <Field name="decision_on" label="결과 확인일" type="date" defaultValue={existing?.decision_on ?? ''} />
+      <Choice name="disposition" label="최종 진행 상태" defaultValue={existing?.disposition} options={selection(dispositions)} />
+      <Field name="disposition_on" label="진행 상태 변경일" type="date" defaultValue={existing?.disposition_on ?? ''} />
+    </div>
+    <Note name="note" label="결과 메모" defaultValue={existing?.note ?? ''} />
+  </SaveForm>
+}
+
+const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { row: Detail; items: Checklist[]; stageId: string | null; section: string }) => {
+  const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
+  const save = (payload: Payload) => mutation.mutateAsync({ op:'save_checklist',payload })
+  return <div className="space-y-3">
+    <ul className="list-none space-y-2 p-0">
+      {items.map((item) => <li className="flex flex-wrap items-center justify-between gap-2" key={item.id}>
+        <label className="flex items-center gap-2"><Checkbox checked={item.checked} disabled={mutation.isPending}
+          onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} />{item.label}</label>
+        <div className="flex gap-2">
+          <Fold title="이름 수정"><SaveForm pending={mutation.isPending} text="수정 저장"
+            onSubmit={(form) => void save({ id:item.id,label:readText(form,'label') }).catch(() => undefined)}>
+            <Field name="label" label="항목" required defaultValue={item.label} />
+          </SaveForm></Fold>
+          <Button disabled={mutation.isPending} onClick={() => { if (window.confirm('이 체크리스트 항목을 삭제할까요?')) mutation.mutate({op:'remove_checklist',payload:{id:item.id}}) }}>삭제</Button>
+        </div>
+      </li>)}
+    </ul>
+    <SaveForm pending={mutation.isPending} error={mutation.error} text="항목 추가" onSubmit={(form) => {
+      void save({ label:readText(form,'label'),stage_id:stageId,section }).catch(() => undefined)
+    }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
+  </div>
+}
+const StageForm = ({ client,row,stage }: ClientProps & { row: Detail; stage?: Stage }) => {
+  const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'save_stage',payload))
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text={stage ? '전형 저장' : '전형 추가'} onSubmit={(form) => {
+    const start=readText(form,'starts_at')
+    mutation.mutate({
+      id:stage?.id ?? null,kind:stage?.kind ?? readText(form,'kind'),label:readNullable(form,'label'),
+      venue:readNullable(form,'venue'),join_url:readNullable(form,'join_url'),notes:readNullable(form,'notes'),
+      format:readText(form,'format'),activity:readText(form,'activity'),result:readNullable(form,'result'),
+      decided_on:readNullable(form,'decided_on'),planned_on:start ? null : readNullable(form,'planned_on'),
+      starts_at:toInstant(start),ends_at:toInstant(readText(form,'ends_at')),
+    })
+  }}>
+    <div className="grid gap-3 sm:grid-cols-2">
+      {!stage && <Choice name="kind" label="전형 종류" options={selection(kinds)} />}
+      <Field name="label" label="전형 별칭 (기타 선택 시 필수)" defaultValue={stage?.label ?? ''} />
+      <Choice name="format" label="방식" defaultValue={stage?.format} options={selection(formats)} />
+      <Choice name="activity" label="전형 진행 상태" defaultValue={stage?.activity} options={selection(activities)} />
+      <Field name="planned_on" label="전형 날짜" type="date" defaultValue={stage?.planned_on ?? ''} />
+      <Field name="starts_at" label="시작 일시 (한국 시간)" type="datetime-local" defaultValue={localTime(stage?.starts_at)} />
+      <Field name="ends_at" label="종료 일시 (선택)" type="datetime-local" defaultValue={localTime(stage?.ends_at)} />
+      <Field name="venue" label="장소" defaultValue={stage?.venue ?? ''} />
+      <Field name="join_url" label="접속 링크" type="url" defaultValue={stage?.join_url ?? ''} />
+      <Choice name="result" label="전형 결과" defaultValue={stage?.result} options={[['','미기록'],...selection(results)]} />
+      <Field name="decided_on" label="결과 확인일" type="date" defaultValue={stage?.decided_on ?? ''} />
+    </div>
+    <Note name="notes" label="전형 메모" defaultValue={stage?.notes ?? ''} />
+    {mutation.isSuccess && <p role="status">전형 기록을 저장했어요.</p>}
+  </SaveForm>
+}
+
+const QuestionForm = ({ client,row,stage,question }: ClientProps & { row: Detail; stage: Stage; question?: Question }) => {
+  const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text={question ? '질문 저장' : '질문 추가'} after={question &&
+    <Button onClick={() => { if (window.confirm('이 면접 질문을 삭제할까요?')) mutation.mutate({op:'remove_question',payload:{id:question.id}}) }}>질문 삭제</Button>}
+    onSubmit={(form) => mutation.mutate({
+      op:'save_question',payload:{ id:question?.id ?? null,stage_id:stage.id,kind:readText(form,'kind'),question:readText(form,'question'),
+        answer:readNullable(form,'answer'),reflection:readNullable(form,'reflection') },
+    })}>
+    <Choice name="kind" label="질문 종류" defaultValue={question?.kind} options={[['expected','예상 질문'],['actual','실제 질문']]} />
+    <Note name="question" label="질문" required maxLength={3000} defaultValue={question?.question ?? ''} />
+    <Note name="answer" label="답변" defaultValue={question?.answer ?? ''} />
+    <Note name="reflection" label="보완할 점" defaultValue={question?.reflection ?? ''} />
+  </SaveForm>
+}
+
+const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Detail }) => {
+  const cancel = useWorkspaceMutation(() => change(client,row,'cancel_stage',{id:stage.id}))
+  const interview = stage.kind.startsWith('interview') || stage.kind === 'final_interview'
+  return <article className="space-y-4 border-b border-neutral-500/25 py-5">
+    <h3 className="text-base font-semibold">{stage.label ?? kinds[stage.kind]} {stage.attempt_no > 1 && `· 시도 ${stage.attempt_no}`}</h3>
+    <p>{displayDate(stage.planned_on,stage.starts_at)}{stage.ends_at && ` ~ ${displayDate(null,stage.ends_at)}`} · {label(formats,stage.format)} · {label(activities,stage.activity)}{stage.result && ` · ${label(results,stage.result)}`}</p>
+    {stage.venue && <p>{stage.venue}</p>}{stage.join_url && <External url={stage.join_url}>접속 링크</External>}
+    {stage.notes && <p className="whitespace-pre-wrap">{stage.notes}</p>}
+    <div className="flex flex-wrap gap-2">
+      <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>
+      {stage.activity !== 'canceled' && !stage.result && <Button disabled={cancel.isPending} onClick={() => cancel.mutate()}>전형 취소</Button>}
+    </div>
+    <ErrorMessage error={cancel.error} />
+    {interview && <>
+      {[['prepare','면접 준비'],['reflect','면접 후']].map(([section,title]) => <Fold key={section} title={title}>
+        <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.stage_id===stage.id && x.section===section)} stageId={stage.id} section={section} />
+      </Fold>)}
+      <ul className="list-none space-y-3 p-0">{row.questions.filter((q) => q.stage_id === stage.id).map((q) => <li key={q.id}>
+        <p className="font-semibold">{q.kind === 'expected' ? '예상' : '실제'} · {q.question}</p>
+        {q.answer && <p className="whitespace-pre-wrap">{q.answer}</p>}{q.reflection && <p>보완 · {q.reflection}</p>}
+        <Fold title="질문 수정"><QuestionForm client={client} row={row} stage={stage} question={q} /></Fold>
+      </li>)}</ul>
+      <Fold title="면접 질문 추가"><QuestionForm client={client} row={row} stage={stage} /></Fold>
+    </>}
+  </article>
+}
+
+const External = ({ url, children }: { url: string; children: string }) => /^https?:\/\//i.test(url)
+  ? <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-4">{children}</a> : null
+export const WorkspaceDetails = ({ client }: ClientProps) => {
+  const { id } = useParams()
+  const valid = z.uuid().safeParse(id)
+  const query = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:valid.success ? valid.data : '00000000-0000-0000-0000-000000000000'})
+  const row = query.data
+  const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
+  if (!row) return <><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+    {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</>
+  const submitted = Boolean(row.submitted_on || row.submission_evidence)
+  return <article className="space-y-8">
+    <header className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3"><CompanyLogo client={client} row={row} /><h1 className="text-3xl font-semibold">{row.company_name}</h1></div>
+      {row.title && <p>{row.title}</p>}
+      <p>{statusLabel(row.status)}{row.archived_at && ' · 보관됨'} · 마감 {displayDate(row.deadline_on,row.deadline_at)}{row.submitted_on && ` · 지원 ${row.submitted_on}`}</p>
+      {row.posting_url && <External url={row.posting_url}>공고 링크 열기</External>}
+      <div className="flex flex-wrap gap-3">
+        <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
+        <Button disabled={archive.isPending} onClick={() => archive.mutate()}>{row.archived_at ? '보관 해제' : '보관'}</Button>
+      </div>
+      <ErrorMessage error={archive.error} />
+    </header>
+    <section className="space-y-3"><h2 className="text-xl font-semibold">개요</h2>
+      {row.notes && <p className="whitespace-pre-wrap">{row.notes}</p>}
+      <Fold key={row.id} title="공고 수정"><Edit row={row} client={client} refresh={() => void query.refetch()} /></Fold>
+    </section>
+    <section className="space-y-3"><h2 className="text-xl font-semibold">지원 체크리스트</h2>
+      <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" />
+    </section>
+    <section className="space-y-3"><h2 className="text-xl font-semibold">전형과 면접</h2>
+      {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
+      {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} />)}
+      {submitted && <Fold title="전형 추가"><StageForm client={client} row={row} /></Fold>}
+      {submitted && <Fold title="최종 결과 기록"><FinalOutcome client={client} row={row} /></Fold>}
+    </section>
+    <SubmissionPanel client={client} row={row} />
+  </article>
+}

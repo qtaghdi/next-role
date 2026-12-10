@@ -14,7 +14,11 @@ type StartFlow = Omit<Extract<PendingFlow, { kind: 'login' }>, 'flowId'> | Omit<
 type OAuthApi = Pick<SupabaseClient['auth'], 'signInWithOAuth' | 'exchangeCodeForSession' | 'getSession' | 'getUser' | 'signOut'> & {
   linkIdentity: SupabaseClient['auth']['signInWithOAuth']
 }
-type StorageApi = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+type StorageApi = {
+  getItem: (key: string) => string | null | Promise<string | null>
+  setItem: (key: string, value: string) => void | Promise<void>
+  removeItem: (key: string) => void | Promise<void>
+}
 
 export const gitHubMode = (value: unknown): GitHubMode => {
   if (value === undefined || value === '') return 'enabled'
@@ -22,9 +26,9 @@ export const gitHubMode = (value: unknown): GitHubMode => {
 }
 export const hasGitHubIdentity = (user: User) => Boolean(user.identities?.some(({ provider }) => provider === 'github'))
 
-export const startOAuth = async (auth: OAuthApi, storage: StorageApi, origin: string, flow: StartFlow) => {
-  storage.removeItem(FLOW_KEY)
-  const options = { redirectTo: new URL('/auth/callback', origin).href, skipBrowserRedirect: true }
+export const startOAuth = async (auth: OAuthApi, storage: StorageApi, origin: string, flow: StartFlow, callback?: string) => {
+  await storage.removeItem(FLOW_KEY)
+  const options = { redirectTo: callback ?? new URL('/auth/callback', origin).href, skipBrowserRedirect: true }
   const { data, error } = flow.kind === 'link'
     ? await auth.linkIdentity({ provider: 'github', options })
     : await auth.signInWithOAuth({ provider: flow.provider, options })
@@ -34,13 +38,13 @@ export const startOAuth = async (auth: OAuthApi, storage: StorageApi, origin: st
       !(destination.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(destination.hostname))) {
     throw new Error('OAuth redirect is not supported')
   }
-  storage.setItem(FLOW_KEY, JSON.stringify({ ...flow, flowId: data.flowId ?? null }))
+  await storage.setItem(FLOW_KEY, JSON.stringify({ ...flow, flowId: data.flowId ?? null }))
   return destination.href
 }
 
-const consumeFlow = (storage: StorageApi): PendingFlow | null => {
-  const raw = storage.getItem(FLOW_KEY)
-  storage.removeItem(FLOW_KEY)
+const consumeFlow = async (storage: StorageApi): Promise<PendingFlow | null> => {
+  const raw = await storage.getItem(FLOW_KEY)
+  await storage.removeItem(FLOW_KEY)
   if (!raw) return null
   try {
     const parsed = flowSchema.safeParse(JSON.parse(raw))
@@ -61,7 +65,7 @@ const linkFailed = (session: Session): CallbackResult =>
   ({ session, destination: '/settings', status: 'link-failed' })
 
 export const finishOAuth = async (auth: OAuthApi, storage: StorageApi, params: URLSearchParams): Promise<CallbackResult> => {
-  const flow = consumeFlow(storage)
+  const flow = await consumeFlow(storage)
   if (!flow) return loginFailed
 
   let previous: Session | null = null

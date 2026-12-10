@@ -24,8 +24,16 @@ beforeAll(async () => {
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     revoke all on schema auth from public, anon, authenticated;
+    create schema storage;
+    create table storage.buckets (id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects (bucket_id text,name text,metadata jsonb);
+    grant usage on schema storage to authenticated;
+    grant select,insert on storage.objects to authenticated;
+    alter table storage.objects enable row level security;
   `)
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210000000_create_applications.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210010000_workspace.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210020000_documents.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -65,5 +73,61 @@ describe('application SQL and RLS', () => {
     } finally {
       await db.exec('reset role; alter table public.checklist_items drop constraint test_force_abort;')
     }
+  })
+})
+
+describe('local workspace', () => {
+  const mutate = (app: string, revision: number, op: string, payload: object) =>
+    db.query<{ rev:number }>('select public.workspace_change($1,$2,$3,$4) rev',[op,app,revision,JSON.stringify(payload)])
+  const asset = (op: string, payload: object) =>
+    db.query<{ value:{id:string;storage_key?:string} }>('select public.workspace_document_change($1,$2) value',[op,JSON.stringify(payload)])
+  it('edits and archives without overwriting a newer revision, and aggregates attempts', async () => {
+    await asActor('authenticated',owner)
+    const { rows:[{id}] } = await create(crypto.randomUUID(),'워크스페이스 테스트')
+    expect((await mutate(id,1,'edit',{
+      company_name:'워크스페이스 테스트',deadline_on:'2026-12-31',role:'프론트엔드',region:'대구광역시',
+    })).rows[0]?.rev).toBe(2)
+    await expect(mutate(id,1,'set_archive',{archived:true})).rejects.toMatchObject({code:'40001'})
+    const calendar = await db.query<{value:{events:{application_id:string;kind:string}[]}}>(
+      "select public.workspace_agenda('2026-12-28') value")
+    expect(calendar.rows[0]?.value.events).toContainEqual(expect.objectContaining({application_id:id,kind:'deadline'}))
+    await mutate(id,2,'record_submission',{submitted_on:'2026-12-28'})
+    await mutate(id,3,'save_stage',{kind:'interview_2',activity:'completed',result:'fail',decided_on:'2026-12-29',planned_on:'2026-12-29'})
+    await mutate(id,4,'save_stage',{kind:'interview_2',activity:'waiting'})
+    const row = await db.query<{ value:{stages:{id:string}[];checklist:{section:string}[]} }>('select public.workspace_detail($1) value',[id])
+    expect(row.rows[0]?.value.checklist.filter((i)=>i.section==='prepare')).toHaveLength(4)
+    const stage = row.rows[0]?.value.stages[0]?.id
+    await mutate(id,5,'save_question',{stage_id:stage,kind:'actual',question:'합성 면접 질문'})
+    await mutate(id,6,'set_outcome',{decision:'pass',disposition:'declined',decision_on:'2026-12-30'})
+    await mutate(id,7,'set_archive',{archived:true})
+    const insight = await db.query<{value:{overall:object; stages:object[]}}>(
+      "select public.workspace_insights('2026-12-28','2026-12-31') value")
+    expect(insight.rows[0]?.value.overall).toMatchObject({passed:1,failed:0})
+    expect(insight.rows[0]?.value.stages).toContainEqual(expect.objectContaining({kind:'interview_2',passed:0,failed:1,pending:0}))
+    expect((await db.query('select public.workspace_list(null,true) value')).rows[0]).toMatchObject({value:[{id,status:'declined'}]})
+    await asActor('authenticated',other)
+    await expect(mutate(id,8,'set_archive',{archived:false})).rejects.toMatchObject({code:'42501'})
+    expect((await db.query('select public.workspace_detail($1) value',[id])).rows[0]).toEqual({value:null})
+  })
+  it('requires an uploaded private reservation and preserves submitted versions', async () => {
+    await asActor('authenticated',owner)
+    const {rows:[{id}]} = await create(crypto.randomUUID(),'첨부 테스트')
+    const doc = (await asset('create_document',{name:'합성 이력서',kind:'resume'})).rows[0].value.id
+    const blob = (await asset('reserve',{purpose:'pdf',filename:'synthetic.pdf',size:10,mime:'application/pdf',sha256:'a'.repeat(64)})).rows[0].value
+    await expect(asset('finish_pdf',{document_id:doc,blob_id:blob.id})).rejects.toMatchObject({code:'22023'})
+    await asActor('authenticated',other)
+    await expect(db.query("insert into storage.objects values('next-role-files',$1,$2)",[blob.storage_key,JSON.stringify({size:10,mimetype:'application/pdf'})])).rejects.toMatchObject({code:'42501'})
+    await asActor('authenticated',owner)
+    await db.query("insert into storage.objects values('next-role-files',$1,$2)",[blob.storage_key,JSON.stringify({size:10,mimetype:'application/pdf'})])
+    const version = (await asset('finish_pdf',{document_id:doc,blob_id:blob.id})).rows[0].value.id
+    expect((await asset('finish_pdf',{document_id:doc,blob_id:blob.id})).rows[0].value.id).toBe(version)
+    await asset('link',{application_id:id,revision:1,version_id:version})
+    await asset('add_link',{document_id:doc,external_url:'https://example.com/portfolio'})
+    const result = await db.query<{value:{submissions:{version_id:string}[];versions:{id:string;version_no:number}[]}}>('select public.workspace_documents() value')
+    expect(result.rows[0].value.submissions).toContainEqual(expect.objectContaining({version_id:version}))
+    expect(result.rows[0].value.versions).toContainEqual(expect.objectContaining({id:version,version_no:1}))
+    await asActor('authenticated',other)
+    expect((await db.query('select name from storage.objects')).rows).toHaveLength(0)
+    expect((await db.query('select public.workspace_export() value')).rows[0]).toEqual({value:null})
   })
 })

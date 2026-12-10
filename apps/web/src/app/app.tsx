@@ -10,19 +10,25 @@ import type { ApplicationGateway } from '../features/applications/model'
 import { createDemoGateway, createGateway, ownerAccess } from '../platform/gateway'
 import { finishOAuth, gitHubMode, hasGitHubIdentity, startOAuth } from '../platform/oauth'
 import type { LoginProvider } from '../platform/oauth'
+import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
+import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
+import { DocumentsPage } from '../features/workspace/documents'
+import { WorkspaceBackup } from '../features/workspace/backup'
+import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const config = {
   url: import.meta.env.VITE_SUPABASE_URL,
   key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
 }
+const flowStorage = desktop ? desktopStorage : sessionStorage
 const github = gitHubMode(import.meta.env.VITE_GITHUB_AUTH_MODE)
 const demo = import.meta.env.DEV && import.meta.env.MODE === 'demo'
 const supabase = !demo && config.url && config.key
-  ? createClient(config.url, config.key, { auth: { flowType: 'pkce', detectSessionInUrl: false } })
+  ? createClient(config.url, config.key, { auth: { flowType: 'pkce', detectSessionInUrl: false, ...(desktop ? {storage:desktopStorage} : {}) } })
   : null
 
-const Shell = ({ banner, signOut, settings }: { banner?: string; signOut?: () => Promise<void>; settings?: boolean }) => {
+const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; signOut?: () => Promise<void>; settings?: boolean; workspace?: boolean }) => {
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [signOutError, setSignOutError] = useState(false)
   useEffect(() => { document.documentElement.dataset.omTheme = dark ? 'dark' : 'light' }, [dark])
@@ -31,6 +37,12 @@ const Shell = ({ banner, signOut, settings }: { banner?: string; signOut?: () =>
       <header className="border-b border-neutral-500/30">
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-5 py-3" aria-label="주 메뉴">
           <Link className="me-auto text-lg font-semibold no-underline" to="/applications">Next Role</Link>
+          {workspace && <>
+            <Link to="/" className="underline underline-offset-4">홈</Link>
+            <Link to="/applications" className="underline underline-offset-4">공고</Link>
+            <Link to="/documents" className="underline underline-offset-4">제출 자료</Link>
+            <Link to="/insights" className="underline underline-offset-4">통계</Link>
+          </>}
           {settings && <Link to="/settings" className="underline underline-offset-4">설정</Link>}
           <Button aria-pressed={dark} onClick={() => setDark(!dark)}>어두운 테마</Button>
           {signOut && <Button onClick={() => {
@@ -48,15 +60,17 @@ const Shell = ({ banner, signOut, settings }: { banner?: string; signOut?: () =>
   )
 }
 
-const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings }: {
-  gateway: ApplicationGateway; demoBanner?: string; signOut?: () => Promise<void>; settings?: ReactNode
+const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }: {
+  gateway: ApplicationGateway; demoBanner?: string; signOut?: () => Promise<void>; settings?: ReactNode; workspace?: SupabaseClient
 }) => (
   <Routes>
-    <Route element={<Shell banner={demoBanner} signOut={signOut} settings={Boolean(settings)} />}>
-      <Route path="/" element={<Navigate to="/applications" replace />} />
-      <Route path="/applications" element={<ApplicationList gateway={gateway} />} />
+    <Route element={<Shell banner={demoBanner} signOut={signOut} settings={Boolean(settings)} workspace={Boolean(workspace)} />}>
+      <Route path="/" element={workspace ? <Dashboard client={workspace} /> : <Navigate to="/applications" replace />} />
+      <Route path="/applications" element={workspace ? <WorkspaceList client={workspace} /> : <ApplicationList gateway={gateway} />} />
       <Route path="/applications/new" element={<ApplicationCreate gateway={gateway} />} />
-      <Route path="/applications/:id" element={<ApplicationDetails gateway={gateway} />} />
+      <Route path="/applications/:id" element={workspace ? <WorkspaceDetails client={workspace} /> : <ApplicationDetails gateway={gateway} />} />
+      {workspace && <Route path="/documents" element={<DocumentsPage client={workspace} />} />}
+      {workspace && <Route path="/insights" element={<InsightsPage client={workspace} />} />}
       {settings && <Route path="/settings" element={settings} />}
       <Route path="*" element={<Navigate to="/applications" replace />} />
     </Route>
@@ -84,9 +98,9 @@ const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; 
             <Button disabled={pending} onClick={() => {
               setPending(true)
               setError(false)
-              void startOAuth(client.auth, sessionStorage, window.location.origin, {
+              void startOAuth(client.auth, flowStorage, window.location.origin, {
                 kind: 'link', ownerId: session.user.id,
-              }).then((url) => window.location.assign(url)).catch(() => {
+              }, desktop ? desktopCallback : undefined).then(openAuthUrl).catch(() => {
                 setError(true)
                 setPending(false)
               })
@@ -115,8 +129,8 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
   if (!data) return <Routes><Route element={<Shell signOut={signOut} />}>
     <Route path="*" element={<p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p>} />
   </Route></Routes>
-  return <ApplicationRoutes gateway={createGateway(client)} signOut={signOut}
-    settings={github === 'off' ? undefined : <AccountSettings client={client} session={session} notice={notice} />} />
+  return <ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
+    settings={<div className="space-y-8">{github !== 'off' ? <AccountSettings client={client} session={session} notice={notice} /> : <h1 className="text-3xl font-semibold">설정</h1>}<WorkspaceBackup client={client} /></div>} />
 }
 
 const SignedApp = ({ client }: { client: SupabaseClient }) => {
@@ -129,8 +143,10 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
 
   useEffect(() => {
     let active = true
-    const isCallback = window.location.pathname === '/auth/callback'
+    const isCallback = !desktop && window.location.pathname === '/auth/callback'
     let resolvingCallback = isCallback
+    let lastCallback: string | null = null
+    let stopDesktop: (() => void) | undefined
     const updateSession = (next: Session | null) => {
       if (!active) return
       const id = next?.user.id ?? null
@@ -144,22 +160,32 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
     const { data: { subscription } } = client.auth.onAuthStateChange((_, next) => {
       if (!resolvingCallback) updateSession(next)
     })
-    if (isCallback) {
-      void finishOAuth(client.auth, sessionStorage, new URLSearchParams(window.location.search))
+    const handleCallback = (params: URLSearchParams) => {
+      if (!active || params.toString()===lastCallback) return
+      lastCallback = params.toString()
+      resolvingCallback = true
+      void finishOAuth(client.auth, flowStorage, params)
         .then(({ session: next, status, destination }) => {
           if (!active) return
           updateSession(next)
+          setAuthPending(null)
           setLoginError(status === 'login-failed')
           setNotice(status === 'linked' || status === 'link-failed' ? status : null)
           void navigate(destination, { replace: true })
         }).catch(() => {
           if (!active) return
           updateSession(null)
+          setAuthPending(null)
           setLoginError(true)
           void navigate('/applications', { replace: true })
         }).finally(() => { resolvingCallback = false })
     }
-    return () => { active = false; subscription.unsubscribe() }
+    if (isCallback) handleCallback(new URLSearchParams(window.location.search))
+    if (desktop) void watchDesktopCallback(handleCallback).then((stop) => {
+      if (active) stopDesktop = stop
+      else stop()
+    }).catch(() => { if (active) setLoginError(true) })
+    return () => { active = false; subscription.unsubscribe(); stopDesktop?.() }
     // BrowserRouter updates navigate after a navigation, but each OAuth return is handled once on initial mount.
   }, [client])
 
@@ -168,8 +194,8 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
   const login = (provider: LoginProvider) => {
     setAuthPending(provider)
     setLoginError(false)
-    void startOAuth(client.auth, sessionStorage, window.location.origin, { kind: 'login', provider })
-      .then((url) => window.location.assign(url)).catch(() => {
+    void startOAuth(client.auth, flowStorage, window.location.origin, { kind: 'login', provider }, desktop ? desktopCallback : undefined)
+      .then(openAuthUrl).catch(() => {
         setLoginError(true)
         setAuthPending(null)
       })
