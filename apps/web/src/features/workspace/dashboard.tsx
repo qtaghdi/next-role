@@ -1,5 +1,5 @@
 import { getScheduleRange, ScheduleCalendar } from '@oddmash/ui/schedule-calendar'
-import type { ScheduleCalendarLabels, ScheduleView } from '@oddmash/ui/schedule-calendar'
+import type { ScheduleCalendarLabels } from '@oddmash/ui/schedule-calendar'
 import { ArrowUpRight, ChartPie, Clock3, FileText, ListFilter, Phone, Terminal, Timer, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -11,7 +11,7 @@ import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentati
 import { OutcomeRing, decidedOutcome } from './outcome-ring'
 
 const scheduleLabels: ScheduleCalendarLabels = {
-  day: '일', week: '주', month: '월', agenda: '목록', previous: '이전 기간', next: '다음 기간',
+  day: '일', week: '주', month: '월', agenda: '목록', previous: '이전 달', next: '다음 달',
   today: '오늘로', view: '캘린더 보기', empty: '일정 없음', openDay: '일간 보기', nextEvent: '다음 일정',
   eventCount: (count) => `일정 ${count}건`,
 }
@@ -37,15 +37,14 @@ const eventTime = (event: ScheduleEvent) => {
 
 export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   const [date,setDate] = useState(today)
-  const [view,setView] = useState<ScheduleView>('month')
-  const range = getScheduleRange(view,date)
+  const range = getScheduleRange('month',date)
   const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end})
   const rows = new Map(query.data?.events.map((row) => [row.event_id,row]))
   return <section className="nr-workspace">
     <PageHeading title="일정" action={<AddApplicationLink />} />
     <div className="nr-calendar">
       <ScheduleCalendar
-        date={date} today={today()} view={view} onDateChange={setDate} onViewChange={setView}
+        date={date} today={today()} view="month" onDateChange={setDate}
         locale="ko-KR" labels={scheduleLabels}
         events={query.data?.events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name })) ?? []}
         status={query.data ? undefined : <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />}
