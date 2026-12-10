@@ -2,23 +2,27 @@ import { Button } from '@oddmash/ui/button'
 import { createClient } from '@supabase/supabase-js'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router'
 import { ApplicationCreate, ApplicationDetails, ApplicationList } from '../features/applications/screens'
 import type { ApplicationGateway } from '../features/applications/model'
 import { createDemoGateway, createGateway, ownerAccess } from '../platform/gateway'
+import { finishOAuth, gitHubMode, hasGitHubIdentity, startOAuth } from '../platform/oauth'
+import type { LoginProvider } from '../platform/oauth'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const config = {
   url: import.meta.env.VITE_SUPABASE_URL,
   key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
 }
+const github = gitHubMode(import.meta.env.VITE_GITHUB_AUTH_MODE)
 const demo = import.meta.env.DEV && import.meta.env.MODE === 'demo'
 const supabase = !demo && config.url && config.key
   ? createClient(config.url, config.key, { auth: { flowType: 'pkce', detectSessionInUrl: false } })
   : null
 
-const Shell = ({ banner, signOut }: { banner?: string; signOut?: () => Promise<void> }) => {
+const Shell = ({ banner, signOut, settings }: { banner?: string; signOut?: () => Promise<void>; settings?: boolean }) => {
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [signOutError, setSignOutError] = useState(false)
   useEffect(() => { document.documentElement.dataset.omTheme = dark ? 'dark' : 'light' }, [dark])
@@ -27,6 +31,7 @@ const Shell = ({ banner, signOut }: { banner?: string; signOut?: () => Promise<v
       <header className="border-b border-neutral-500/30">
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-5 py-3" aria-label="주 메뉴">
           <Link className="me-auto text-lg font-semibold no-underline" to="/applications">Next Role</Link>
+          {settings && <Link to="/settings" className="underline underline-offset-4">설정</Link>}
           <Button aria-pressed={dark} onClick={() => setDark(!dark)}>어두운 테마</Button>
           {signOut && <Button onClick={() => {
             setSignOutError(false)
@@ -43,15 +48,16 @@ const Shell = ({ banner, signOut }: { banner?: string; signOut?: () => Promise<v
   )
 }
 
-const ApplicationRoutes = ({ gateway, demoBanner, signOut }: {
-  gateway: ApplicationGateway; demoBanner?: string; signOut?: () => Promise<void>
+const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings }: {
+  gateway: ApplicationGateway; demoBanner?: string; signOut?: () => Promise<void>; settings?: ReactNode
 }) => (
   <Routes>
-    <Route element={<Shell banner={demoBanner} signOut={signOut} />}>
+    <Route element={<Shell banner={demoBanner} signOut={signOut} settings={Boolean(settings)} />}>
       <Route path="/" element={<Navigate to="/applications" replace />} />
       <Route path="/applications" element={<ApplicationList gateway={gateway} />} />
       <Route path="/applications/new" element={<ApplicationCreate gateway={gateway} />} />
       <Route path="/applications/:id" element={<ApplicationDetails gateway={gateway} />} />
+      {settings && <Route path="/settings" element={settings} />}
       <Route path="*" element={<Navigate to="/applications" replace />} />
     </Route>
   </Routes>
@@ -59,7 +65,42 @@ const ApplicationRoutes = ({ gateway, demoBanner, signOut }: {
 
 const CenterMessage = ({ text }: { text: string }) => <main className="mx-auto max-w-lg px-5 py-12"><p role="status">{text}</p></main>
 
-const Authorized = ({ client, session }: { client: SupabaseClient; session: Session }) => {
+type LinkNotice = 'linked' | 'link-failed' | null
+
+const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; session: Session; notice: LinkNotice }) => {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState(false)
+  const linked = notice === 'linked' || hasGitHubIdentity(session.user)
+  return (
+    <section className="space-y-5">
+      <h1 className="text-3xl font-semibold">설정</h1>
+      <section className="space-y-3" aria-labelledby="account-heading">
+        <h2 id="account-heading" className="text-lg font-semibold">로그인 방법</h2>
+        {linked ? (
+          <p>{github === 'enabled' ? 'GitHub가 연결되어 있어요.' : 'GitHub 연결 완료. 로그인 화면에서는 아직 Google만 사용할 수 있어요.'}</p>
+        ) : (
+          <>
+            <p>현재 계정에 GitHub를 추가해 같은 지원 기록을 열 수 있어요.</p>
+            <Button disabled={pending} onClick={() => {
+              setPending(true)
+              setError(false)
+              void startOAuth(client.auth, sessionStorage, window.location.origin, {
+                kind: 'link', ownerId: session.user.id,
+              }).then((url) => window.location.assign(url)).catch(() => {
+                setError(true)
+                setPending(false)
+              })
+            }}>{pending ? 'GitHub로 이동 중…' : 'GitHub 연결'}</Button>
+          </>
+        )}
+        {notice === 'linked' && <p role="status">같은 Next Role 계정에 GitHub를 연결했어요.</p>}
+        {(error || notice === 'link-failed') && <p role="alert">GitHub 연결을 완료하지 못했어요. 현재 계정에서 다시 시도하세요.</p>}
+      </section>
+    </section>
+  )
+}
+
+const Authorized = ({ client, session, notice }: { client: SupabaseClient; session: Session; notice: LinkNotice }) => {
   const { isPending, isError, data, refetch } = useQuery({
     queryKey: ['owner-access', session.user.id], queryFn: () => ownerAccess(client),
   })
@@ -74,58 +115,75 @@ const Authorized = ({ client, session }: { client: SupabaseClient; session: Sess
   if (!data) return <Routes><Route element={<Shell signOut={signOut} />}>
     <Route path="*" element={<p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p>} />
   </Route></Routes>
-  return <ApplicationRoutes gateway={createGateway(client)} signOut={signOut} />
+  return <ApplicationRoutes gateway={createGateway(client)} signOut={signOut}
+    settings={github === 'off' ? undefined : <AccountSettings client={client} session={session} notice={notice} />} />
 }
 
 const SignedApp = ({ client }: { client: SupabaseClient }) => {
   const [session, setSession] = useState<Session | null>()
   const [loginError, setLoginError] = useState(false)
-  const [authPending, setAuthPending] = useState(false)
+  const [authPending, setAuthPending] = useState<LoginProvider | null>(null)
+  const [notice, setNotice] = useState<LinkNotice>(null)
+  const previousUser = useRef<string | null>(null)
+  const navigate = useNavigate()
 
   useEffect(() => {
     let active = true
     const isCallback = window.location.pathname === '/auth/callback'
     let resolvingCallback = isCallback
+    const updateSession = (next: Session | null) => {
+      if (!active) return
+      const id = next?.user.id ?? null
+      if (previousUser.current !== id) {
+        queryClient.clear()
+        previousUser.current = id
+        setNotice(null)
+      }
+      setSession(next)
+    }
     const { data: { subscription } } = client.auth.onAuthStateChange((_, next) => {
-      if (resolvingCallback) return
-      if (!next) queryClient.clear()
-      if (active) setSession(next)
+      if (!resolvingCallback) updateSession(next)
     })
     if (isCallback) {
-      const params = new URLSearchParams(window.location.search)
-      const code = params.get('code')
-      const callback = code && !params.has('error')
-        ? client.auth.exchangeCodeForSession(code)
-        : Promise.resolve(null)
-      void callback.then((result) => {
-        if (result?.error || !result?.data.session) throw new Error('OAuth callback failed')
-        if (active) setSession(result.data.session)
-      }).catch(() => {
-        if (active) { setSession(null); setLoginError(true) }
-      }).finally(() => {
-        resolvingCallback = false
-        if (active) window.history.replaceState(null, '', '/')
-      })
+      void finishOAuth(client.auth, sessionStorage, new URLSearchParams(window.location.search))
+        .then(({ session: next, status, destination }) => {
+          if (!active) return
+          updateSession(next)
+          setLoginError(status === 'login-failed')
+          setNotice(status === 'linked' || status === 'link-failed' ? status : null)
+          void navigate(destination, { replace: true })
+        }).catch(() => {
+          if (!active) return
+          updateSession(null)
+          setLoginError(true)
+          void navigate('/applications', { replace: true })
+        }).finally(() => { resolvingCallback = false })
     }
     return () => { active = false; subscription.unsubscribe() }
+    // BrowserRouter updates navigate after a navigation, but each OAuth return is handled once on initial mount.
   }, [client])
 
   if (session === undefined) return <CenterMessage text="로그인 상태를 확인하는 중이에요." />
-  if (session) return <Authorized key={session.user.id} client={client} session={session} />
+  if (session) return <Authorized key={session.user.id} client={client} session={session} notice={notice} />
+  const login = (provider: LoginProvider) => {
+    setAuthPending(provider)
+    setLoginError(false)
+    void startOAuth(client.auth, sessionStorage, window.location.origin, { kind: 'login', provider })
+      .then((url) => window.location.assign(url)).catch(() => {
+        setLoginError(true)
+        setAuthPending(null)
+      })
+  }
   return (
     <main className="mx-auto max-w-lg space-y-5 px-5 py-12">
       <h1 className="text-3xl font-semibold">Next Role</h1>
       <p>내 공고와 지원 기록을 한곳에서 확인하세요.</p>
-      <Button disabled={authPending} onClick={() => {
-        setAuthPending(true)
-        setLoginError(false)
-        void client.auth.signInWithOAuth({
-          provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback` },
-        }).then(({ error }) => { if (error) throw error }).catch(() => {
-          setLoginError(true)
-          setAuthPending(false)
-        })
-      }}>Google로 로그인</Button>
+      <div className="flex flex-wrap gap-3">
+        <Button disabled={authPending !== null} onClick={() => login('google')}>{authPending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}</Button>
+        {github === 'enabled' && <Button disabled={authPending !== null} onClick={() => login('github')}>
+          {authPending === 'github' ? 'GitHub로 이동 중…' : 'GitHub로 계속하기'}
+        </Button>}
+      </div>
       {loginError && <p role="alert">로그인하지 못했어요. 다시 시도하세요.</p>}
     </main>
   )

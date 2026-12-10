@@ -8,7 +8,7 @@ Vercel Hobby에 Vite 정적 웹만 올린다. 개인 채용 관리용 비상업�
 | --- | --- |
 | Git | 개인 비공개 qtaghdi/next-role, 운영 브랜치 main, Vercel Hobby 소유자와 GitHub 연결 확인 |
 | Vercel | Vite preset, 프로젝트 루트 apps/web, 출력 dist, 설치는 pnpm lockfile, 워크스페이스 빌드 스크립트 사용 |
-| 웹 라우팅 | 앱 경로와 /auth/callback을 index.html로 처리, 정적 자산은 실제 파일로 응답. 직접 URL 접속과 리로드 확인 |
+| 웹 라우팅 | 앱 경로, /settings와 /auth/callback을 index.html로 처리, 정적 자산은 실제 파일로 응답. 직접 URL 접속과 리로드 확인 |
 | 공개 환경 변수 | VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY. 앱 버전에 포함 가능한 공개 설정만 |
 | 운영 로그인 | 고정 HTTPS origin + /auth/callback, 정확한 데스크톱 deep link. Vercel 임시 URL 와일드카드 금지 |
 | 프리뷰 | 기본 mock 데이터 또는 사용 승인된 별도 테스트 프로젝트. 운영 토큰·데이터를 preview에 주지 않는다. |
@@ -24,6 +24,16 @@ Hobby의 비공개 Git 저장소에는 배포 커밋 작성자와 Hobby 소유�
 4. Mac과 Windows 설치본에서 같은 소유자·같은 공고, 앱 종료 상태에서 로그인 callback, 웹 새로고침 후 최신 상태를 확인한다. 아이폰 Safari에서 밀도와 로그인 세션을 확인한다.
 5. 테스트 이관·복구 후에만 실제 Notion 이관을 실행한다. Vercel 이전 빌드로 롤백해도 DB 스키마는 되돌아가지 않는다. 호환되는 추가형 migration으로 순차 적용하고, 기존 릴리스와 호환되지 않는 변경은 백업과 복구 계획을 먼저 작성한다.
 
+## GitHub 로그인 활성화
+
+1. **off**가 기본값이다. 첫 Google 로그인과 단일 소유자 UUID 등록부터 검증한다. 공개 빌드에 OAuth 비밀값이나 서비스 키를 넣지 않는다.
+2. GitHub에 OAuth App을 준비하고, Authorization callback URL은 Supabase Auth가 표시하는 주소로 등록한다. Supabase에 provider를 설정하고 수동 Identity Linking을 활성화한다. 테스트·운영 OAuth 설정을 섞지 않는다. 연결하려는 GitHub가 이미 별도 Supabase 계정에 붙어 있다면 앱 기록을 합치거나 소유자를 교체하지 말고 연결 설정과 기존 계정을 먼저 확인한다.
+3. Vercel 공개 설정 `VITE_GITHUB_AUTH_MODE=link`로 웹 빌드를 활성화한다. 현재 소유자가 **설정 → GitHub 연결**을 진행한다. 복귀 후 Supabase Auth의 기존 사용자 UUID에 GitHub identity가 붙었는지 확인한다. 취소가 기존 Google 세션에 영향을 주지 않고, 연결 결과가 다른 UUID면 성공으로 처리되지 않는지 확인한다.
+4. 같은 UUID가 확인되면 `VITE_GITHUB_AUTH_MODE=enabled`로 두 번째 로그인 버튼을 노출한다. Google과 GitHub에서 각각 로그아웃 후 재로그인하고 기존 합성 공고를 확인한다. 타 사용자에게 차단이 유지되어야 한다. UI의 이 설정은 출시 상태만 제어하며, 데이터 권한은 기존 owner RLS가 결정한다.
+5. 회귀가 있으면 `link` 또는 `off`로 되돌린다. 로그인 버튼을 숨기는 것과 GitHub provider의 서버 비활성화는 별개다. 운영 OAuth나 Vercel 설정은 승인된 환경에서만 바꾼다.
+
+공식 참고. [Supabase GitHub OAuth](https://supabase.com/docs/guides/auth/social-login/auth-github), [Identity Linking](https://supabase.com/docs/guides/auth/auth-identity-linking).
+
 ## 비용과 일시정지
 
 Supabase Free 공식 기준 DB 500 MB, 파일 1 GB이며 자동 DB 백업은 포함되지 않는다. 사용량은 파일을 중심으로 가끔 점검하고 무료 한도에 가까워지면 먼저 불필요한 파일 정리와 내보내기를 고려한다. 한도나 요금은 출시 시 다시 확인한다. 별도 요청 없이 유료 업그레이드하지 않는다.
@@ -34,7 +44,7 @@ Supabase Free 공식 기준 DB 500 MB, 파일 1 GB이며 자동 DB 백업은 포
 
 - 정기 및 이관 전, 운영자 환경에서 승인한 프로젝트의 앱 데이터만 논리 export한다. Supabase CLI db dump 또는 프로젝트의 제품 테이블을 대상으로 한 전용 export와 분리된 Storage 다운로드를 사용한다. pg_dump/CLI 덤프는 Storage의 실제 PDF 바이트를 포함하지 않는다.
 - 잠깐 쓰기가 없는 시간을 정해 스키마/레코드 스냅샷과 확정된 immutable 객체의 목록을 캡처한다. manifest에 포맷, 스키마 버전, 대상 구분용 ID, export 시각, 테이블/파일 수, 객체 SHA-256과 길이를 넣는다. 스냅샷 이후의 신규 객체는 다음 백업에 포함한다. 실패한 객체가 있으면 완전한 백업으로 표시하지 않는다.
-- 관리형 auth 스키마, 사용자 비밀번호, Google OAuth secret, 세션 키를 복사하지 않는다. 암호화 백업은 사용자 로컬 또는 별도의 비공개 저장소에 보관한다. Git, Vercel 정적 파일, 공개 아티팩트·로그에는 백업과 실데이터를 올리지 않는다.
+- 관리형 auth 스키마, 사용자 비밀번호, Google·GitHub OAuth secret, 세션 키를 복사하지 않는다. 암호화 백업은 사용자 로컬 또는 별도의 비공개 저장소에 보관한다. Git, Vercel 정적 파일, 공개 아티팩트·로그에는 백업과 실데이터를 올리지 않는다.
 - 복원은 운영 DB에 바로 덮지 않는다. 별도 Supabase 프로젝트나 로컬 테스트 대상으로 SQL 스키마/migration과 잠긴 RLS를 먼저 설치하고, 소유자 UUID를 새 대상에서 재확인한 뒤 참조를 일관되게 매핑한다. 앱 레코드와 Storage 파일을 복구하고 소유자/타 계정 권한·표본 PDF 해시·통계 수를 대조한 뒤 운영 전환을 결정한다. 대상 ref와 manifest 불일치, 스키마 미지원, 누락 파일이면 중단한다.
 
 공식 참고. [Vercel Hobby](https://vercel.com/docs/plans/hobby), [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite), [비공개 Git 연결](https://vercel.com/docs/deployments/troubleshoot-project-collaboration), [Supabase 요금](https://supabase.com/pricing), [프로젝트 일시정지](https://supabase.com/docs/guides/platform/free-project-pausing), [Supabase 백업](https://supabase.com/docs/guides/platform/backups).

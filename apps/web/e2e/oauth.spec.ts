@@ -1,0 +1,65 @@
+import { expect, test } from '@playwright/test'
+
+test('links GitHub for the existing owner and exposes login only in enabled mode', async ({ page, baseURL }, info) => {
+  const enabled = info.project.name === 'enabled'
+  const ownerId = '9c5fa8ac-fb98-48f7-b214-056d2a969aaf'
+  const rowId = '58f82149-1516-4801-bab1-a59ec4c4c451'
+  const started: string[] = []
+  let linked = false
+  const user = () => ({
+    id: ownerId,
+    aud: 'authenticated',
+    app_metadata: {},
+    user_metadata: {},
+    created_at: '2026-12-10T00:00:00Z',
+    identities: [{ provider: 'google' }, ...(linked ? [{ provider: 'github' }] : [])],
+  })
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ownerId, exp: Math.floor(Date.now() / 1000) + 3600 })}.synthetic`
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+
+  await page.route('https://next-role-auth.invalid/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (url.pathname === '/auth/v1/authorize') {
+      const provider = url.searchParams.get('provider')
+      started.push(provider ?? 'missing-provider')
+      return route.fulfill({ status: 302, headers: { location: `${baseURL}/auth/callback?code=${provider}-login` } })
+    }
+    if (url.pathname === '/auth/v1/user/identities/authorize') {
+      expect(url.searchParams.get('provider')).toBe('github')
+      expect(request.headers().authorization).toBe(`Bearer ${token}`)
+      return route.fulfill({ headers: cors, json: { url: `${baseURL}/auth/callback?code=github-link` } })
+    }
+    if (url.pathname === '/auth/v1/token') {
+      const { auth_code } = request.postDataJSON()
+      if (auth_code === 'github-link') linked = true
+      return route.fulfill({ headers: cors, json: { access_token: token, refresh_token: 'synthetic-token', expires_in: 3600, token_type: 'bearer', user: user() } })
+    }
+    if (url.pathname === '/auth/v1/user') return route.fulfill({ headers: cors, json: user() })
+    if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors })
+    if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
+    if (url.pathname === '/rest/v1/rpc/application_list') return route.fulfill({ headers: cors, json: [{
+      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, created_at: '2026-12-10T00:00:00Z', revision: 1,
+    }] })
+    return route.fulfill({ status: 404, headers: cors, json: { message: 'Unhandled synthetic endpoint' } })
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Google로 계속하기' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'GitHub로 계속하기' })).toHaveCount(enabled ? 1 : 0)
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click()
+  await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+  await page.getByRole('link', { name: '설정' }).click()
+  await page.getByRole('button', { name: 'GitHub 연결' }).click()
+  await expect(page.getByRole('status')).toHaveText('같은 Next Role 계정에 GitHub를 연결했어요.')
+  await expect(page).toHaveURL(/\/settings$/)
+  await page.getByRole('button', { name: '로그아웃' }).click()
+  await expect(page.getByRole('button', { name: 'Google로 계속하기' })).toBeVisible()
+  if (enabled) {
+    await page.getByRole('button', { name: 'GitHub로 계속하기' }).click()
+    await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+  }
+  expect(started).toEqual(enabled ? ['google', 'github'] : ['google'])
+})
