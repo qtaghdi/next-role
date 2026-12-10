@@ -23,7 +23,7 @@ beforeAll(async () => {
     create table auth.users(id uuid primary key);
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    grant usage on schema auth to anon, authenticated;
+    revoke all on schema auth from public, anon, authenticated;
   `)
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210000000_create_applications.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])

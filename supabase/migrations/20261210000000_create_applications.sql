@@ -11,6 +11,13 @@ language sql stable security definer set search_path = ''
 as $$
   select exists (select 1 from private.app_owners where auth_user_id = auth.uid());
 $$;
+-- The application writer must not depend on grants to the managed auth schema.
+create function private.request_user_id() returns uuid
+language sql stable security definer set search_path = ''
+as $$ select auth.uid(); $$;
+revoke all on function private.request_user_id() from public, anon, authenticated;
+grant execute on function private.request_user_id() to authenticated;
+
 revoke all on function private.is_app_owner() from public, anon, authenticated;
 grant execute on function private.is_app_owner() to authenticated;
 
@@ -66,11 +73,11 @@ revoke all on public.companies, public.applications, public.checklist_items from
 grant select on public.companies, public.applications, public.checklist_items to authenticated;
 
 create policy company_read on public.companies for select to authenticated
-  using (owner_id = (select auth.uid()) and (select private.is_app_owner()));
+  using (owner_id = (select private.request_user_id()) and (select private.is_app_owner()));
 create policy application_read on public.applications for select to authenticated
-  using (owner_id = (select auth.uid()) and (select private.is_app_owner()));
+  using (owner_id = (select private.request_user_id()) and (select private.is_app_owner()));
 create policy checklist_read on public.checklist_items for select to authenticated
-  using (owner_id = (select auth.uid()) and (select private.is_app_owner()));
+  using (owner_id = (select private.request_user_id()) and (select private.is_app_owner()));
 
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'next_role_writer') then
@@ -78,18 +85,18 @@ do $$ begin
   end if;
 end $$;
 grant next_role_writer to postgres;
-grant usage on schema public, private, auth to next_role_writer;
-grant execute on function auth.uid(), private.is_app_owner() to next_role_writer;
+grant usage on schema public, private to next_role_writer;
+grant execute on function private.request_user_id(), private.is_app_owner() to next_role_writer;
 grant select, insert on public.companies, public.applications, public.checklist_items, private.mutation_requests to next_role_writer;
 create policy company_write on public.companies for all to next_role_writer
-  using (owner_id = (select auth.uid()) and (select private.is_app_owner()))
-  with check (owner_id = (select auth.uid()) and (select private.is_app_owner()));
+  using (owner_id = (select private.request_user_id()) and (select private.is_app_owner()))
+  with check (owner_id = (select private.request_user_id()) and (select private.is_app_owner()));
 create policy application_write on public.applications for all to next_role_writer
-  using (owner_id = (select auth.uid()) and (select private.is_app_owner()))
-  with check (owner_id = (select auth.uid()) and (select private.is_app_owner()));
+  using (owner_id = (select private.request_user_id()) and (select private.is_app_owner()))
+  with check (owner_id = (select private.request_user_id()) and (select private.is_app_owner()));
 create policy checklist_write on public.checklist_items for all to next_role_writer
-  using (owner_id = (select auth.uid()) and (select private.is_app_owner()))
-  with check (owner_id = (select auth.uid()) and (select private.is_app_owner()));
+  using (owner_id = (select private.request_user_id()) and (select private.is_app_owner()))
+  with check (owner_id = (select private.request_user_id()) and (select private.is_app_owner()));
 
 create function public.application_create(
   request_id uuid, company_name text, title text default null, posting_url text default null
@@ -97,7 +104,7 @@ create function public.application_create(
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  user_id uuid := auth.uid();
+  user_id uuid := private.request_user_id();
   normalized_name text := btrim(company_name);
   normalized_title text := nullif(btrim(title), '');
   normalized_url text := nullif(btrim(posting_url), '');
