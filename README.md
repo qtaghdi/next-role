@@ -2,7 +2,7 @@
 
 공고, 지원 현황, 면접 기록과 제출 자료를 관리하는 개인용 취업 앱. Mac·Windows에서는 Tauri 앱을 기본으로 사용하고, 스마트폰과 브라우저에서는 같은 화면을 Vercel 웹앱으로 연다. React·Oddmash UI·Tailwind 화면과 Supabase의 공용 DB·인증·파일을 함께 사용한다. Notion은 한 번만 이관한다.
 
-현재 저장소는 **개발 착수용 기획과 명세**만 포함한다. 앱 구현, Vercel 배포, Supabase 프로젝트 생성, 실제 Notion 이관은 아직 하지 않았다.
+NR-01 웹에서는 공고 목록·추가·상세를 구현한다. Tauri 패키징, Vercel 운영 배포, 호스팅 Supabase 프로젝트 생성, 실제 Notion 이관은 아직 하지 않았다.
 
 | 문서 | 여기서 결정하는 것 |
 | --- | --- |
@@ -15,3 +15,11 @@
 | [AGENTS.md](AGENTS.md) | 개인 레포 작업 규칙과 개발 지침 |
 
 처음 개발할 때는 [첫 번째 작업](docs/implementation-plan.md#nr-01-공고를-등록하고-다시-찾기)을 실행한다. 실제 공고나 이력서는 Git에 넣지 않는다.
+
+## 로컬 개발
+
+Node 24.14.0과 pnpm 12.14.0으로 `pnpm install --frozen-lockfile`을 실행한다. `pnpm dev:demo`는 합성 전용이며 세션에만 저장한다. 실제 지원 기록을 입력하지 않는다. 정상 앱 빌드에서 데모 경로는 열리지 않는다.
+
+공유 저장 흐름을 확인하려면 Docker에서 `pnpm db:start`를 실행한다. `pnpm test:api`는 전용 localhost 프로젝트의 빈 소유자 테이블에서만 테스트 계정 두 개를 만들고 종료 후 삭제한다. 방화벽 또는 Docker 네트워크 설정으로 개발용 포트를 loopback에만 노출한다. `apps/web/.env.example`를 참고해 로컬 URL과 공개 키만 환경에 넣는다. 웹 Google 로그인은 Google OAuth 설정과 허용 callback, 운영자 UUID 등록이 필요한 별도 검증 대상이다.
+
+정적 검사와 테스트는 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, `pnpm build:web`로 실행한다. PGlite 테스트는 SQL/RLS를 검증하며 로컬 Auth/PostgREST는 `pnpm test:api`로 따로 검증한다. 브라우저는 Chromium 설치 후 `pnpm test:e2e`를 실행한다.

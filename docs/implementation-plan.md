@@ -1,6 +1,6 @@
 # 구현 계획
 
-기획 문서다. 아래 앱, CLI, 검증 명령, 원격 환경은 아직 만들어지지 않았다. 날짜·상태·통계 기준은 [데이터 모델](data-model.md), 배포와 복구의 실행 조건은 [배포와 운영](deployment-operations.md)을 따른다.
+NR-01의 웹·SQL·합성 테스트 코드는 먼저 구축한다. 운영 원격 환경, Tauri 앱과 후속 CLI는 아래 순서대로 만든다. 날짜·상태·통계 기준은 [데이터 모델](data-model.md), 배포와 복구의 실행 조건은 [배포와 운영](deployment-operations.md)을 따른다.
 
 ## NR-01 공고를 등록하고 다시 찾기
 
@@ -37,7 +37,7 @@
 | pnpm dev:web / pnpm build:web | Vite 웹 개발 / 정적 웹 빌드 |
 | pnpm dev:desktop / pnpm build:desktop | 동일 웹 소스를 사용한 Tauri 실행 / OS별 설치본 |
 | pnpm lint / pnpm typecheck / pnpm test / pnpm test:e2e | TS 검사, 공유 DTO·UI 검증과 브라우저 시나리오 |
-| supabase start / supabase db reset / supabase test db | 로컬 개발용 스택·migration·SQL 권한/규칙 검사. DB reset은 명시적으로 로컬에서만 실행 |
+| pnpm db:start / pnpm test:integration / pnpm test:api | 로컬 Supabase 스택, PostgreSQL 규칙 검증, Auth·PostgREST를 포함한 로컬 API 검증 |
 | pnpm ops:backup / pnpm ops:restore | 백업과 별도 환경 복원. 대상 확인과 체크섬 검증을 먼저 실행 |
 | pnpm ops:notion -- extract / dry-run / apply / verify | 이관 CLI의 명령 단계. dry-run까지는 운영 쓰기 없음 |
 

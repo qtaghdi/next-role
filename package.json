@@ -1,0 +1,23 @@
+{
+  "name": "next-role",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @next-role/web dev",
+    "dev:demo": "pnpm --filter @next-role/web dev --mode demo",
+    "build:web": "pnpm --filter @next-role/web build",
+    "typecheck": "pnpm --filter @next-role/web typecheck",
+    "test": "pnpm --filter @next-role/web test",
+    "test:integration": "pnpm --filter @next-role/web test:integration",
+    "db:start": "supabase start",
+    "lint": "pnpm --filter @next-role/web lint",
+    "test:e2e": "pnpm --filter @next-role/web test:e2e",
+    "test:api": "bash tools/test-local-api.sh"
+  },
+  "devDependencies": {
+    "supabase": "2.75.0"
+  }
+}
