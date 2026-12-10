@@ -40,8 +40,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname === '/auth/v1/user') return route.fulfill({ headers: cors, json: user() })
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors })
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
-    if (url.pathname === '/rest/v1/rpc/application_list') return route.fulfill({ headers: cors, json: [{
-      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, created_at: '2026-12-10T00:00:00Z', revision: 1,
+    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers: cors, json: [{
+      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role: null,region:null,
+      status:'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
+      notes:null,tags:[],intent:'reviewing',submitted_on:null,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }] })
     return route.fulfill({ status: 404, headers: cors, json: { message: 'Unhandled synthetic endpoint' } })
   })

@@ -19,3 +19,5 @@ test-results/
 *.db-*
 *.log
 target/
+
+/apps/desktop/src-tauri/gen/

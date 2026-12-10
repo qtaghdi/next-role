@@ -1,5 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { zipSync, strToU8 } from 'fflate'
+import { backupManifest } from '../features/workspace/data'
+import { sealBackup } from '../features/workspace/backup-crypto'
 import { expect, it } from 'vitest'
 import { createGateway, ownerAccess } from './gateway'
 
@@ -16,14 +23,23 @@ it('opens the same row through two authenticated API clients and denies an unrel
   const user = () => createClient(API_URL, ANON_KEY, options)
   const db = new Client({ connectionString: DB_URL })
   const ids: string[] = []
+  const files: string[] = []
 
   const cleanup = async () => {
+    if (files.length) await admin.storage.from('next-role-files').remove(files)
     for (const id of ids) {
       for (const statement of [
+        'delete from public.submissions where owner_id = $1',
+        'delete from public.document_versions where owner_id = $1',
+        'delete from public.documents where owner_id = $1',
+        'delete from public.application_outcomes where owner_id = $1',
+        'delete from public.interview_questions where owner_id = $1',
         'delete from private.mutation_requests where owner_id = $1',
         'delete from public.checklist_items where owner_id = $1',
+        'delete from public.stages where owner_id = $1',
         'delete from public.applications where owner_id = $1',
         'delete from public.companies where owner_id = $1',
+        'delete from public.blobs where owner_id = $1',
         'delete from private.app_owners where auth_user_id = $1',
       ]) await db.query(statement, [id])
       const { error } = await admin.auth.admin.deleteUser(id)
@@ -74,6 +90,58 @@ it('opens the same row through two authenticated API clients and denies an unrel
     expect(await createGateway(stranger).get(id)).toBeNull()
     await expect(createGateway(stranger).create(form, crypto.randomUUID())).rejects.toThrow('권한')
     expect((await user().rpc('application_list')).error).not.toBeNull()
+    const saved = await firstClient.rpc('workspace_change',{operation:'edit',application_id:id,expected_revision:1,payload:{company_name:form.companyName,region:'대구광역시'}})
+    expect(saved.error).toBeNull()
+    expect(saved.data).toBe(2)
+    expect((await secondClient.rpc('workspace_detail',{target_id:id})).data).toMatchObject({region:'대구광역시',revision:2})
+    const pdf = '%PDF-1.4\n%%EOF'
+    const asset = (operation: string,payload: object) => firstClient.rpc('workspace_document_change',{operation,payload})
+    const doc = await asset('create_document',{name:'합성 이력서',kind:'resume'})
+    expect(doc.error).toBeNull()
+    const reserve = await asset('reserve',{purpose:'pdf',filename:'synthetic.pdf',size:pdf.length,mime:'application/pdf',sha256:createHash('sha256').update(pdf).digest('hex')})
+    expect(reserve.error).toBeNull()
+    files.push(reserve.data.storage_key)
+    const file = reserve.data.storage_key
+    expect((await stranger.storage.from('next-role-files').upload(file,new TextEncoder().encode(pdf).buffer,{contentType:'application/pdf'})).error).not.toBeNull()
+    expect((await firstClient.storage.from('next-role-files').upload(file,new TextEncoder().encode(pdf).buffer,{contentType:'application/pdf'})).error).toBeNull()
+    const version = await asset('finish_pdf',{document_id:doc.data.id,blob_id:reserve.data.id})
+    expect(version.error).toBeNull()
+    expect((await asset('link',{application_id:id,revision:2,version_id:version.data.id})).error).toBeNull()
+    const downloaded = await secondClient.storage.from('next-role-files').download(file)
+    expect(downloaded.error).toBeNull()
+    expect(await downloaded.data?.text()).toBe(pdf)
+    expect((await stranger.storage.from('next-role-files').download(file)).error).not.toBeNull()
+
+    const exported = await firstClient.rpc('workspace_export')
+    expect(exported.error).toBeNull()
+    const archive = zipSync({
+      'manifest.json':strToU8(JSON.stringify(backupManifest.parse(exported.data))),
+      [`files/${file}`]:strToU8(pdf),
+    })
+    const passphrase = 'synthetic restore password'
+    const tmp = await mkdtemp(join(tmpdir(),'next-role-restore-'))
+    try {
+      const path = join(tmp,'data.nrbackup')
+      await writeFile(path,await sealBackup(new Uint8Array(archive),passphrase),{mode:0o600})
+      const operations = await import(new URL('../../ops/restore-backup.mjs',import.meta.url).href)
+      const backup = await operations.readBackup(path,passphrase)
+      // The CLI refuses a non-empty target. Recreate the disposable owner with a new UUID.
+      await expect(operations.restoreLocal(backup,process.env,owner.id)).rejects.toThrow('비어 있지')
+      await cleanup()
+      ids.splice(0)
+      files.splice(0)
+      const restoredOwner = await provision()
+      await db.query('insert into private.app_owners(auth_user_id) values ($1)', [restoredOwner.id])
+      await operations.restoreLocal(backup,process.env,restoredOwner.id)
+      const restoredKey = `${restoredOwner.id}/${reserve.data.id}`
+      files.push(restoredKey)
+      await operations.verifyLocal(backup,process.env,restoredOwner.id)
+      const restoredClient = await claim(restoredOwner)
+      expect((await restoredClient.rpc('workspace_detail',{target_id:id})).data).toMatchObject({region:'대구광역시'})
+      expect(await (await restoredClient.storage.from('next-role-files').download(restoredKey)).data?.text()).toBe(pdf)
+    } finally {
+      await rm(tmp,{recursive:true,force:true})
+    }
   } finally {
     try {
       await cleanup()
@@ -81,4 +149,4 @@ it('opens the same row through two authenticated API clients and denies an unrel
       await db.end()
     }
   }
-}, 25_000)
+}, 45_000)

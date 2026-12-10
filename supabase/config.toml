@@ -22,7 +22,8 @@ enabled = false
 enabled = false
 
 [storage]
-enabled = false
+enabled = true
+file_size_limit = "25MiB"
 
 [analytics]
 enabled = false
