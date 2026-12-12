@@ -7,8 +7,9 @@ import { Select } from '@oddmash/ui/select'
 import { Input } from '@oddmash/ui/input'
 import { Textarea } from '@oddmash/ui/textarea'
 import { ChevronRight } from 'lucide-react'
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
+import { useDraftGuard } from '../../app/leave-guard'
 
 export const ErrorMessage = ({ error }: { error: unknown }) => error
   ? <Alert tone="danger" role="alert">{error instanceof Error ? error.message : '작업에 실패했어요.'}</Alert> : null
@@ -43,13 +44,32 @@ export const StableButtonLabel = ({ pending, text, pendingText = '저장 중…'
   <span>{pending ? pendingText : text}</span>
 </span>
 
+const formSnapshot = (data: FormData) => JSON.stringify(Array.from(data,([name,value]) =>
+  [name,typeof value === 'string' ? value : value.name ? [value.name,value.size,value.type,value.lastModified] : null]))
+
 export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', after }: {
-  children: ReactNode; pending: boolean; error?: unknown; onSubmit: (form: FormData) => void; text?: string; after?: ReactNode
-}) => <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)) }}>
+  children: ReactNode; pending: boolean; error?: unknown; onSubmit: (form: FormData) => Promise<unknown>; text?: string; after?: ReactNode
+}) => {
+  const form = useRef<HTMLFormElement>(null)
+  const baseline = useRef<string | null>(null)
+  const [dirty,setDirty] = useState(false)
+  useDraftGuard(dirty)
+  useLayoutEffect(() => {
+    if (!pending && !dirty && form.current) baseline.current = formSnapshot(new FormData(form.current))
+  })
+  return <form ref={form} className="space-y-3"
+    onChange={(event) => setDirty(formSnapshot(new FormData(event.currentTarget)) !== baseline.current)}
+    onSubmit={(event) => {
+      event.preventDefault()
+      if (pending) return
+      const data = new FormData(event.currentTarget)
+      void onSubmit(data).then(() => setDirty(false)).catch(() => { /* The mutation renders the error. */ })
+    }}>
   <fieldset disabled={pending} className="min-w-0 space-y-3 border-0 p-0">{children}</fieldset>
   <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending}><StableButtonLabel pending={pending} text={text} /></Button>{after}</div>
   <ErrorMessage error={error} />
 </form>
+}
 
 export const Fold = ({ title, children }: { title: string; children: ReactNode }) =>
   <Accordion className="nr-fold" data-om-motion="none"
@@ -57,8 +77,8 @@ export const Fold = ({ title, children }: { title: string; children: ReactNode }
     {children}
   </Accordion>
 
-export const ConfirmDelete = ({ label, title, detail, disabled, onConfirm }: {
-  label: string; title: string; detail: string; disabled?: boolean; onConfirm: () => void
+export const ConfirmAction = ({ label, title, detail, confirmLabel, disabled, onConfirm }: {
+  label: string; title: string; detail: string; confirmLabel: string; disabled?: boolean; onConfirm: () => void
 }) => <Dialog>
   <DialogTrigger asChild><Button size="sm" variant="ghost" disabled={disabled}>{label}</Button></DialogTrigger>
   <DialogContent role="alertdialog" className="space-y-4">
@@ -68,7 +88,10 @@ export const ConfirmDelete = ({ label, title, detail, disabled, onConfirm }: {
     </div>
     <div className="flex flex-wrap justify-end gap-2">
       <DialogClose asChild><Button size="sm" variant="secondary">취소</Button></DialogClose>
-      <DialogClose asChild><Button size="sm" onClick={onConfirm}>삭제</Button></DialogClose>
+      <DialogClose asChild><Button size="sm" onClick={onConfirm}>{confirmLabel}</Button></DialogClose>
     </div>
   </DialogContent>
 </Dialog>
+
+export const ConfirmDelete = (props: Omit<ComponentProps<typeof ConfirmAction>,'confirmLabel'>) =>
+  <ConfirmAction {...props} confirmLabel="삭제" />

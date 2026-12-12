@@ -6,6 +6,7 @@ import { useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router'
 import { z } from 'zod'
+import { useDraftGuard } from '../../app/leave-guard'
 import { applicationFormSchema } from './model'
 import type { ApplicationForm, ApplicationGateway } from './model'
 import { StableButtonLabel } from '../workspace/controls'
@@ -45,11 +46,12 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
   const queryClient = useQueryClient()
   const pendingRequest = useRef<{ fingerprint: string; id: string } | null>(null)
   const {
-    register, handleSubmit, formState: { errors, isSubmitting },
+    register, handleSubmit, formState: { errors, isDirty, isSubmitting },
   } = useForm<ApplicationForm>({
     resolver: zodResolver(applicationFormSchema),
     defaultValues: { companyName: '', title: '', postingUrl: '' },
   })
+  const markDraft = useDraftGuard(isDirty)
   const mutation = useMutation({
     mutationFn: (input: ApplicationForm) => {
       const fingerprint = JSON.stringify(input)
@@ -58,9 +60,8 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
       }
       return gateway.create(input, pendingRequest.current.id)
     },
-    onSuccess: (id) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: listKey })
-      void navigate(`/applications/${id}`, { state:{ listSearch } })
     },
   })
 
@@ -69,21 +70,25 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
       <ApplicationBreadcrumb current="공고 추가" />
       <PageHeading title="공고 추가" />
       <form className="nr-application-create-form" noValidate onSubmit={handleSubmit(async (values) => {
-        try { await mutation.mutateAsync(values) } catch { /* Error is rendered below. */ }
+        try {
+          const id = await mutation.mutateAsync(values)
+          markDraft(false)
+          void navigate(`/applications/${id}`, { state:{ listSearch } })
+        } catch { /* Error is rendered below. */ }
       })}>
         <div className="nr-application-create-field">
           <label htmlFor="company-name">회사명<small aria-hidden="true">필수</small></label>
-          <Input id="company-name" required {...register('companyName')} aria-invalid={Boolean(errors.companyName)} aria-describedby={errors.companyName ? 'company-error' : undefined} />
+          <Input id="company-name" required disabled={isSubmitting} {...register('companyName')} aria-invalid={Boolean(errors.companyName)} aria-describedby={errors.companyName ? 'company-error' : undefined} />
           {errors.companyName && <p id="company-error" role="alert">{errors.companyName.message}</p>}
         </div>
         <div className="nr-application-create-field">
           <label htmlFor="posting-title">공고명</label>
-          <Input id="posting-title" {...register('title')} aria-invalid={Boolean(errors.title)} aria-describedby={errors.title ? 'title-error' : undefined} />
+          <Input id="posting-title" disabled={isSubmitting} {...register('title')} aria-invalid={Boolean(errors.title)} aria-describedby={errors.title ? 'title-error' : undefined} />
           {errors.title && <p id="title-error" role="alert">{errors.title.message}</p>}
         </div>
         <div className="nr-application-create-field">
           <label htmlFor="posting-url">공고 링크</label>
-          <Input id="posting-url" type="url" {...register('postingUrl')} aria-invalid={Boolean(errors.postingUrl)} aria-describedby={errors.postingUrl ? 'url-error' : undefined} />
+          <Input id="posting-url" type="url" disabled={isSubmitting} {...register('postingUrl')} aria-invalid={Boolean(errors.postingUrl)} aria-describedby={errors.postingUrl ? 'url-error' : undefined} />
           {errors.postingUrl && <p id="url-error" role="alert">{errors.postingUrl.message}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-3">

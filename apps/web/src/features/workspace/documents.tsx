@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { useDraftGuard } from '../../app/leave-guard'
 import { desktop } from '../../platform/desktop'
 import { Download, ExternalLink, Files, FolderOpen, ImageOff, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
@@ -10,7 +11,7 @@ import { z } from 'zod'
 import { bucket, documentChange, documents, documentKinds, label, readText, readNullable, rpc, safeUrl, selection,
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
-import { Choice, ErrorMessage, Field, Fold, QueryMessage, SaveForm, StableButtonLabel } from './controls'
+import { Choice, ConfirmAction, ErrorMessage, Field, Fold, QueryMessage, SaveForm, StableButtonLabel } from './controls'
 import { Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
@@ -87,10 +88,10 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
       external_url:safeUrl(readText(form,'url')),commit_sha:readNullable(form,'sha') })
   })
   return <div className="max-w-sm space-y-1">
-    <Fold title="PDF 버전 추가"><SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSubmit={(form) => file.mutate(form)}>
+    <Fold title="PDF 버전 추가"><SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSubmit={(form) => file.mutateAsync(form)}>
       <Field name="file" label="PDF 파일" type="file" accept="application/pdf,.pdf" required /><Field name="label" label="버전 메모" />
     </SaveForm></Fold>
-    <Fold title="링크 버전 추가"><SaveForm pending={link.isPending} error={link.error} text="버전 등록" onSubmit={(form) => link.mutate(form)}>
+    <Fold title="링크 버전 추가"><SaveForm pending={link.isPending} error={link.error} text="버전 등록" onSubmit={(form) => link.mutateAsync(form)}>
       <Field name="url" label="포트폴리오 링크" type="url" required /><Field name="sha" label="공개 커밋 SHA (선택)" />
       <Field name="label" label="버전 메모" />
     </SaveForm></Fold>
@@ -122,7 +123,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
         </div>
       </article>
     })}
-    <div className="max-w-sm"><Fold title="자료 추가"><SaveForm pending={mutation.isPending} error={mutation.error} text="자료 등록" onSubmit={(form) => mutation.mutate(form)}>
+    <div className="max-w-sm"><Fold title="자료 추가"><SaveForm pending={mutation.isPending} error={mutation.error} text="자료 등록" onSubmit={(form) => mutation.mutateAsync(form)}>
       <Field name="name" label="자료 이름" required maxLength={160} />
       <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
     </SaveForm></Fold></div>
@@ -142,9 +143,10 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
     {query.isSuccess && !attached.size && <p>연결한 제출본이 없어요.</p>}
     {data?.versions.filter((entry) => attached.has(entry.id)).map((entry) => <div key={entry.id} className="space-y-2">
       <p>{describe(entry)}</p><VersionOpen client={client} version={entry} />
-      <Button disabled={mutate.isPending} onClick={() => mutate.mutate({operation:'unlink',versionId:entry.id})}>연결 해제</Button>
+      <ConfirmAction label="연결 해제" title="제출본 연결을 해제할까요?" detail={describe(entry)} confirmLabel="연결 해제"
+        disabled={mutate.isPending} onConfirm={() => mutate.mutate({operation:'unlink',versionId:entry.id})} />
     </div>)}
-    {available.length > 0 && <SaveForm pending={mutate.isPending} text="제출본 연결" onSubmit={(form) => mutate.mutate({operation:'link',versionId:readText(form,'version')})}>
+    {available.length > 0 && <SaveForm pending={mutate.isPending} text="제출본 연결" onSubmit={(form) => mutate.mutateAsync({operation:'link',versionId:readText(form,'version')})}>
       <Choice name="version" label="기존 자료 버전" options={available.map((v) => [v.id,describe(v)])} />
     </SaveForm>}
     <ErrorMessage error={mutate.error} />
@@ -188,6 +190,7 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
   const [image,setImage] = useState<LogoImage | null>(null)
   const [open,setOpen] = useState(false)
   const [change,setChange] = useState<LogoChange | null>(null)
+  useDraftGuard(change !== null)
   const [fileError,setFileError] = useState<Error | null>(null)
   const [notice,setNotice] = useState('')
   const fileHelpId = useId()

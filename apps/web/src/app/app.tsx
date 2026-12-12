@@ -5,7 +5,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router'
+import { createBrowserRouter, Link, NavLink, Navigate, Outlet, Route, RouterProvider, Routes, useNavigate } from 'react-router'
 import { ApplicationCreate, ApplicationDetails, ApplicationList } from '../features/applications/screens'
 import type { ApplicationGateway } from '../features/applications/model'
 import { createDemoGateway, createGateway, ownerAccess } from '../platform/gateway'
@@ -18,6 +18,7 @@ import { StableButtonLabel } from '../features/workspace/controls'
 import { Icon, PageHeading, SectionHeading } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
+import { LeaveGuard, useLeaveGuard } from './leave-guard'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const config = {
@@ -27,6 +28,7 @@ const config = {
 const flowStorage = desktop ? desktopStorage : sessionStorage
 const github = gitHubMode(import.meta.env.VITE_GITHUB_AUTH_MODE)
 const demo = import.meta.env.DEV && import.meta.env.MODE === 'demo'
+const demoGateway = demo ? createDemoGateway() : null
 const supabase = !demo && config.url && config.key
   ? createClient(config.url, config.key, { auth: { flowType: 'pkce', detectSessionInUrl: false, ...(desktop ? {storage:desktopStorage} : {}) } })
   : null
@@ -39,6 +41,7 @@ const primaryNavigation = [
 ]
 
 const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; signOut?: () => Promise<void>; settings?: boolean; workspace?: boolean }) => {
+  const { requestLogout } = useLeaveGuard()
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [signOutError, setSignOutError] = useState(false)
   useEffect(() => { document.documentElement.dataset.omTheme = dark ? 'dark' : 'light' }, [dark])
@@ -63,8 +66,10 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
             </IconButton>
             {signOut && <IconButton size="sm" className="nr-icon-button" aria-label="로그아웃" title="로그아웃"
               onClick={() => {
-                setSignOutError(false)
-                void signOut().catch(() => setSignOutError(true))
+                requestLogout(() => {
+                  setSignOutError(false)
+                  void signOut().catch(() => setSignOutError(true))
+                })
               }}><Icon icon={LogOut} /></IconButton>}
           </div>
         </div>
@@ -201,8 +206,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
       else stop()
     }).catch(() => { if (active) setLoginError(true) })
     return () => { active = false; subscription.unsubscribe(); stopDesktop?.() }
-    // BrowserRouter updates navigate after a navigation, but each OAuth return is handled once on initial mount.
-  }, [client])
+  }, [client,navigate])
 
   if (session === undefined) return <CenterMessage text="로그인 상태를 확인하는 중이에요." />
   if (session) return <Authorized key={session.user.id} client={client} session={session} notice={notice} />
@@ -231,11 +235,15 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
   )
 }
 
+const router = createBrowserRouter([{ path:'*', element:
+  <LeaveGuard>
+      {demoGateway ? <ApplicationRoutes gateway={demoGateway} demoBanner="합성 데이터 데모 · 실제 지원 기록을 입력하지 마세요." />
+        : supabase ? <SignedApp client={supabase} /> : <CenterMessage text="Supabase 연결 설정이 필요해요." />}
+  </LeaveGuard>,
+}])
+
 export const App = () => (
   <QueryClientProvider client={queryClient}>
-    <BrowserRouter>
-      {demo ? <ApplicationRoutes gateway={createDemoGateway()} demoBanner="합성 데이터 데모 · 실제 지원 기록을 입력하지 마세요." />
-        : supabase ? <SignedApp client={supabase} /> : <CenterMessage text="Supabase 연결 설정이 필요해요." />}
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </QueryClientProvider>
 )

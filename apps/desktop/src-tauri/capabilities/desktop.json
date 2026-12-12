@@ -10,6 +10,7 @@
     "allow-auth-storage-get",
     "allow-auth-storage-set",
     "allow-auth-storage-remove",
-    "allow-save-download"
+    "allow-save-download",
+    "allow-set-leave-guard"
   ]
 }

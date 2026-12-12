@@ -6,6 +6,7 @@ fn main() {
             "auth_storage_set",
             "auth_storage_remove",
             "save_download",
+            "set_leave_guard",
         ]),
     ))
     .expect("failed to build Next Role app manifest");

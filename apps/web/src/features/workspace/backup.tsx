@@ -28,7 +28,7 @@ export const WorkspaceBackup = ({ client }: { client: SupabaseClient }) => {
   return <section className="nr-reading-section">
     <SectionHeading title="데이터 백업" icon={HardDriveDownload} />
     <p className="text-sm text-muted">공고와 첨부 파일을 암호화해서 내보내요. 암호를 잊으면 열 수 없어요.</p>
-    <div className="max-w-sm"><SaveForm pending={exportData.isPending} error={exportData.error} text="암호화 백업 내려받기" onSubmit={(form) => exportData.mutate(form)}>
+    <div className="max-w-sm"><SaveForm pending={exportData.isPending} error={exportData.error} text="암호화 백업 내려받기" onSubmit={(form) => exportData.mutateAsync(form)}>
       <Field label="백업 암호" name="password" type="password" minLength={12} autoComplete="new-password" required />
       <Field label="백업 암호 확인" name="confirm" type="password" minLength={12} autoComplete="new-password" required />
     </SaveForm></div>
