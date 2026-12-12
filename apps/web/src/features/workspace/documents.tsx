@@ -71,6 +71,9 @@ export const VersionOpen = ({ client,version }: ClientProps & { version: Documen
   })
   const link = version.external_url && /^https?:\/\//i.test(version.external_url) ? version.external_url : null
   return <div className="space-y-1">
+    {version.source_markdown && <Fold title="Notion 원문 보기">
+      <pre className="whitespace-pre-wrap break-words font-sans text-sm">{version.source_markdown}</pre>
+    </Fold>}
     {version.storage_key && <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => mutation.mutate()}><Icon icon={Download} /><StableButtonLabel pending={mutation.isPending} text="PDF 내려받기" pendingText="내려받는 중…" /></Button>}
     {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />외부 링크 열기</a>}
     {link && <p className="text-sm opacity-75">외부 링크 내용은 제출 이후 달라질 수 있어요.</p>}
@@ -119,7 +122,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
               </li>)}</ul>}
             </li>
           })}</ul> : <p className="text-sm text-muted">등록한 버전이 없어요.</p>}
-          <NewVersion client={client} documentId={doc.id} />
+          {!versions.some((version) => version.source_markdown) && <NewVersion client={client} documentId={doc.id} />}
         </div>
       </article>
     })}
@@ -136,7 +139,7 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
   const mutate = useWorkspaceMutation(({ operation,versionId }: { operation: 'link'|'unlink'; versionId: string }) =>
     documentChange(client,operation,{application_id:row.id,revision:row.revision,version_id:versionId}))
   const describe = (version: DocumentVersion) => `${data?.documents.find((d) => d.id===version.document_id)?.name ?? '자료'} · v${version.version_no}${version.label ? ` · ${version.label}` : ''}`
-  const available = data?.versions.filter((entry) => !attached.has(entry.id)) ?? []
+  const available = data?.versions.filter((entry) => !entry.source_markdown && !attached.has(entry.id)) ?? []
   return <section className="nr-reading-section">
     <SectionHeading title="제출 자료" icon={Files} />
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />

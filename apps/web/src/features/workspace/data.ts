@@ -44,7 +44,8 @@ const counts = z.object({ passed: positive, failed: positive, pending: positive,
 export const insights = z.object({ overall: counts, stages: z.array(counts.extend({ kind })), missing_dates: positive })
 export const documents = z.object({
   documents: z.array(z.object({ id, name: z.string(), kind: z.string() })),
-  versions: z.array(z.object({ id, document_id: id, version_no: positive, label: nullable, filename: nullable, storage_key: nullable, external_url: nullable, commit_sha: nullable })),
+  versions: z.array(z.object({ id, document_id: id, version_no: positive, label: nullable, filename: nullable, storage_key: nullable, external_url: nullable, commit_sha: nullable,
+    source_markdown: nullable.optional() })),
   submissions: z.array(z.object({ application_id: id, version_id: id, company_name: z.string(), title: nullable })),
 })
 export type Application = z.infer<typeof application>

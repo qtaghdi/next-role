@@ -58,7 +58,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       } })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_documents') {
-      return route.fulfill({ headers:cors, json:{documents:[],versions:[],submissions:[]} })
+      return route.fulfill({ headers:cors, json:{
+        documents:[{id:rowId,name:'합성 Notion 자료',kind:'other'}],
+        versions:[{id:ownerId,document_id:rowId,version_no:1,label:'Notion 원문',filename:null,storage_key:null,external_url:null,
+          commit_sha:null,source_markdown:'# 합성 Notion 원문\n\n<원문 그대로 표시>'}],
+        submissions:[],
+      } })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_insights') {
       insightRequests.push(request.postDataJSON())
@@ -247,6 +252,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page.getByRole('button',{ name:/일정 1건/ })).toBeFocused()
     await expect(page.getByRole('link',{ name:/달력 합성 회사/ })).toHaveAttribute('href',`/applications/${rowId}`)
     await page.getByRole('link',{ name:'제출 자료',exact:true }).click()
+    await page.getByText('Notion 원문 보기',{ exact:true }).click()
+    await expect(page.locator('pre')).toContainText('<원문 그대로 표시>')
     await page.getByText('자료 추가',{ exact:true }).click()
     const documentKind = page.getByRole('combobox',{ name:'자료 종류',exact:true })
     await documentKind.press('ArrowDown')

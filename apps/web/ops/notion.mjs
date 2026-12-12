@@ -64,7 +64,11 @@ export async function extract(config, token) {
   const results = (await pull(config.results_data_source)).filter((entry)=>entry.properties)
     .map((entry)=>({id:entry.id,created_time:entry.created_time,properties:trimProperty(entry)}))
   const supporting = []
-  for (const id of config.supporting_pages) supporting.push({id,blocks:await blocks(api,id)})
+  for (const id of config.supporting_pages) {
+    const page=await api.pages.retrieve({page_id:id})
+    const title=Object.values(page.properties ?? {}).find((item) => item.type==='title')
+    supporting.push({id,title:rich(title?.title),blocks:await blocks(api,id)})
+  }
   return {format:1,extracted_at:new Date().toISOString(),applications,results,supporting}
 }
 export async function prepare(source,config) {
@@ -182,6 +186,21 @@ export async function prepare(source,config) {
       venue:null,join_url:null,notes:[rawResult==='미응시·철회'?rawResult:null,note].filter(Boolean).join('\n')||null,created_at:createdFor(row)})
   }
   plan.application_outcomes.push(...outcomes.values())
+  const archiveIds = new Set()
+  for (const page of source.supporting ?? []) {
+    const sourceId = normalizedId(page.id)
+    if (archiveIds.has(sourceId)) { block.push('DUPLICATE_SOURCE_ARCHIVE_ID'); continue }
+    archiveIds.add(sourceId)
+    const markdown = page.markdown ?? page.blocks?.map((item) =>
+      item.type==='to_do' ? `- [${item.checked?'x':' '}] ${item.text}` : item.text).join('\n')
+    if (!markdown?.trim()) { warnings.push('EMPTY_SOURCE_ARCHIVE'); continue }
+    if (markdown.length > 100000) { block.push('SOURCE_ARCHIVE_LIMIT'); continue }
+    const documentId = uuid(`source-document:${sourceId}`)
+    const created_at = createdFor(page)
+    plan.documents.push({id:documentId,name:page.title?.trim().slice(0,160)||'Notion 참고 자료',kind:'other',created_at})
+    plan.document_versions.push({id:uuid(`source-version:${sourceId}`),document_id:documentId,version_no:1,
+      label:'Notion 원문',blob_id:null,external_url:null,commit_sha:null,source_markdown:markdown,created_at})
+  }
   return {data:plan,files,report:{blocked:block,warnings,applications:plan.applications.length,results:plan.stages.length,files:plan.blobs.length,supporting:source.supporting?.length??0}}
 }
 

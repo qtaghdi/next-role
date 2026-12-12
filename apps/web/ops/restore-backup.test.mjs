@@ -44,7 +44,8 @@ it('imports once and refuses to overwrite unrelated edits or accept changed file
     await db.query('insert into auth.users(id) values ($1)',[owner])
     await db.query('insert into private.app_owners(auth_user_id) values ($1)',[owner])
     const source = {format:1,extracted_at:'2026-12-12T00:00:00Z',
-      applications:[{id:crypto.randomUUID(),properties:{회사명:{type:'title',title:[{plain_text:'합성 회사'}]}}}],results:[]}
+      applications:[{id:crypto.randomUUID(),properties:{회사명:{type:'title',title:[{plain_text:'합성 회사'}]}}}],results:[],
+      supporting:[{id:crypto.randomUUID(),title:'합성 참고 자료',markdown:'# 합성 참고 자료\n\n이관한 원문'}]}
     const backup = await prepare(source,{excluded_pages:[],assets:[]})
     const bytes=Buffer.from('%PDF-synthetic')
     const blobId=crypto.randomUUID()
@@ -66,6 +67,11 @@ it('imports once and refuses to overwrite unrelated edits or accept changed file
     await expect(apply()).resolves.toBe('applied')
     await expect(apply()).resolves.toBe('verified')
     expect(bucket.upload).toHaveBeenCalledTimes(1)
+    const archive = backup.data.document_versions[0]
+    expect((await db.query('select workspace_documents() as data')).rows[0].data.versions)
+      .toMatchObject([{source_markdown:source.supporting[0].markdown}])
+    await expect(db.query('insert into public.submissions(owner_id,application_id,version_id) values ($1,$2,$3)',
+      [owner,backup.data.applications[0].id,archive.id])).rejects.toMatchObject({code:'23514'})
     objects.set(`${owner}/${blobId}`,new Blob(['changed']))
     await expect(apply()).rejects.toThrow('첨부 파일')
     await db.exec("update public.companies set name='사용자가 수정한 합성 회사'")

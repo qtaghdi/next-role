@@ -1,5 +1,7 @@
 # 데이터 모델
 
+Notion 참고 페이지를 이관할 때는 문서 버전의 `source_markdown`에 원문 텍스트를 저장한다. 버전에는 비공개 파일, 외부 링크, 원문 텍스트 중 하나만 존재한다. 원문 텍스트는 기존 소유자 읽기 정책을 따르고 제출본에 연결할 수 없다.
+
 ## 공통
 
 운영 저장소는 Supabase PostgreSQL이다. 키는 Postgres가 생성하는 uuid, 절대 시각은 timestamptz, 날짜만 필요한 값은 date. API에서는 시각을 명시 오프셋이 있는 ISO 8601 문자열, 날짜를 YYYY-MM-DD로 반환한다. 쓰기 대상에 updated_at과 revision(1부터 증가)을 둔다. nullable 필드에 빈 문자열을 저장하지 않는다. 금액은 정수 KRW, 예상 연봉은 아는 하한·상한만 저장하고 최소 0, 둘 다 있으면 하한 ≤ 상한. 한국어 화면은 ko-KR, 일정 기준은 Asia/Seoul 고정이다.

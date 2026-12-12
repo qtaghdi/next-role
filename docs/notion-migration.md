@@ -12,6 +12,8 @@
 
 설정 JSON에 `applications_data_source`, `results_data_source`, 제외할 템플릿의 `excluded_pages`를 넣는다. 보존할 별도 페이지는 `supporting_pages`로 지정한다. 제출 PDF는 먼저 개인 폴더에 확보하고, 필요하면 `assets`에 `page_id`, 원본에 표시된 `name`, 로컬 절대 `path`를 각각 넣는다. 임시 첨부 URL을 커밋하거나 자동 다운로드하지 않는다. CLI는 PDF가 없으면 반입을 차단하며, 공통 사례 및 해석할 수 없는 블록은 원본 스냅샷으로 남긴다. 본문과 전형의 연결 근거가 없는 질문·일정·결과는 임의로 한 전형으로 합치지 않는다.
 
+참고 페이지와 보존용 템플릿의 텍스트는 제출 자료에서 **Notion 원문**으로 읽을 수 있다. Markdown/CSV ZIP 원본은 별도로 보관한다. 원문 버전은 텍스트로 열고, 공고 제출본이나 지원 결과로 집계하지 않는다.
+
 - `pnpm ops:notion extract <설정> <스냅샷>`은 명시적으로 실행할 때만 `NEXT_ROLE_NOTION_READ_TOKEN`을 사용해 읽는다.
 - `pnpm ops:notion dry-run <설정> <스냅샷>`은 네트워크 쓰기 없이 보고서와 검토용 digest를 만든다.
 - `pnpm ops:notion apply <설정> <스냅샷> <소유자 UUID> <digest>`는 일치하는 검사 결과가 있을 때만 빈 로컬 대상에 반입한다.
