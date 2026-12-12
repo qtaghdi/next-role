@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { Client } from 'pg'
 import { strFromU8, unzipSync } from 'fflate'
@@ -42,44 +42,126 @@ export async function restoreLocal(backup, env, owner) {
   if (api.hostname!=='127.0.0.1' || api.port!=='56321' || database.hostname!=='127.0.0.1' || database.port!=='56322') {
     throw new Error('전용 로컬 복원 환경만 사용할 수 있어요.')
   }
-  const db = new Client({connectionString:env.DB_URL})
-  const client = createClient(env.API_URL,env.SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})
+  return restore(backup,new Client({connectionString:env.DB_URL}),storageClient(env.API_URL,env.SERVICE_ROLE_KEY),owner)
+}
+
+const storageClient = (url,key) => createClient(url,key,{
+  auth:{persistSession:false,autoRefreshToken:false},
+  global:{ fetch:(input,init) => fetch(input,{...init,signal:AbortSignal.timeout(30_000)}) },
+}).storage.from('next-role-files')
+
+export function hostedTarget(env, ref) {
+  if (!/^[a-z0-9]{20}$/.test(ref ?? '')) throw new Error('호스팅 프로젝트 ref를 지정하세요.')
+  if (!env.NEXT_ROLE_SUPABASE_DATABASE_URL || !env.NEXT_ROLE_SUPABASE_SERVICE_KEY) {
+    throw new Error('호스팅 DB 연결과 서비스 키를 운영자 환경에 설정하세요.')
+  }
+  const database = new URL(env.NEXT_ROLE_SUPABASE_DATABASE_URL)
+  const direct = database.hostname === `db.${ref}.supabase.co` && database.username === 'postgres'
+  const pooler = /^[a-z0-9-]+\.pooler\.supabase\.com$/.test(database.hostname) && database.username === `postgres.${ref}`
+  if (!['postgres:','postgresql:'].includes(database.protocol) || !(direct || pooler) ||
+      (database.port && database.port !== '5432') || database.pathname !== '/postgres' ||
+      !database.password || database.hash || [...database.searchParams].some(([name,value]) => name !== 'sslmode' || value !== 'verify-full')) {
+    throw new Error('프로젝트 ref와 일치하는 Postgres 직접 연결 또는 세션 풀러 연결이 필요해요.')
+  }
+  database.search = ''
+  return { database:database.href, api:`https://${ref}.supabase.co` }
+}
+
+const targetRows = (backup,table,owner) => backup.data[table].map((row) => ({
+  ...row, owner_id:owner,
+  ...(table==='blobs' ? {storage_key:`${owner}/${row.id}`,state:'complete'} : {}),
+}))
+
+async function assertFiles(backup,bucket,owner) {
+  for (const file of backup.data.blobs) {
+    const found = await bucket.download(`${owner}/${file.id}`)
+    if (found.error || !found.data || found.data.size !== file.size ||
+        createHash('sha256').update(new Uint8Array(await found.data.arrayBuffer())).digest('hex') !== file.sha256) {
+      throw new Error('복원 대상의 첨부 파일을 검증할 수 없어요.')
+    }
+  }
+}
+
+async function assertRows(db,backup,owner) {
+  for (const table of tables) {
+    const {rows:[{identical}]} = await db.query(`
+      with actual as (select to_jsonb(entry) as value from public.${table} as entry),
+           expected as (select to_jsonb(entry) as value from jsonb_populate_recordset(null::public.${table}, $1::jsonb) as entry)
+      select not exists (select value from actual except all select value from expected)
+         and not exists (select value from expected except all select value from actual) as identical
+    `,[JSON.stringify(targetRows(backup,table,owner))])
+    if (!identical) throw new Error('스냅샷과 복원 대상의 기록이 달라요. 기존 기록은 그대로 두고 중단했어요.')
+  }
+}
+
+async function assertHostedSchema(db) {
+  const entries = await readdir(new URL('../../../supabase/migrations/',import.meta.url))
+  const expected = entries.filter((entry) => /^\d{14}_.+\.sql$/.test(entry)).map((entry) => entry.slice(0,14))
+  const {rows} = await db.query('select version from supabase_migrations.schema_migrations')
+  if (!expected.length || expected.some((version) => !rows.some((row) => row.version === version))) {
+    throw new Error('호스팅 대상에 필요한 Next Role 마이그레이션을 먼저 적용하세요.')
+  }
+  const {rowCount} = await db.query("select 1 from storage.buckets where id='next-role-files' and public=false")
+  if (!rowCount) throw new Error('호스팅 대상에 비공개 파일 버킷이 필요해요.')
+}
+
+export async function restoreHosted(backup,env,owner,ref,verifyOnly) {
+  const {database,api} = hostedTarget(env,ref)
+  const caPath = env.NEXT_ROLE_SUPABASE_DATABASE_CA_FILE
+  const db = new Client({
+    connectionString:database, connectionTimeoutMillis:15_000, statement_timeout:60_000,
+    idle_in_transaction_session_timeout:180_000,
+    ssl:{rejectUnauthorized:true,...(caPath ? {ca:await readFile(caPath,'utf8')} : {})},
+  })
+  const bucket = storageClient(api,env.NEXT_ROLE_SUPABASE_SERVICE_KEY)
+  return restore(backup,db,bucket,owner,{hosted:true,verifyOnly})
+}
+
+export async function restore(backup,db,bucket,owner,{hosted=false,verifyOnly=false}={}) {
   const uploaded = []
   let committing = false
   await db.connect()
   try {
     await db.query('begin')
+    if (hosted) await assertHostedSchema(db)
     // Prevent application writes while confirming and filling an empty target.
-    await db.query(`lock table ${tables.map((table)=>'public.'+table).join(',')} in share row exclusive mode`)
+    await db.query(`lock table private.app_owners, ${tables.map((table)=>'public.'+table).join(',')} in share row exclusive mode`)
     const {rowCount} = await db.query('select 1 from private.app_owners where auth_user_id=$1',[z.uuid().parse(owner)])
     if (!rowCount) throw new Error('복원 환경에서 사용할 소유자를 먼저 등록하세요.')
-    for (const table of tables) {
-      const result = await db.query(`select 1 from public.${table} limit 1`)
-      if (result.rowCount) throw new Error('복원 대상이 비어 있지 않아요. 기존 데이터를 덮어쓰지 않아요.')
+    const {rows:[{occupied}]} = await db.query(
+      `select exists (${tables.map((table) => `select 1 from public.${table}`).join(' union all ')}) as occupied`)
+    if (verifyOnly || occupied) {
+      if (!hosted) throw new Error('복원 대상이 비어 있지 않아요. 기존 데이터를 덮어쓰지 않아요.')
+      await assertRows(db,backup,owner)
+      await assertFiles(backup,bucket,owner)
+      await db.query('rollback')
+      return 'verified'
     }
     for (const b of backup.data.blobs) {
       const key = `${owner}/${b.id}`
-      const {error} = await client.storage.from('next-role-files').upload(key,new Uint8Array(backup.files[`files/${b.storage_key}`]).buffer,{contentType:b.mime,upsert:false})
+      const {error} = await bucket.upload(key,new Uint8Array(backup.files[`files/${b.storage_key}`]).buffer,{contentType:b.mime,upsert:false})
       if (error) throw new Error('복원 파일을 업로드할 수 없어요.')
       uploaded.push(key)
     }
     for (const table of tables) {
-      const input = backup.data[table].map((row) => ({
-        ...row, owner_id:owner,
-        ...(table==='companies' ? {logo_blob_id:null} : {}),
-        ...(table==='blobs' ? {storage_key:`${owner}/${row.id}`,state:'complete'} : {}),
-      }))
+      const input = targetRows(backup,table,owner)
+      if (table==='companies') for (const row of input) row.logo_blob_id = null
       await db.query(`insert into public.${table} select * from jsonb_populate_recordset(null::public.${table}, $1::jsonb)`,[JSON.stringify(input)])
     }
     for (const company of backup.data.companies) {
       if (company.logo_blob_id) await db.query('update public.companies set logo_blob_id=$1 where id=$2 and owner_id=$3',[company.logo_blob_id,company.id,owner])
     }
+    if (hosted) {
+      await assertRows(db,backup,owner)
+      await assertFiles(backup,bucket,owner)
+    }
     committing = true
     await db.query('commit')
+    return 'applied'
   } catch (error) {
     await db.query('rollback').catch(() => undefined)
     if (uploaded.length && !committing) {
-      const cleanup = await client.storage.from('next-role-files').remove(uploaded)
+      const cleanup = await bucket.remove(uploaded)
       if (cleanup.error) throw new Error('복원에 실패했고 임시 파일도 모두 정리하지 못했어요.',{cause:error})
     }
     throw error

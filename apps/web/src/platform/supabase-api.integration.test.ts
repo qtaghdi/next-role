@@ -120,11 +120,29 @@ it('opens the same row through two authenticated API clients and denies an unrel
     expect(await downloaded.data?.text()).toBe(pdf)
     expect((await stranger.storage.from('next-role-files').download(file)).error).not.toBeNull()
 
+    const logo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGPQybhDU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAFb1wEzOsupqAAAAAElFTkSuQmCC','base64')
+    const logoHash = createHash('sha256').update(logo).digest('hex')
+    const logoReserve = await asset('reserve',{purpose:'logo',filename:'synthetic-logo.png',size:logo.length,mime:'image/png',sha256:logoHash})
+    expect(logoReserve.error).toBeNull()
+    const logoKey = logoReserve.data.storage_key
+    files.push(logoKey)
+    const logoUpload = new Uint8Array(logo).buffer
+    expect((await stranger.storage.from('next-role-files').upload(logoKey,logoUpload,{contentType:'image/png'})).error).not.toBeNull()
+    expect((await firstClient.storage.from('next-role-files').upload(logoKey,logoUpload,{contentType:'image/png'})).error).toBeNull()
+    expect((await asset('finish_logo',{application_id:id,revision:3,blob_id:logoReserve.data.id})).error).toBeNull()
+    expect((await secondClient.rpc('workspace_logo',{target_id:id})).data).toBe(logoKey)
+    const storedLogo = await secondClient.storage.from('next-role-files').download(logoKey)
+    expect(storedLogo.error).toBeNull()
+    expect(Buffer.from(await storedLogo.data!.arrayBuffer())).toEqual(logo)
+    expect((await stranger.rpc('workspace_logo',{target_id:id})).data).toBeNull()
+    expect((await stranger.storage.from('next-role-files').download(logoKey)).error).not.toBeNull()
+
     const exported = await firstClient.rpc('workspace_export')
     expect(exported.error).toBeNull()
     const archive = zipSync({
       'manifest.json':strToU8(JSON.stringify(backupManifest.parse(exported.data))),
       [`files/${file}`]:strToU8(pdf),
+      [`files/${logoKey}`]:logo,
     })
     const passphrase = 'synthetic restore password'
     const tmp = await mkdtemp(join(tmpdir(),'next-role-restore-'))
@@ -142,11 +160,13 @@ it('opens the same row through two authenticated API clients and denies an unrel
       await db.query('insert into private.app_owners(auth_user_id) values ($1)', [restoredOwner.id])
       await operations.restoreLocal(backup,process.env,restoredOwner.id)
       const restoredKey = `${restoredOwner.id}/${reserve.data.id}`
-      files.push(restoredKey)
+      const restoredLogoKey = `${restoredOwner.id}/${logoReserve.data.id}`
+      files.push(restoredKey,restoredLogoKey)
       await operations.verifyLocal(backup,process.env,restoredOwner.id)
       const restoredClient = await claim(restoredOwner)
       expect((await restoredClient.rpc('workspace_detail',{target_id:id})).data).toMatchObject({region:'대구광역시'})
       expect(await (await restoredClient.storage.from('next-role-files').download(restoredKey)).data?.text()).toBe(pdf)
+      expect((await restoredClient.rpc('workspace_logo',{target_id:id})).data).toBe(restoredLogoKey)
     } finally {
       await rm(tmp,{recursive:true,force:true})
     }

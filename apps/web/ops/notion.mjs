@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile,writeFile,stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { restoreLocal } from './restore-backup.mjs'
+import { restoreHosted, restoreLocal, verifyLocal } from './restore-backup.mjs'
 
 const uuid = (value) => {
   const hex = createHash('sha256').update(value).digest('hex')
@@ -89,17 +89,22 @@ export async function prepare(source,config) {
     const deadline=value(page,'공고 마감')
     const deadlineValue=deadline?.end ?? deadline?.start
     const state=value(page,'상태')
+    const salary=value(page,'예상 연봉')
+    const salaryRange = typeof salary==='string' ? /^([\d,]+)만\s*[~–-]\s*([\d,]+)만\s*원(?:\s*\(.+\))?$/.exec(salary) : null
+    const amount = (part) => Number(part.replaceAll(',','')) * 10000
     const submitted_on=dateOnly(value(page,'지원일')?.start)
     const { blocks: content = [] } = page
     const body = content.filter((b)=>b.text).map((b)=>b.type==='to_do' ? `- [${b.checked?'x':' '}] ${b.text}`:b.text).join('\n')
     if (content.some((b)=>!supported.has(b.type))) warnings.push('UNSUPPORTED_BLOCK_PRESERVED_IN_SNAPSHOT')
     const notes = [body, state && `이관 전 상태: ${state}`,value(page,'기업 규모') && `기업 규모: ${value(page,'기업 규모')}`,
-      value(page,'병특') && `병특: ${value(page,'병특')}`,value(page,'할 일') && `이전 할 일: ${value(page,'할 일')}`].filter(Boolean).join('\n')
+      value(page,'병특') && `병특: ${value(page,'병특')}`,value(page,'할 일') && `이전 할 일: ${value(page,'할 일')}`,
+      typeof salary==='string' && `이관 전 예상 연봉: ${salary}`].filter(Boolean).join('\n')
     if (notes.length>20000) { block.push('NOTES_LIMIT'); continue }
     const rating=value(page,'평점')
     const a = {id:appId,company_id:companyId,title:null,posting_url:http(value(page,'공고 링크')),role:value(page,'직군'),region:value(page,'지역'),
       education:value(page,'학력'),experience:value(page,'경력'),notes:notes||null,tags:Array.isArray(value(page,'비고'))?value(page,'비고'):[],
-      annual_salary_min_krw:typeof value(page,'예상 연봉')==='number'?value(page,'예상 연봉'):null,annual_salary_max_krw:null,
+      annual_salary_min_krw:typeof salary==='number' ? salary : salaryRange ? amount(salaryRange[1]) : null,
+      annual_salary_max_krw:salaryRange ? amount(salaryRange[2]) : null,
       rating:Number.isInteger(rating)&&rating>=1&&rating<=5?rating:null,intent:state==='지원 예정'?'planned':'reviewing',
       submitted_on,submission_evidence:null,archived_at:null, deadline_on:dateOnly(deadlineValue),
       deadline_at:deadlineValue&&!dateOnly(deadlineValue)?instant(deadlineValue):null,created_at,updated_at:created_at,revision:1}
@@ -182,26 +187,30 @@ export async function prepare(source,config) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    const [verb,configPath,snapshotPath,owner,approvedDigest]=process.argv.slice(2)
-    if (!['extract','dry-run','apply','verify'].includes(verb)||!configPath||!snapshotPath) throw new Error('extract|dry-run|apply|verify, 설정, 스냅샷 경로를 지정하세요.')
+    const [verb,configPath,snapshotPath,owner,approvedDigest,ref]=process.argv.slice(2)
+    if (!['extract','dry-run','apply','verify','apply-hosted','verify-hosted'].includes(verb)||!configPath||!snapshotPath) {
+      throw new Error('이관 명령과 설정·스냅샷 경로를 지정하세요.')
+    }
     const config=configSchema.parse(JSON.parse(await readFile(configPath,'utf8')))
     if (verb==='extract') {
       const data=await extract(config,process.env.NEXT_ROLE_NOTION_READ_TOKEN)
       await writeFile(snapshotPath,JSON.stringify(data,null,2),{flag:'wx',mode:0o600})
       console.log(`Notion 스냅샷 완료 · 공고 ${data.applications.length}개, 결과 ${data.results.length}개`)
     } else {
-      const backup=await prepare(JSON.parse(await readFile(snapshotPath,'utf8')),config)
-      const digest=createHash('sha256').update(JSON.stringify(backup.data)).digest('hex')
+      const source=await readFile(snapshotPath,'utf8')
+      const backup=await prepare(JSON.parse(source),config)
+      const digest=createHash('sha256').update(source).update('\0').update(JSON.stringify(backup.data)).digest('hex')
       console.log(JSON.stringify({ ...backup.report, digest }))
       if (backup.report.blocked.length) throw new Error('차단 항목을 해결한 뒤 다시 실행하세요.')
-      if (verb==='apply') {
+      if (verb==='apply' || verb.endsWith('-hosted')) {
         if (approvedDigest!==digest) throw new Error('먼저 검사한 동일한 스냅샷의 digest를 적용 명령에 지정하세요.')
-        await restoreLocal(backup,process.env,owner)
+        if (verb==='apply') await restoreLocal(backup,process.env,owner)
+        else {
+          const result=await restoreHosted(backup,process.env,owner,ref,verb==='verify-hosted')
+          console.log(result==='applied' ? '호스팅 대상에 반입했고 기록과 파일을 확인했어요.' : '호스팅 대상의 기록과 파일이 이관 계획과 일치해요.')
+        }
       }
-      if (verb==='verify') {
-        const { verifyLocal }=await import('./restore-backup.mjs')
-        await verifyLocal(backup,process.env,owner)
-      }
+      if (verb==='verify') await verifyLocal(backup,process.env,owner)
     }
   } catch (error) {
     const allowed=error instanceof Error && !('body' in error) && !('code' in error)
