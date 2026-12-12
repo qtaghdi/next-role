@@ -27,7 +27,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname === '/auth/v1/authorize') {
       const provider = url.searchParams.get('provider')
       started.push(provider ?? 'missing-provider')
-      return route.fulfill({ status: 302, headers: { location: `${baseURL}/auth/callback?code=${provider}-login` } })
+      const callback = new URL('/auth/callback',baseURL)
+      callback.searchParams.set('code',`${provider}-login`)
+      return route.fulfill({
+        contentType:'text/html',
+        body:`<script>location.replace(${JSON.stringify(callback.href)})</script>`,
+      })
     }
     if (url.pathname === '/auth/v1/user/identities/authorize') {
       expect(url.searchParams.get('provider')).toBe('github')
@@ -115,10 +120,17 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(logoDialog.getByRole('alert')).toBeVisible()
   await expect(logoSave).toBeDisabled()
   await imageFile.setInputFiles({
+    name:'truncated.png',mimeType:'image/png',
+    buffer:Buffer.from([137,80,78,71,13,10,26,10]),
+  })
+  await expect(logoDialog.getByRole('alert')).toHaveText('이미지를 읽을 수 없어요. 다른 파일을 선택하세요.')
+  await expect(logoSave).toBeDisabled()
+  await imageFile.setInputFiles({
     name:'fixture.png',mimeType:'image/png',
-    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qV0AAAAASUVORK5CYII=','base64'),
+    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGPQybhDU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAFb1wEzOsupqAAAAAElFTkSuQmCC','base64'),
   })
   await expect(logoDialog.getByText('선택한 이미지 미리보기')).toBeVisible()
+  await expect(logoDialog.locator('img')).toHaveJSProperty('naturalWidth',32)
   await expect(logoSave).toBeEnabled()
   await logoDialog.getByRole('button',{ name:'취소' }).click()
   await expect(editLogo).toBeFocused()
