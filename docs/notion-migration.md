@@ -8,14 +8,23 @@
 
 ## 로컬 이관 도구
 
-운영 프로젝트에는 연결하지 않는다. 초기 이관용 CLI는 보호된 로컬 스냅샷을 읽고, 검사한 데이터만 **비어 있는 로컬 Supabase**에 복원한다. 같은 데이터로 다시 실행해도 기존 기록을 덮거나 두 번 반입하지 않는다. 이전에 반입한 Notion 자료를 로컬 편집과 합치는 업데이트 경로는 이 초기 이관 도구에 없다.
+기본 `apply`와 `verify`는 전용 로컬 Supabase에만 연결한다. 운영 초기 반입은 별도 `apply-hosted`와 `verify-hosted` 경로를 사용한다. 두 경로는 보호된 스냅샷을 읽고 기존 기록을 덮지 않는다. 이전에 반입한 Notion 자료를 사용자 편집과 합치는 업데이트 경로는 제공하지 않는다.
 
 설정 JSON에 `applications_data_source`, `results_data_source`, 제외할 템플릿의 `excluded_pages`를 넣는다. 보존할 별도 페이지는 `supporting_pages`로 지정한다. 제출 PDF는 먼저 개인 폴더에 확보하고, 필요하면 `assets`에 `page_id`, 원본에 표시된 `name`, 로컬 절대 `path`를 각각 넣는다. 임시 첨부 URL을 커밋하거나 자동 다운로드하지 않는다. CLI는 PDF가 없으면 반입을 차단하며, 공통 사례 및 해석할 수 없는 블록은 원본 스냅샷으로 남긴다. 본문과 전형의 연결 근거가 없는 질문·일정·결과는 임의로 한 전형으로 합치지 않는다.
+
+참고 페이지와 보존용 템플릿의 텍스트는 제출 자료에서 **Notion 원문**으로 읽을 수 있다. Markdown/CSV ZIP 원본은 별도로 보관한다. 원문 버전은 텍스트로 열고, 공고 제출본이나 지원 결과로 집계하지 않는다.
 
 - `pnpm ops:notion extract <설정> <스냅샷>`은 명시적으로 실행할 때만 `NEXT_ROLE_NOTION_READ_TOKEN`을 사용해 읽는다.
 - `pnpm ops:notion dry-run <설정> <스냅샷>`은 네트워크 쓰기 없이 보고서와 검토용 digest를 만든다.
 - `pnpm ops:notion apply <설정> <스냅샷> <소유자 UUID> <digest>`는 일치하는 검사 결과가 있을 때만 빈 로컬 대상에 반입한다.
 - `pnpm ops:notion verify <설정> <스냅샷> <소유자 UUID>`는 로컬 행 수와 첨부 파일 해시를 확인한다.
+
+### 호스팅 프로젝트 초기 반입
+
+실행 전 원본 스냅샷과 첨부를 보호된 로컬 폴더에 보관하고, 먼저 별도 테스트 환경에서 적용 및 복구를 검증한다. 호스팅 대상의 스키마 migration과 소유자 등록, private Storage 설정을 확인한 뒤 실행한다. 호스팅 DB 연결은 TLS 서버 인증서를 검증하는 직접 또는 세션 풀러 연결을 사용한다. 필요한 경우 `NEXT_ROLE_SUPABASE_DATABASE_CA_FILE`에 Supabase에서 받은 CA 파일 경로를 지정한다.
+
+- `pnpm ops:notion apply-hosted <설정> <스냅샷> <소유자 UUID> <digest> <프로젝트 ref>`는 `NEXT_ROLE_SUPABASE_DATABASE_URL`과 `NEXT_ROLE_SUPABASE_SERVICE_KEY`를 운영자 프로세스에서만 읽는다. API 호스트는 프로젝트 ref로 정하고 DB 호스트 또는 세션 풀러 계정의 ref가 일치해야 한다.
+- `pnpm ops:notion verify-hosted <설정> <스냅샷> <소유자 UUID> <digest> <프로젝트 ref>`는 각 테이블의 행과 파일 해시를 계획과 대조한다. 동일 스냅샷을 다시 적용하면 검증만 수행한다. 기존 기록과 차이가 있으면 쓰기 전에 중단한다.
 
 ## 필드 매핑
 

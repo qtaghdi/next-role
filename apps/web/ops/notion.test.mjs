@@ -22,4 +22,12 @@ describe('Notion synthetic cutover',()=>{
     expect(planned.data.application_outcomes[0]).toMatchObject({decision:'pass'})
     expect(planned.report.blocked).toEqual(['SUBMITTED_FILE_NOT_PROVIDED','MISSING_RESULT_RELATION'])
   })
+  it('keeps the source text alongside a clearly marked Korean salary range',async()=>{
+    const raw=fixture([input({'회사명':title('합성 공고'),'예상 연봉':{
+      type:'rich_text',rich_text:[{plain_text:'3,000만~4,000만 원 (합성 출처)'}],
+    }})])
+    const {data}=await prepare(raw,config)
+    expect(data.applications[0]).toMatchObject({annual_salary_min_krw:30000000,annual_salary_max_krw:40000000})
+    expect(data.applications[0].notes).toContain('합성 출처')
+  })
 })
