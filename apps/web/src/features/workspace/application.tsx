@@ -20,7 +20,7 @@ import {
   selection, label, readText, readNullable, readNumber, localTime, toInstant, today,
 } from './data'
 import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
-import { Choice, ConfirmDelete, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage, StableButtonLabel } from './controls'
+import { Choice, ConfirmAction, ConfirmDelete, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage, StableButtonLabel } from './controls'
 import { CompanyLogo, SubmissionPanel } from './documents'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
@@ -124,7 +124,7 @@ const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: ()
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'edit',payload))
   return <SaveForm pending={mutation.isPending} error={mutation.error} after={mutation.error && <Button variant="ghost" onClick={refresh}>최신 기록 불러오기</Button>} onSubmit={(form) => {
     const time = readText(form,'deadline_at')
-    mutation.mutate({
+    return mutation.mutateAsync({
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
       role: readNullable(form,'role'), region: readNullable(form,'region'), education: readNullable(form,'education'), experience: readNullable(form,'experience'),
       annual_salary_min_krw: readNumber(form,'annual_salary_min_krw'), annual_salary_max_krw: readNumber(form,'annual_salary_max_krw'),
@@ -160,14 +160,14 @@ const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: ()
 const SubmissionDate = ({ row, client }: ClientProps & { row: Detail }) => {
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'record_submission',payload))
   return <SaveForm pending={mutation.isPending} error={mutation.error} text="지원일 저장"
-    onSubmit={(form) => mutation.mutate({ submitted_on: readText(form,'submitted_on') })}>
+    onSubmit={(form) => mutation.mutateAsync({ submitted_on: readText(form,'submitted_on') })}>
     <Field name="submitted_on" label="실제 지원일" type="date" required defaultValue={row.submitted_on ?? today()} />
   </SaveForm>
 }
 const FinalOutcome = ({ row, client }: ClientProps & { row: Detail }) => {
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'set_outcome',payload))
   const existing: Outcome | null = row.outcome
-  return <SaveForm pending={mutation.isPending} error={mutation.error} text="결과 저장" onSubmit={(form) => mutation.mutate(Object.fromEntries(
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text="결과 저장" onSubmit={(form) => mutation.mutateAsync(Object.fromEntries(
     ['decision','decision_on','disposition','disposition_on','note'].map((key) => [key,readNullable(form,key)])
   ))}>
     <div className="grid gap-3 sm:grid-cols-2">
@@ -190,7 +190,7 @@ const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { ro
           onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>
         <div className="nr-checklist-actions">
           <Fold title="이름 수정"><SaveForm pending={mutation.isPending} text="수정 저장"
-            onSubmit={(form) => void save({ id:item.id,label:readText(form,'label') }).catch(() => undefined)}>
+            onSubmit={(form) => save({ id:item.id,label:readText(form,'label') })}>
             <Field name="label" label="항목" required defaultValue={item.label} />
           </SaveForm></Fold>
           <ConfirmDelete label="삭제" title="체크리스트 항목을 삭제할까요?" detail={item.label} disabled={mutation.isPending}
@@ -200,7 +200,7 @@ const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { ro
     </ul>}
     <Fold title="체크리스트 항목 추가">
       <SaveForm pending={mutation.isPending} text="항목 추가" onSubmit={(form) => {
-        void save({ label:readText(form,'label'),stage_id:stageId,section }).catch(() => undefined)
+        return save({ label:readText(form,'label'),stage_id:stageId,section })
       }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
     </Fold>
     <ErrorMessage error={mutation.error} />
@@ -210,7 +210,7 @@ const StageForm = ({ client,row,stage }: ClientProps & { row: Detail; stage?: St
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'save_stage',payload))
   return <SaveForm pending={mutation.isPending} error={mutation.error} text={stage ? '전형 저장' : '전형 추가'} onSubmit={(form) => {
     const start=readText(form,'starts_at')
-    mutation.mutate({
+    return mutation.mutateAsync({
       id:stage?.id ?? null,kind:stage?.kind ?? readText(form,'kind'),label:readNullable(form,'label'),
       venue:readNullable(form,'venue'),join_url:readNullable(form,'join_url'),notes:readNullable(form,'notes'),
       format:readText(form,'format'),activity:readText(form,'activity'),result:readNullable(form,'result'),
@@ -241,7 +241,7 @@ const QuestionForm = ({ client,row,stage,question }: ClientProps & { row: Detail
   return <SaveForm pending={mutation.isPending} error={mutation.error} text={question ? '질문 저장' : '질문 추가'} after={question &&
     <ConfirmDelete label="질문 삭제" title="면접 질문을 삭제할까요?" detail={question.question} disabled={mutation.isPending}
       onConfirm={() => mutation.mutate({op:'remove_question',payload:{id:question.id}})} />}
-    onSubmit={(form) => mutation.mutate({
+    onSubmit={(form) => mutation.mutateAsync({
       op:'save_question',payload:{ id:question?.id ?? null,stage_id:stage.id,kind:readText(form,'kind'),question:readText(form,'question'),
         answer:readNullable(form,'answer'),reflection:readNullable(form,'reflection') },
     })}>
@@ -261,9 +261,9 @@ const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Deta
     {stage.venue && <p>{stage.venue}</p>}{stage.join_url && <External url={stage.join_url}>접속 링크</External>}
     {stage.notes && <p className="whitespace-pre-wrap">{stage.notes}</p>}
     <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>
-    {(!stage.result || stage.activity === 'canceled') && <Button size="sm" variant="ghost" disabled={cancel.isPending || stage.activity === 'canceled'} onClick={() => cancel.mutate()}>
-      <StableButtonLabel pending={stage.activity === 'canceled'} text="전형 취소" pendingText="전형 취소됨" />
-    </Button>}
+    {stage.activity === 'canceled' ? <Button size="sm" variant="ghost" disabled>전형 취소됨</Button> : !stage.result &&
+      <ConfirmAction label="전형 취소" title="이 전형을 취소할까요?" detail={stage.label ?? kinds[stage.kind]}
+        confirmLabel="전형 취소" disabled={cancel.isPending} onConfirm={() => cancel.mutate()} />}
     <ErrorMessage error={cancel.error} />
     {interview && <>
       {[['prepare','면접 준비'],['reflect','면접 후']].map(([section,title]) => <Fold key={section} title={title}>

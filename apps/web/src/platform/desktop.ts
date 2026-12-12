@@ -2,6 +2,8 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 
 export const desktop = isTauri()
 export const desktopCallback = 'nextrole://auth/callback'
+export const setDesktopLeaveGuard = (dirty: boolean, saving: boolean) =>
+  invoke<void>('set_leave_guard', { dirty,saving })
 export const desktopStorage = {
   getItem: (key: string) => invoke<string | null>('auth_storage_get', { key }),
   setItem: (key: string, value: string) => invoke<void>('auth_storage_set', { key,value }),

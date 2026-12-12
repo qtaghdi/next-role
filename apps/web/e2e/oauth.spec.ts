@@ -8,6 +8,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const started: string[] = []
   let linked = false
   const insightRequests: unknown[] = []
+  let finishSave!: () => void
+  const saveGate = new Promise<void>((resolve) => { finishSave = resolve })
   const user = () => ({
     id: ownerId,
     aud: 'authenticated',
@@ -76,6 +78,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers:cors, json:request.postDataJSON().include_archived ? [] : [application] })
     if (url.pathname === '/rest/v1/rpc/workspace_detail') return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:"합성 체크리스트",checked:false}],questions:[],outcome:null} })
     if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
+    if (url.pathname === '/rest/v1/rpc/workspace_change') {
+      await saveGate
+      return route.fulfill({ status:409, headers:cors, json:{code:'40001'} })
+    }
     return route.fulfill({ status: 404, headers: cors, json: { message: 'Unhandled synthetic endpoint' } })
   })
 
@@ -172,6 +178,24 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(save).toHaveCSS('animation-name','none')
   if (desktop) await page.setViewportSize(desktop)
 
+  const company = page.getByRole('textbox',{name:'회사명'})
+  await company.fill('변경 중인 합성 공고')
+  await save.click()
+  await expect(page.getByRole('button',{name:'저장 중…',exact:true})).toBeDisabled()
+  await page.getByRole('link',{name:'설정',exact:true}).click()
+  const savingDialog = page.getByRole('alertdialog',{name:'저장 작업이 진행 중이에요'})
+  await expect(savingDialog).toBeVisible()
+  await expect(savingDialog.getByRole('button',{name:'나가기'})).toHaveCount(0)
+  await savingDialog.getByRole('button',{name:'확인'}).click()
+  finishSave()
+  await expect(page.getByRole('alert')).toContainText('다른 기기에서 먼저 변경했어요.')
+  await expect(company).toHaveValue('변경 중인 합성 공고')
+  await page.getByRole('link',{name:'설정',exact:true}).click()
+  const unsaved = page.getByRole('alertdialog',{name:'이 페이지에서 나갈까요?'})
+  await unsaved.getByRole('button',{name:'취소'}).click()
+  await expect(company).toHaveValue('변경 중인 합성 공고')
+  await company.fill('계정 연결 합성 공고')
+
   await page.goBack()
   await expect(search).toHaveValue('합성')
   await page.getByRole('button',{ name:'필터 초기화' }).click()
@@ -182,6 +206,11 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('status')).toHaveText('같은 Next Role 계정에 GitHub를 연결했어요.')
   await expect(page).toHaveURL(/\/settings$/)
   await page.getByRole('button', { name: '로그아웃' }).click()
+  const logout = page.getByRole('alertdialog',{ name:'로그아웃할까요?' })
+  await logout.getByRole('button',{ name:'취소' }).click()
+  await expect(page).toHaveURL(/\/settings$/)
+  await page.getByRole('button', { name: '로그아웃' }).click()
+  await logout.getByRole('button',{ name:'로그아웃' }).click()
   await expect(page.getByRole('button', { name: 'Google로 계속하기' })).toBeVisible()
   if (enabled) {
     await page.getByRole('button', { name: 'GitHub로 계속하기' }).click()
