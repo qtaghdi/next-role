@@ -153,16 +153,27 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
 }
 type LogoChange = { kind: 'replace'; file: File } | { kind: 'remove' }
 type LogoImage = { key: string; url: string } | { key: string; error: Error }
+type LogoPreview = { file: File; url: string } | { file: File; error: Error }
 
 const useFilePreview = (file: File | null) => {
-  const [preview,setPreview] = useState<{ file: File; url: string } | null>(null)
+  const [preview,setPreview] = useState<LogoPreview | null>(null)
   useEffect(() => {
     if (!file) return
     const url = URL.createObjectURL(file)
-    setPreview({file,url})
-    return () => URL.revokeObjectURL(url)
+    const image = new Image()
+    let active = true
+    image.src = url
+    void image.decode().then(() => {
+      if (active) setPreview({file,url})
+    }).catch(() => {
+      if (active) setPreview({file,error:new Error('이미지를 읽을 수 없어요. 다른 파일을 선택하세요.')})
+    })
+    return () => {
+      active = false
+      URL.revokeObjectURL(url)
+    }
   },[file])
-  return preview?.file === file ? preview.url : undefined
+  return preview?.file === file ? preview : null
 }
 
 const LogoArtwork = ({ src, fallback = '로고 없음' }: { src?: string; fallback?: string }) => {
@@ -180,7 +191,10 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
   const [fileError,setFileError] = useState<Error | null>(null)
   const [notice,setNotice] = useState('')
   const fileHelpId = useId()
-  const stagedUrl = useFilePreview(change?.kind === 'replace' ? change.file : null)
+  const preview = useFilePreview(change?.kind === 'replace' ? change.file : null)
+  const stagedUrl = preview && 'url' in preview ? preview.url : undefined
+  const previewError = preview && 'error' in preview ? preview.error : null
+  const canSave = change?.kind === 'remove' || Boolean(stagedUrl)
   useEffect(() => {
     const key = query.data
     if (!key) return
@@ -233,12 +247,16 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
           </div>
           <div className="min-w-0">
             <p className="break-words text-sm font-medium">{row.company_name}</p>
-            <p className="nr-logo-state text-xs text-muted">{change?.kind === 'remove' ? '저장하면 등록된 로고가 없어져요.' : change?.kind === 'replace' ? '선택한 이미지 미리보기' : currentUrl ? '현재 로고' : fallback}</p>
+            <p className="nr-logo-state text-xs text-muted">
+              {change?.kind === 'remove' && '저장하면 등록된 로고가 없어져요.'}
+              {change?.kind === 'replace' && (stagedUrl ? '선택한 이미지 미리보기' : !previewError && '미리보기 불러오는 중')}
+              {!change && (currentUrl ? '현재 로고' : fallback)}
+            </p>
           </div>
         </div>
         <form className="space-y-4" onSubmit={(event) => {
           event.preventDefault()
-          if (!change || mutation.isPending) return
+          if (!change || !canSave || mutation.isPending) return
           mutation.mutate(change,{onSuccess:() => {
             setNotice(change.kind === 'replace' ? '회사 로고를 저장했어요.' : '회사 로고를 제거했어요.')
             setChange(null)
@@ -269,10 +287,10 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
             }}><StableButtonLabel pending={change?.kind === 'remove'} text="로고 제거" pendingText="제거 취소" /></Button> : <span />}
             <div className="flex flex-wrap gap-2">
               <DialogClose asChild><Button variant="secondary" disabled={mutation.isPending}>취소</Button></DialogClose>
-              <Button type="submit" disabled={!change || mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
+              <Button type="submit" disabled={!canSave || mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
             </div>
           </div>
-          <ErrorMessage error={fileError ?? mutation.error ?? query.error ?? imageError} />
+          <ErrorMessage error={fileError ?? previewError ?? mutation.error ?? query.error ?? imageError} />
         </form>
       </DialogContent>
     </Dialog>
