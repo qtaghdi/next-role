@@ -243,7 +243,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await posting.click()
   const mobilePreview = page.getByRole('dialog',{name:'계정 연결 합성 공고 공고 원문'})
   await expect(mobilePreview).toBeVisible()
-  await expect(mobilePreview).toHaveCSS('width','390px')
+  const mobileBounds = await mobilePreview.boundingBox()
+  expect(mobileBounds?.x).toBe(0)
+  expect(mobileBounds?.y).toBe(0)
+  // Chromium can reserve its root scrollbar gutter after the dialog locks scrolling.
+  expect(mobileBounds?.width ?? 0).toBeGreaterThanOrEqual(370)
+  expect(mobileBounds?.height).toBe(740)
   await expect(mobilePreview.getByRole('link',{name:'새 탭에서 열기'})).toHaveAttribute('href',postingUrl)
   await mobilePreview.getByRole('button',{name:'미리보기 닫기'}).click()
   await expect(posting).toBeFocused()
