@@ -11,6 +11,8 @@ const env = {
   NEXT_ROLE_SUPABASE_DATABASE_URL:`postgresql://postgres.${ref}:synthetic@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres?sslmode=verify-full`,
 }
 it('binds the hosted API and database to the same ref and requires verified TLS', () => {
+  expect(() => hostedTarget({...env,NEXT_ROLE_SUPABASE_SERVICE_KEY:undefined},ref)).toThrow('서비스 키')
+  expect(hostedTarget({...env,NEXT_ROLE_SUPABASE_SERVICE_KEY:undefined},ref,{requireStorageKey:false}).api).toBe(`https://${ref}.supabase.co`)
   expect(hostedTarget(env,ref).api).toBe(`https://${ref}.supabase.co`)
   expect(() => hostedTarget(env,'01234567890123456789')).toThrow('프로젝트 ref')
   for (const url of [env.NEXT_ROLE_SUPABASE_DATABASE_URL.replace('5432','6543'),
@@ -74,6 +76,31 @@ it('imports once and refuses to overwrite unrelated edits or accept changed file
       [owner,backup.data.applications[0].id,archive.id])).rejects.toMatchObject({code:'23514'})
     objects.set(`${owner}/${blobId}`,new Blob(['changed']))
     await expect(apply()).rejects.toThrow('첨부 파일')
+    objects.set(`${owner}/${blobId}`,new Blob([bytes]))
+    const manualId = crypto.randomUUID()
+    const manualCompanyId = crypto.randomUUID()
+    await db.query('insert into public.companies(id,owner_id,name) values ($1,$2,$3)',[manualCompanyId,owner,'운영 합성 기록'])
+    await db.query('insert into public.applications(id,owner_id,company_id,posting_url) values ($1,$2,$3,$4)',
+      [manualId,owner,manualCompanyId,'https://example.test/kept'])
+    const appendSource = { ...source,
+      applications:[{id:crypto.randomUUID(),properties:{
+        회사명:{type:'title',title:[{plain_text:'추가 합성 회사'}]},
+        '공고 링크':{type:'url',url:'https://example.test/added'},
+      }}],supporting:[] }
+    const addition=await prepare(appendSource,{excluded_pages:[],assets:[]})
+    const append=(plan, verifyOnly=false) => restore(plan,connection,null,owner,{hosted:true,append:true,verifyOnly})
+    await expect(append(addition,true)).rejects.toThrow('아직 이 스냅샷')
+    const duplicate=structuredClone(addition)
+    duplicate.data.applications[0].posting_url='https://example.test/kept/'
+    await expect(append(duplicate)).rejects.toThrow('기존 공고와 링크가 같거나')
+    expect((await db.query('select count(*)::int as count from public.applications')).rows[0].count).toBe(2)
+    await expect(append(addition)).resolves.toBe('applied')
+    await expect(append(addition,true)).resolves.toBe('verified')
+    await expect(append(addition)).resolves.toBe('verified')
+    const stillManual=await db.query('select posting_url from public.applications where id=$1',[manualId])
+    expect(stillManual.rows).toEqual([{posting_url:'https://example.test/kept'}])
+    await db.query('update public.applications set title=$1 where id=$2',['합성 사용자 편집',addition.data.applications[0].id])
+    await expect(append(addition)).rejects.toThrow('내용이 달라요')
     await db.exec("update public.companies set name='사용자가 수정한 합성 회사'")
     await expect(apply()).rejects.toThrow('기록이 달라요')
     expect(bucket.upload).toHaveBeenCalledTimes(1)

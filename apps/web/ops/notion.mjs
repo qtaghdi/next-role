@@ -98,7 +98,7 @@ export async function prepare(source,config) {
     const amount = (part) => Number(part.replaceAll(',','')) * 10000
     const submitted_on=dateOnly(value(page,'지원일')?.start)
     const { blocks: content = [] } = page
-    const body = content.filter((b)=>b.text).map((b)=>b.type==='to_do' ? `- [${b.checked?'x':' '}] ${b.text}`:b.text).join('\n')
+    const body = page.markdown ?? content.filter((b)=>b.text).map((b)=>b.type==='to_do' ? `- [${b.checked?'x':' '}] ${b.text}`:b.text).join('\n')
     if (content.some((b)=>!supported.has(b.type))) warnings.push('UNSUPPORTED_BLOCK_PRESERVED_IN_SNAPSHOT')
     const notes = [body, state && `이관 전 상태: ${state}`,value(page,'기업 규모') && `기업 규모: ${value(page,'기업 규모')}`,
       value(page,'병특') && `병특: ${value(page,'병특')}`,value(page,'할 일') && `이전 할 일: ${value(page,'할 일')}`,
@@ -207,7 +207,7 @@ export async function prepare(source,config) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     const [verb,configPath,snapshotPath,owner,approvedDigest,ref]=process.argv.slice(2)
-    if (!['extract','dry-run','apply','verify','apply-hosted','verify-hosted'].includes(verb)||!configPath||!snapshotPath) {
+    if (!['extract','dry-run','apply','verify','apply-hosted','verify-hosted','append-hosted','verify-append-hosted'].includes(verb)||!configPath||!snapshotPath) {
       throw new Error('이관 명령과 설정·스냅샷 경로를 지정하세요.')
     }
     const config=configSchema.parse(JSON.parse(await readFile(configPath,'utf8')))
@@ -225,7 +225,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         if (approvedDigest!==digest) throw new Error('먼저 검사한 동일한 스냅샷의 digest를 적용 명령에 지정하세요.')
         if (verb==='apply') await restoreLocal(backup,process.env,owner)
         else {
-          const result=await restoreHosted(backup,process.env,owner,ref,verb==='verify-hosted')
+          const result=await restoreHosted(backup,process.env,owner,ref,verb.startsWith('verify-'),{append:verb.includes('append')})
           console.log(result==='applied' ? '호스팅 대상에 반입했고 기록과 파일을 확인했어요.' : '호스팅 대상의 기록과 파일이 이관 계획과 일치해요.')
         }
       }
