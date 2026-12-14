@@ -199,19 +199,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
       .filter((version) => version.document_id === doc.id).flatMap((version) => [version.filename,version.label])]
       .some((value) => value?.toLocaleLowerCase().includes(term))
   })
-  return <section className="nr-document-page">
-    <div ref={heading} tabIndex={-1}><PageHeading title="제출 자료" description="이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요."
-      action={<Link className="nr-secondary-link" to={parsed.success ? `/applications/${parsed.data}` : {pathname:'/applications',search:listSearch}} state={{listSearch,returnToSubmission:parsed.success}}>
-        <Icon icon={ArrowLeft} />{parsed.success ? '공고 상세로 돌아가기' : '공고 목록'}
-      </Link>} /></div>
-    {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
-      {context.data ? <>
-        <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p>
-        <p className="text-sm text-muted">아래에서 실제로 낸 버전을 골라 이 공고에 연결하세요.</p>
-      </> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
-        context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
-          <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
-    </section>}
+  const registration = (
     <section className="nr-reading-section">
       <SectionHeading title="자료 등록" icon={Files} action={<Link className="nr-secondary-link" to="/documents/notion-import">Notion 원문 가져오기</Link>} />
       <div className="nr-document-actions">
@@ -229,6 +217,21 @@ export const DocumentsPage = ({ client }: ClientProps) => {
         </Fold>
       </div>
     </section>
+  )
+  return <section className="nr-document-page">
+    <div ref={heading} tabIndex={-1}><PageHeading title="제출 자료" description={parsed.success ? "보관함에서 실제로 낸 버전을 선택하세요." : "이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요."}
+      action={<Link className="nr-secondary-link" to={parsed.success ? `/applications/${parsed.data}` : {pathname:'/applications',search:listSearch}} state={{listSearch,returnToSubmission:parsed.success}}>
+        <Icon icon={ArrowLeft} />{parsed.success ? '공고 상세로 돌아가기' : '공고 목록'}
+      </Link>} /></div>
+    {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
+      {context.data ? <>
+        <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p>
+        <p className="text-sm text-muted">아래에서 실제로 낸 버전을 골라 이 공고에 연결하세요.</p>
+      </> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
+        context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
+          <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
+    </section>}
+    {!parsed.success && registration}
     <section className="nr-reading-section" aria-label="보관한 자료">
       <SectionHeading title="보관한 자료" icon={FolderOpen} />
       <div className="max-w-sm"><Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
@@ -257,6 +260,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
         </article>
       })}
     </section>
+    {parsed.success && registration}
   </section>
 }
 

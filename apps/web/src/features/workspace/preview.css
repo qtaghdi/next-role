@@ -23,17 +23,20 @@
     border-radius: .625rem;
   }
   .nr-preview-layout:has(.nr-application-document[data-editing]) .nr-preview-desktop { block-size: calc(100dvh - 9rem); }
-  .nr-preview-mobile.om-dialog-content {
+  [data-om-appearance] .nr-preview-mobile.om-dialog-content[data-om-motion] {
     inset: 0;
     transform: none;
-    inline-size: 100%;
+    inline-size: 100dvw;
+    max-inline-size: none;
     block-size: 100dvh;
     max-block-size: none;
     border: 0;
     border-radius: 0;
-    padding: max(.875rem, env(safe-area-inset-top)) 1rem max(.875rem, env(safe-area-inset-bottom));
+    padding-block: max(.875rem, env(safe-area-inset-top)) max(.875rem, env(safe-area-inset-bottom));
+    padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
   }
   .nr-preview-heading { display: flex; align-items: start; justify-content: space-between; gap: .75rem; overflow-wrap: anywhere; }
+  .nr-preview-heading button { flex: none; }
   .nr-preview-heading h2 { font-size: 1rem; font-weight: 650; }
   .nr-preview-body { display: flex; flex-direction: column; min-block-size: 0; gap: .625rem; }
   .nr-preview-body iframe { flex: 1; min-block-size: 0; inline-size: 100%; border: 1px solid var(--nr-line); border-radius: .375rem; }

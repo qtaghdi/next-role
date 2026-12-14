@@ -471,7 +471,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='Í
   const intent=textValue('intent',row.intent)
   const checklistLabels = row.checklist.filter((item) => item.section==='application').map((item) => item.label)
   const overview = parseApplicationOverview(textValue('notes',row.notes),checklistLabels)
-  const initialReviewLinks = editing ? parseApplicationOverview(row.notes,checklistLabels).links : overview.links
+  const initialReviews = editing ? parseApplicationOverview(row.notes,checklistLabels).reviews : overview.reviews
   const updateDraft = (element: HTMLElement) => {
     const form=element.closest('form')
     if (form) setDraft(new FormData(form))
@@ -555,7 +555,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='Í
         </dl>
       </Fold>
     </section>
-    {editing ? <CompanyReviewFields links={initialReviewLinks} /> : <CompanyReviews companyName={row.company_name} links={overview.links} />}
+    {editing ? <CompanyReviewFields reviews={initialReviews} /> : <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />}
   </div>
 }
 
@@ -634,6 +634,7 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
       restoreFocus.current = false
       const focusTarget = initialField === 'ÏßÄÏõêÏùº' ? dateButton.current ?? editButton.current : editButton.current
       focusTarget?.focus({preventScroll:true})
+      focusTarget?.scrollIntoView({block:'nearest'})
     }
   },[editing,initialField])
   const { requestDiscard } = useLeaveGuard()
