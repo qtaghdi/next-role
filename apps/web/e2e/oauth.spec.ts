@@ -143,7 +143,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     const application = {
       id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: postingUrl, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
       status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
-      notes:null,tags:[],intent:'reviewing',submitted_on:savedDate,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
+      notes:'- [ ] 합성 체크리스트\n이관 전 상태: 검토 중\n기업 규모: 기타\n병특: 미확인\n이전 할 일: 합성 지원 조건 확인\n기업 리뷰: https://www.jobplanet.co.kr/companies/123/reviews',
+      tags:[],intent:'reviewing',submitted_on:savedDate,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
     if (url.pathname === '/rest/v1/rpc/workspace_list') {
       if (request.postDataJSON().include_archived) return route.fulfill({ headers:cors, json:[] })
@@ -160,6 +161,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       const { fields, submission_date, checklist_labels, checklist_orders } = request.postDataJSON()
       if (fields.title === '수정한 합성 공고명' && fields.company_name === application.company_name) {
         expect(fields.role).toBe('프론트엔드')
+        expect(fields.notes).toContain('기업 리뷰: https://www.jobplanet.co.kr/companies/456/reviews')
+        expect(fields.notes).not.toContain('/companies/123/reviews')
         expect(submission_date).toBe('2026-12-14')
         expect(checklist_labels).toEqual([{id:rowId,label:'수정한 합성 체크리스트'}])
         savedTitle = fields.title
@@ -229,6 +232,17 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.locator('.nr-application-header .om-skeleton').first()).toBeVisible()
   await expect(page).toHaveTitle('공고 상세')
   finishDetail()
+  const overview = page.getByRole('region',{name:'개요',exact:true})
+  await expect(overview.getByText('합성 지원 조건 확인',{exact:true})).toBeVisible()
+  await expect(overview.locator('pre')).toBeHidden()
+  await overview.getByText('Notion에서 이관한 기록',{exact:true}).click()
+  await expect(overview.locator('pre')).toContainText('- [ ] 합성 체크리스트')
+  await overview.getByText('Notion에서 이관한 기록',{exact:true}).click()
+  const reviews = page.getByRole('region',{name:'회사 리뷰',exact:true})
+  await expect(reviews.getByRole('link',{name:'잡플래닛 리뷰 열기',exact:true}))
+    .toHaveAttribute('href','https://www.jobplanet.co.kr/companies/123/reviews')
+  const blind = await reviews.getByRole('link',{name:'블라인드에서 리뷰 찾기',exact:true}).getAttribute('href')
+  expect(new URL(blind!).searchParams.get('q')).toBe('site:teamblind.com/kr/company 계정 연결 합성 공고 리뷰')
   const loadingDocuments = page.getByRole('status').filter({hasText:'연결한 제출본을 불러오는 중이에요.'})
   await expect(loadingDocuments).toHaveCount(1)
   await expect(page).toHaveTitle('계정 연결 합성 공고')
@@ -436,6 +450,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await editPanel.getByRole('button',{name:'공고명 수정',exact:true}).click()
   await expect(title).toHaveValue('수정한 합성 공고명')
   await expect(postingLink).toBeHidden()
+  await editPanel.getByText('회사 리뷰 링크',{exact:true}).click()
+  const reviewLink = editPanel.getByRole('textbox',{name:'잡플래닛 리뷰 링크'})
+  await expect(reviewLink).toHaveValue('https://www.jobplanet.co.kr/companies/123/reviews')
+  await reviewLink.fill('https://www.jobplanet.co.kr/companies/456/reviews')
   await editPanel.getByRole('button',{name:'변경 저장',exact:true}).click()
   await expect(edit).toBeFocused()
   await expect(editPanel).toBeHidden()
