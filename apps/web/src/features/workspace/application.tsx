@@ -29,7 +29,7 @@ import { Placeholder, LoadingRegion } from './loading'
 import { CompanyLogo, SubmissionPanel } from './documents'
 import { LinkPreviewButton } from './preview'
 import { previewUrl } from './preview-url'
-import { ApplicationOverview,CompanyReviews,parseApplicationOverview } from './application-overview'
+import { ApplicationOverview,CompanyReviewFields,CompanyReviews,parseApplicationOverview,saveCompanyReviewLinks,withoutReviewLinks } from './application-overview'
 
 import { compileApplicationSearch,indexApplicationFields } from './application-search'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
@@ -189,19 +189,19 @@ const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onCompar
   row: Detail; labels: Record<string,string>; orders: ChecklistOrders; initialField: string; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
 }) => {
   const [draftBase] = useState(row)
-  const mutation = useWorkspaceMutation(({ fields, date }: { fields: Payload; date: string | null }) => {
+  const mutation = useWorkspaceMutation(({ fields, date, form }: { fields: Payload; date: string | null; form: FormData }) => {
     const edits = Object.entries(labels).map(([id,label]) => ({id,label:label.trim()}))
     if (edits.some(({label}) => !label)) throw new Error('체크리스트 이름을 입력하세요.')
     if (draftBase.submitted_on && !date) throw new Error('지원일을 입력하세요.')
-    return editApplication(client,draftBase,fields,date===draftBase.submitted_on ? null : date,edits,Object.values(orders))
+    return editApplication(client,draftBase,{...fields,notes:saveCompanyReviewLinks(readNullable(form,'notes'),form)},date===draftBase.submitted_on ? null : date,edits,Object.values(orders))
   })
   return <SaveForm pending={mutation.isPending} showSubmit={false} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
-    await mutation.mutateAsync({ date:readNullable(form,'submitted_on'), fields:{
+    await mutation.mutateAsync({ form,date:readNullable(form,'submitted_on'), fields:{
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
       role: readNullable(form,'role'), region: readNullable(form,'region'), education: readNullable(form,'education'), experience: readNullable(form,'experience'),
       annual_salary_min_krw: readNumber(form,'annual_salary_min_krw'), annual_salary_max_krw: readNumber(form,'annual_salary_max_krw'),
-      rating: readNumber(form,'rating'), notes: readNullable(form,'notes'), intent: readText(form,'intent'),
+      rating: readNumber(form,'rating'), intent: readText(form,'intent'),
       deadline_on: time ? null : readNullable(form,'deadline_on'), deadline_at: time === localTime(draftBase.deadline_at) ? draftBase.deadline_at : toInstant(time),
       tags: readText(form,'tags').split(',').map((value) => value.trim()).filter(Boolean),
     } })
@@ -469,7 +469,9 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
   const deadlineAt=draft ? toInstant(readText(draft,'deadline_at')) : row.deadline_at
   const postingLink = previewUrl(textValue('posting_url',row.posting_url))
   const intent=textValue('intent',row.intent)
-  const overview = parseApplicationOverview(textValue('notes',row.notes),row.checklist.filter((item) => item.section==='application').map((item) => item.label))
+  const checklistLabels = row.checklist.filter((item) => item.section==='application').map((item) => item.label)
+  const overview = parseApplicationOverview(textValue('notes',row.notes),checklistLabels)
+  const initialReviewLinks = editing ? parseApplicationOverview(row.notes,checklistLabels).links : overview.links
   const updateDraft = (element: HTMLElement) => {
     const form=element.closest('form')
     if (form) setDraft(new FormData(form))
@@ -528,8 +530,8 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
       <SectionHeading title="개요" icon={Files} />
       {field('메모',<ApplicationOverview overview={overview} />,
         <div className="space-y-2">
-          <Textarea name="notes" aria-label="메모" rows={4} defaultValue={row.notes ?? ''} />
-          <p className="text-xs text-muted">지원 이유나 확인할 점을 적어보세요. 정확한 리뷰 페이지를 연결하려면 새 줄에 기업 리뷰: 다음으로 URL을 붙여 넣으세요.</p>
+          <Textarea name="notes" aria-label="메모" rows={4} defaultValue={withoutReviewLinks(row.notes)} />
+          <p className="text-xs text-muted">지원 이유나 확인할 점을 적어보세요.</p>
         </div>)}
       {overview.imported && <Fold title="Notion에서 이관한 기록">
         <pre className="whitespace-pre-wrap break-words font-sans text-sm">{overview.imported}</pre>
@@ -553,7 +555,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
         </dl>
       </Fold>
     </section>
-    {!editing && <CompanyReviews companyName={row.company_name} links={overview.links} />}
+    {editing ? <CompanyReviewFields links={initialReviewLinks} /> : <CompanyReviews companyName={row.company_name} links={overview.links} />}
   </div>
 }
 

@@ -1,10 +1,10 @@
 import { ExternalLink, Star } from 'lucide-react'
-import { Fold } from './controls'
+import { Field, Fold } from './controls'
 import { Icon, SectionHeading } from './presentation'
 
 const reviewSites = [
-  {name:'잡플래닛',host:'www.jobplanet.co.kr',scope:'jobplanet.co.kr/companies',isReview:(path: string) => /^\/companies\/\d+\/(?:reviews|overview|interviews)(?:\/|$)/.test(path)},
-  {name:'블라인드',host:'www.teamblind.com',scope:'teamblind.com/kr/company',isReview:(path: string) => /^\/kr\/company\/[^/]+\/reviews(?:\/|$)/.test(path)},
+  {name:'잡플래닛',field:'jobplanet_review_url',host:'www.jobplanet.co.kr',scope:'jobplanet.co.kr/companies',isReview:(path: string) => /^\/companies\/\d+\/(?:reviews|overview|interviews)(?:\/|$)/.test(path)},
+  {name:'블라인드',field:'blind_review_url',host:'www.teamblind.com',scope:'teamblind.com/kr/company',isReview:(path: string) => /^\/kr\/company\/[^/]+\/reviews(?:\/|$)/.test(path)},
 ] as const
 
 const importedFields = ['이관 전 상태','기업 규모','병특','이전 할 일','이관 전 예상 연봉'] as const
@@ -23,6 +23,35 @@ const reviewLink = (value: string) => {
   }
 }
 
+const reviewFromLine = (line: string) => {
+  const match = /^기업 리뷰:\s*(https:\/\/\S+)\s*$/.exec(line)
+  return match ? reviewLink(match[1]) : null
+}
+
+export const withoutReviewLinks = (notes: string | null) =>
+  (notes ?? '').split(/\r?\n/).filter((line) => !reviewFromLine(line)).join('\n').trim()
+
+export const saveCompanyReviewLinks = (notes: string | null, values: Pick<FormData,'get'>) => {
+  const kept = withoutReviewLinks(notes)
+  const lines = reviewSites.flatMap((site) => {
+    const value = String(values.get(site.field) ?? '').trim()
+    if (!value) return []
+    const review = reviewLink(value)
+    if (!review || review.name!==site.name) throw new Error(`${site.name}의 회사 리뷰 페이지 주소를 입력하세요.`)
+    return [`기업 리뷰: ${review.url}`]
+  })
+  return [kept,...lines].filter(Boolean).join('\n') || null
+}
+
+export const CompanyReviewFields = ({links}: {links: ReadonlyMap<string,string>}) =>
+  <Fold title="회사 리뷰 링크">
+    <div className="grid gap-3">
+      <p className="text-sm text-muted">찾아본 회사의 정확한 리뷰 주소를 연결할 수 있어요. 비워두면 회사명으로 찾아요.</p>
+      {reviewSites.map((site) => <Field key={site.field} name={site.field} label={`${site.name} 리뷰 링크`}
+        type="text" inputMode="url" maxLength={2048} defaultValue={links.get(site.name)} />)}
+    </div>
+  </Fold>
+
 export const parseApplicationOverview = (notes: string | null, checklist: string[]) => {
   const allLines = (notes ?? '').trim().split(/\r?\n/)
   const hasImportMarker = allLines.some((line) => /^이관 전 상태: .+/.test(line))
@@ -32,8 +61,7 @@ export const parseApplicationOverview = (notes: string | null, checklist: string
   const facts: Record<string,string> = {}
   const links = new Map<string,string>()
   for (const line of allLines) {
-    const explicitReview = /^기업 리뷰:\s*(https:\/\/\S+)\s*$/.exec(line)
-    const link = explicitReview ? reviewLink(explicitReview[1]) : null
+    const link = reviewFromLine(line)
     if (link) {
       links.set(link.name,link.url)
       continue

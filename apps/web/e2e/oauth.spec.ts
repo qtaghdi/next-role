@@ -161,6 +161,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       const { fields, submission_date, checklist_labels, checklist_orders } = request.postDataJSON()
       if (fields.title === '수정한 합성 공고명' && fields.company_name === application.company_name) {
         expect(fields.role).toBe('프론트엔드')
+        expect(fields.notes).toContain('기업 리뷰: https://www.jobplanet.co.kr/companies/456/reviews')
+        expect(fields.notes).not.toContain('/companies/123/reviews')
         expect(submission_date).toBe('2026-12-14')
         expect(checklist_labels).toEqual([{id:rowId,label:'수정한 합성 체크리스트'}])
         savedTitle = fields.title
@@ -448,6 +450,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await editPanel.getByRole('button',{name:'공고명 수정',exact:true}).click()
   await expect(title).toHaveValue('수정한 합성 공고명')
   await expect(postingLink).toBeHidden()
+  await editPanel.getByText('회사 리뷰 링크',{exact:true}).click()
+  const reviewLink = editPanel.getByRole('textbox',{name:'잡플래닛 리뷰 링크'})
+  await expect(reviewLink).toHaveValue('https://www.jobplanet.co.kr/companies/123/reviews')
+  await reviewLink.fill('https://www.jobplanet.co.kr/companies/456/reviews')
   await editPanel.getByRole('button',{name:'변경 저장',exact:true}).click()
   await expect(edit).toBeFocused()
   await expect(editPanel).toBeHidden()

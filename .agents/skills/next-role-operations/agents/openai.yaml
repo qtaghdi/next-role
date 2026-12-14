@@ -1,0 +1,4 @@
+interface:
+  display_name: "Next Role 운영"
+  short_description: "Next Role 운영 배포, Notion 이관, 공고 UX 작업"
+  default_prompt: "Use $next-role-operations to verify and deploy a Next Role change."
