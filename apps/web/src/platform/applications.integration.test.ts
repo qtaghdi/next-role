@@ -38,6 +38,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210030000_schedule_ranges.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214000000_calendar_connection.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214010000_direct_document_attachment.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214020000_workspace_edit_application.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -60,6 +61,41 @@ describe('application SQL and RLS', () => {
     await db.query("update public.calendar_sync_leases set expires_at=now()-interval '1 second' where owner_id=$1", [owner])
     expect((await lease(other)).rows).toEqual([{ locked: true }])
     await db.exec('reset role')
+  })
+
+  it('saves submission date and checklist names with the edit, or rolls back the entire change', async () => {
+    await db.exec('begin')
+    try {
+      const expectRejected = async (run: () => Promise<unknown>, code: string) => {
+        await db.exec('savepoint expected_error')
+        try { await expect(run()).rejects.toMatchObject({code}) }
+        finally { await db.exec('rollback to savepoint expected_error; release savepoint expected_error') }
+      }
+      await asActor('authenticated',owner)
+      const {rows:[{id}]} = await create('cae34f62-a412-44f7-935a-1d692c9b1fc0','합성 편집 회사')
+      const summary = () => db.query<{ value:{title:string|null;submitted_on:string|null;revision:number;checklist:{id:string;label:string}[]} }>(
+        'select public.workspace_detail($1) as value',[id]).then((result) => result.rows[0]!.value)
+      const before = await summary()
+      const item = before.checklist[0]!
+      const otherApp = (await create('cae34f62-a412-44f7-935a-1d692c9b1fc1','별도 합성 회사')).rows[0]!.id
+      const otherItem = (await db.query<{id:string}>('select id from public.checklist_items where application_id=$1 limit 1',[otherApp])).rows[0]!.id
+      const write = (revision: number, checklistId: string) => db.query(
+        'select public.workspace_edit_application($1,$2,$3,$4,$5) as revision',
+        [id,revision,{company_name:'합성 편집 회사',title:'합성 수정 제목'},'2026-12-14',JSON.stringify([{id:checklistId,label:'합성 수정 항목'}])])
+      await expectRejected(() => write(before.revision,otherItem),'P0002')
+      expect(await summary()).toEqual(before)
+      await write(before.revision,item.id)
+      const after = await summary()
+      expect(after).toMatchObject({title:'합성 수정 제목',submitted_on:'2026-12-14'})
+      expect(after.checklist).toContainEqual(expect.objectContaining({id:item.id,label:'합성 수정 항목'}))
+      await expectRejected(() => write(before.revision,item.id),'40001')
+      await asActor('authenticated',other)
+      await expectRejected(() => write(after.revision,item.id),'42501')
+      await asActor('anon')
+      await expectRejected(() => write(after.revision,item.id),'42501')
+    } finally {
+      await db.exec('rollback')
+    }
   })
 
   it('creates once, exposes a checklist on relogin, and blocks other actors', async () => {

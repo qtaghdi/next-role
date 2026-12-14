@@ -38,6 +38,20 @@
   .nr-application-comparison dd { margin: 0; overflow-wrap: anywhere; }
   .nr-application-comparison dt { color: var(--nr-muted); font-size: .8125rem; }
   .nr-application-property dd .nr-field { inline-size: 100%; }
+  .nr-fit-input {
+    position: relative; display: inline-grid; min-inline-size: min(5rem, 100%); max-inline-size: 100%; min-block-size: 1.75rem;
+    vertical-align: middle; color: inherit;
+  }
+  .nr-fit-input::after, .nr-fit-input > input { grid-area: 1 / 1; padding: 0 .35em; border: 1px solid transparent; font: inherit; }
+  .nr-fit-input::after { content: attr(data-content) " "; visibility: hidden; white-space: pre; overflow: hidden; }
+  .nr-fit-input > input.om-input, .nr-application-document form .nr-fit-input > input.om-input {
+    position: absolute; inset: 0; min-inline-size: 0; inline-size: 100%; min-block-size: 1.75rem; block-size: 100%;
+    color: inherit; background: transparent; border-color: var(--nr-line); align-self: stretch;
+  }
+  .nr-fit-company { font-size: 1.875rem; line-height: 2rem; font-weight: 600; letter-spacing: -.025em; }
+  .nr-fit-title { margin-block-start: .25rem; font-size: .875rem; line-height: 1.25rem; }
+  .nr-checklist-label .nr-fit-input { min-inline-size: min(5rem, calc(100% - 1.5rem)); max-inline-size: calc(100% - 1.5rem); }
+  .nr-application-document form input.nr-submission-date-input { inline-size: min(100%, 12rem); }
   .nr-application-name h1 { font-size: 1.875rem; line-height: 2rem; font-weight: 600; letter-spacing: -.025em; }
   .nr-application-name p { margin-block-start: .25rem; font-size: .875rem; line-height: 1.25rem; color: var(--nr-muted); }
   :is(.nr-company-logo.om-button, .nr-company-logo-preview) {
@@ -79,9 +93,6 @@
   .nr-application-property dd a svg { color: var(--nr-muted); }
   .nr-application-overview { gap: .5rem; }
   .nr-application-overview > p { font-size: .9375rem; line-height: 1.6; }
-  .nr-application-edit-actions { display: grid; min-inline-size: 0; }
-  .nr-application-edit-actions .nr-fold > summary { color: var(--nr-muted); }
-  .nr-application-edit-actions .nr-fold:is([open], :hover) > summary { color: var(--nr-ink); }
   .nr-application-document form .nr-field { align-content: start; }
   .nr-application-create { max-inline-size: 37rem; }
   .nr-application-create-form { display: grid; min-inline-size: 0; gap: 1rem; max-inline-size: 32rem; }

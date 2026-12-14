@@ -86,6 +86,16 @@ export const change = async (client: SupabaseClient, row: Pick<Application,'id'|
   if (scheduleOperations.has(operation)) requestCalendarSync(client)
   return revision
 }
+export const editApplication = async (
+  client: SupabaseClient, row: Pick<Application,'id'|'revision'>, fields: Payload, submissionDate: string | null,
+  checklistLabels: { id: string; label: string }[],
+) => {
+  const revision = await rpc(client,'workspace_edit_application',positive,{
+    target_id:row.id, expected_revision:row.revision, fields, submission_date:submissionDate, checklist_labels:checklistLabels,
+  })
+  requestCalendarSync(client)
+  return revision
+}
 export const documentChange = (client: SupabaseClient, operation: string, payload: Payload) =>
   rpc(client, 'workspace_document_change', z.object({ id, storage_key: z.string().optional() }), { operation, payload })
 
