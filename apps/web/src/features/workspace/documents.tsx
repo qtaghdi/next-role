@@ -4,7 +4,7 @@ import { desktop } from '../../platform/desktop'
 import { Download, ExternalLink, Files, FolderOpen, ImageOff, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
-import { useEffect,useId,useState } from 'react'
+import { useEffect,useId,useRef,useState } from 'react'
 import { Link } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -100,11 +100,39 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
     </SaveForm></Fold>
   </div>
 }
+const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
+  const uploaded = useRef<{ file: File; blobId: string } | null>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+  const mutation = useWorkspaceMutation(async (form: FormData) => {
+    const file = getFile(form)
+    const blobId = uploaded.current?.file === file ? uploaded.current.blobId : await upload(client,file,'pdf')
+    uploaded.current = { file, blobId }
+    await rpc(client,'workspace_attach_pdf',z.object({ id:z.uuid() }),{ payload:{
+      blob_id:blobId, name:readNullable(form,'name') ?? file.name.replace(/\.pdf$/i,'').slice(0,160),
+      kind:readText(form,'kind'), ...(row ? {application_id:row.id,revision:row.revision} : {}),
+    } })
+    uploaded.current = null
+    formRef.current?.querySelector('form')?.reset()
+  })
+  return <div ref={formRef} className="max-w-sm space-y-2">
+    <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? 'PDF 첨부' : 'PDF 등록'} onSubmit={form => mutation.mutateAsync(form)}>
+      <Field name="file" label="PDF 파일" type="file" accept="application/pdf,.pdf" required />
+      <p className="text-xs text-muted">PDF 최대 25 MiB. 파일은 비공개로 저장돼요.</p>
+      <Field name="name" label="자료 이름 (선택)" maxLength={160} />
+      <Choice name="kind" label="첨부 자료 종류" options={selection(documentKinds)} />
+    </SaveForm>
+    {mutation.isSuccess && <p role="status">{row ? '공고에 PDF를 첨부했어요.' : 'PDF를 등록했어요.'}</p>}
+  </div>
+}
 export const DocumentsPage = ({ client }: ClientProps) => {
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
   const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
   return <section className="nr-document-page">
     <PageHeading title="제출 자료" />
+    <section className="nr-reading-section">
+      <SectionHeading title="파일 첨부" icon={Files} />
+      <PdfAttachment client={client} />
+    </section>
     <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && !query.data.documents.length && <p>아직 등록한 자료가 없어요.</p>}
     {query.data?.documents.map((doc) => {
@@ -153,7 +181,8 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
       <Choice name="version" label="기존 자료 버전" options={available.map((v) => [v.id,describe(v)])} />
     </SaveForm>}
     <ErrorMessage error={mutate.error} />
-    <Link to="/documents" className="underline">새 버전 등록</Link>
+    <Fold title="새 PDF 첨부"><PdfAttachment client={client} row={row} /></Fold>
+    <Link to="/documents" className="underline">제출 자료 모아보기</Link>
   </section>
 }
 type LogoChange = { kind: 'replace'; file: File } | { kind: 'remove' }

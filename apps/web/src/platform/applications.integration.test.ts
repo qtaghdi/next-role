@@ -37,6 +37,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210020000_documents.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210030000_schedule_ranges.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214000000_calendar_connection.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214010000_direct_document_attachment.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -151,6 +152,28 @@ describe('local workspace', () => {
     await expect(mutate(id,8,'set_archive',{archived:false})).rejects.toMatchObject({code:'42501'})
     expect((await db.query('select public.workspace_detail($1) value',[id])).rows[0]).toEqual({value:null})
   })
+  it('atomically creates and links a new PDF, without empty documents on failure', async () => {
+    const attach = (payload: object) => db.query<{value:{id:string}}>('select public.workspace_attach_pdf($1) value',[JSON.stringify(payload)])
+    const docsNamed = async () => (await db.query<{ n:number }>(
+      "select count(*)::integer n from public.documents where name='합성 직접 첨부'")).rows[0].n
+    await asActor('authenticated',owner)
+    const { rows:[{id}] } = await create(crypto.randomUUID(),'직접 첨부 테스트')
+    const blob = (await asset('reserve',{purpose:'pdf',filename:'synthetic.pdf',size:10,mime:'application/pdf',sha256:'a'.repeat(64)})).rows[0].value
+    const payload = {blob_id:blob.id,name:'합성 직접 첨부',kind:'resume',application_id:id,revision:1}
+    await expect(attach(payload)).rejects.toMatchObject({code:'22023'})
+    expect(await docsNamed()).toBe(0)
+    await db.query("insert into storage.objects values('next-role-files',$1,$2)",[blob.storage_key,JSON.stringify({size:10,mimetype:'application/pdf'})])
+    await expect(attach({...payload,revision:2})).rejects.toMatchObject({code:'40001'})
+    expect(await docsNamed()).toBe(0)
+    const attached = await attach(payload)
+    expect(await attach(payload)).toEqual(attached)
+    expect(await docsNamed()).toBe(1)
+    const version = attached.rows[0].value.id
+    expect((await db.query('select 1 from public.submissions where application_id=$1 and version_id=$2',[id,version])).rows).toHaveLength(1)
+    await asActor('authenticated',other)
+    await expect(attach(payload)).rejects.toMatchObject({code:'42501'})
+  })
+
   it('requires an uploaded private reservation and preserves submitted versions', async () => {
     await asActor('authenticated',owner)
     const {rows:[{id}]} = await create(crypto.randomUUID(),'첨부 테스트')

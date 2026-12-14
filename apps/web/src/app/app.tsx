@@ -20,6 +20,7 @@ import { WorkspaceBackup } from '../features/workspace/backup'
 import { CalendarSettings, useCalendarAutoSync } from '../features/workspace/calendar-settings'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
 import { LeaveGuard, useLeaveGuard } from './leave-guard'
+import { PrivacyPage } from './privacy'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const config = {
@@ -237,11 +238,12 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
       </div>
       {github === 'enabled' && <p className="text-sm opacity-80">처음이라면 Google로 로그인한 뒤 설정에서 GitHub를 연결하세요.</p>}
       {loginError && <p role="alert">로그인하지 못했어요. 다시 시도하세요.</p>}
+      <Link to="/privacy" className="text-sm text-muted underline">개인정보 처리 안내</Link>
     </main>
   )
 }
 
-const router = createBrowserRouter([{ path:'*', element:
+const router = createBrowserRouter([{ path:'/privacy', element:<PrivacyPage /> },{ path:'*', element:
   <LeaveGuard>
       {demoGateway ? <ApplicationRoutes gateway={demoGateway} demoBanner="합성 데이터 데모 · 실제 지원 기록을 입력하지 마세요." />
         : supabase ? <SignedApp client={supabase} /> : <CenterMessage text="Supabase 연결 설정이 필요해요." />}

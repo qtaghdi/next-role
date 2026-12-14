@@ -126,6 +126,22 @@
   .nr-checklist-actions { display: flex; max-inline-size: 100%; align-items: flex-start; gap: .25rem; }
   .nr-checklist-row:has(> .nr-checklist-actions > .nr-fold[open]) .nr-checklist-actions { inline-size: 100%; }
   .nr-checklist-actions .nr-fold[open] { flex: 1 1 auto; }
+  .nr-checklist-actions :is(.nr-fold > summary, .om-button) {
+    min-block-size: var(--om-semantic-dimension-px-32);
+    white-space: nowrap;
+  }
+  .nr-checklist-actions .nr-fold > summary {
+    padding-block: 0;
+    padding-inline: .5rem; font-size: var(--om-semantic-font-small); font-weight: var(--om-semantic-font-weight);
+  }
+  .nr-destructive.om-button { color: var(--om-semantic-color-danger); }
+  .nr-destructive.om-button:not(:disabled):hover,
+  .nr-destructive-confirm.om-button {
+    background-color: color-mix(in srgb, var(--om-semantic-color-danger) 12%, transparent);
+    color: var(--om-semantic-color-danger);
+  }
+  .nr-destructive-confirm.om-button { border-color: var(--om-semantic-color-danger); }
+
   .nr-stage + .nr-stage { border-block-start: 1px solid var(--nr-line); padding-block-start: .875rem; }
   .nr-crumbs { color: var(--nr-muted); font-size: .8125rem; }
   .nr-crumbs > ol { gap: .5rem; }
