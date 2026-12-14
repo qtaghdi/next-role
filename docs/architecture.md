@@ -56,7 +56,7 @@ Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과
 
 | RPC/조회 단위 | 업무 |
 | --- | --- |
-| workspace_edit_application | 상세 편집의 기본 정보, 지원일 입력, 체크리스트 이름 변경을 하나의 트랜잭션에 기록한다. SECURITY INVOKER가 기존 workspace_change의 소유자·리비전 경계 안에서 변경을 순서대로 실행한다. 추가 테이블 접근 권한 없이, 하나라도 실패하면 전체 편집을 롤백한다. 기존 클라이언트의 개별 편집 RPC는 유지한다. |
+| workspace_edit_application | 상세 편집의 기본 정보, 지원일 입력, 체크리스트 이름 변경을 하나의 트랜잭션에 기록한다. SECURITY INVOKER가 기존 workspace_change의 소유자·리비전 경계 안에서 변경을 순서대로 실행한다. 추가 테이블 접근 권한 없이, 하나라도 실패하면 전체 편집을 롤백한다. 기존 클라이언트와 가져오기의 5개 인수 호출을 유지한다. 순서 변경이 있을 때만 6개 인수 호출을 쓰며, 소유자 및 리비전을 확인하고 같은 공고·전형·섹션 안에 속한 전체 항목 순서인지 검증한다. 역시 이름과 지원일을 포함한 한 트랜잭션으로 저장한다. |
 | application_list/get/create/update | 검색·필터·보관. 생성 시 회사 선택/생성과 지원 체크리스트를 같은 트랜잭션에 기록. |
 | company_list/update, application_record_submission, application_set_outcome | 회사 조회/편집, 지원일 및 명시 결과 기록. 상태는 서버 계산. |
 | stage_create/update, checklist_create/update/delete, question_create/update/delete | 단계·회차·면접 처리. 같은 공고·전형 범위를 검증하고 전형은 삭제 대신 취소. |

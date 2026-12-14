@@ -99,7 +99,16 @@ it('opens the same row through two authenticated API clients and denies an unrel
       entries,expected_preview:importReview.data.preview,selected_ids:[entries[0].source_id],
     })
     expect(added.error).toBeNull()
-    expect((await second.get(added.data.applied[0].application_id))?.company_name).toBe('합성 웹 가져오기')
+    const addedId = added.data.applied[0].application_id
+    const imported = await second.get(addedId)
+    expect(imported?.company_name).toBe('합성 웹 가져오기')
+    const reversed = imported!.checklist.map((item) => item.id).reverse()
+    const changedOrder = await firstClient.rpc('workspace_edit_application',{
+      target_id:addedId,expected_revision:imported!.revision,fields:{company_name:'합성 웹 가져오기'},
+      submission_date:null,checklist_labels:[],checklist_orders:[reversed],
+    })
+    expect(changedOrder.error).toBeNull()
+    expect((await second.get(addedId))?.checklist.map((item) => item.id)).toEqual(reversed)
     expect((await secondClient.rpc('workspace_application_import',{entries})).data.rows).toMatchObject([{status:'duplicate'}])
     const saved = await firstClient.rpc('workspace_change',{operation:'edit',application_id:id,expected_revision:1,payload:{company_name:form.companyName,region:'대구광역시',deadline_on:'2026-12-31'}})
     expect(saved.error).toBeNull()
