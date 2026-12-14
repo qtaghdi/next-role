@@ -304,7 +304,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByText('2026-12-14',{exact:true})).toBeVisible()
   await expect(page.getByRole('checkbox',{name:'수정한 합성 체크리스트',exact:true})).toBeVisible()
   await expect(page.getByRole('heading',{name:'전형과 면접'})).toBeVisible()
-  await expect(page.getByText('전형 추가',{exact:true})).toBeVisible()
+  await expect(page.locator('summary').filter({hasText:'전형 추가'})).toBeVisible()
   await expect(page).toHaveTitle('계정 연결 합성 공고 · 수정한 합성 공고명')
   await edit.click()
   await expect(title).toHaveValue('수정한 합성 공고명')
