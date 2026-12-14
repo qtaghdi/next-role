@@ -17,6 +17,7 @@ import { DocumentsPage } from '../features/workspace/documents'
 import { StableButtonLabel } from '../features/workspace/controls'
 import { Icon, PageHeading, SectionHeading } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
+import { CalendarSettings, useCalendarAutoSync } from '../features/workspace/calendar-settings'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
 import { LeaveGuard, useLeaveGuard } from './leave-guard'
 
@@ -134,6 +135,11 @@ const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; 
   )
 }
 
+const CalendarSync = ({ client }: { client: SupabaseClient }) => {
+  useCalendarAutoSync(client)
+  return null
+}
+
 const Authorized = ({ client, session, notice }: { client: SupabaseClient; session: Session; notice: LinkNotice }) => {
   const { isPending, isError, data, refetch } = useQuery({
     queryKey: ['owner-access', session.user.id], queryFn: () => ownerAccess(client),
@@ -149,8 +155,8 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
   if (!data) return <Routes><Route element={<Shell signOut={signOut} />}>
     <Route path="*" element={<p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p>} />
   </Route></Routes>
-  return <ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
-    settings={<section className="nr-document-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<WorkspaceBackup client={client} /></section>} />
+  return <><CalendarSync client={client} /><ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
+    settings={<section className="nr-document-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} /><WorkspaceBackup client={client} /></section>} /></>
 }
 
 const SignedApp = ({ client }: { client: SupabaseClient }) => {

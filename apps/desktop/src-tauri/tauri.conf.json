@@ -13,8 +13,8 @@
     "windows": [{ "label": "main", "title": "Next Role", "width": 1060, "height": 770, "minWidth": 360, "minHeight": 480 }],
     "security": {
       "capabilities": ["desktop"],
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://*.supabase.co; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'",
-      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost http://127.0.0.1:56321 ws://127.0.0.1:5173 https://*.supabase.co; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://*.supabase.co https://next-role-pi.vercel.app; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost http://127.0.0.1:56321 ws://127.0.0.1:5173 https://*.supabase.co https://next-role-pi.vercel.app; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'"
     }
   },
   "bundle": { "active": true, "targets": "all" },

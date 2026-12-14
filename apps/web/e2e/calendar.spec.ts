@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test'
+
+test('switches and disconnects the calendar account without changing the workspace login', async ({ page, baseURL }) => {
+  const ownerId = '9c5fa8ac-fb98-48f7-b214-056d2a969aaf'
+  const user = { id: ownerId, aud: 'authenticated', app_metadata: {}, user_metadata: {}, identities: [] }
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ownerId, exp: Math.floor(Date.now() / 1000) + 3600 })}.synthetic`
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+  let email: string | null = null
+  let synched = false
+  let loginCount = 0
+  await page.route('https://next-role-auth.invalid/**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (path === '/auth/v1/authorize') {
+      loginCount += 1
+      return route.fulfill({ status: 303, headers: { location: baseURL + '/auth/callback?code=synthetic' } })
+    }
+    if (path === '/auth/v1/token') return route.fulfill({
+      headers: cors, json: { access_token: token, refresh_token: 'synthetic', expires_in: 3600, token_type: 'bearer', user },
+    })
+    if (path === '/auth/v1/user') return route.fulfill({ headers: cors, json: user })
+    if (path.endsWith('/application_access')) return route.fulfill({ headers: cors, json: true })
+    if (path.endsWith('/workspace_schedule')) return route.fulfill({ headers: cors, json: { events: [], upcoming: [] } })
+    if (path.endsWith('/workspace_list')) return route.fulfill({ headers: cors, json: [] })
+    return route.fulfill({ status: 404, headers: cors, json: {} })
+  })
+  await page.route('**/api/google-calendar**', async route => {
+    if (route.request().method() === 'GET') {
+      email = email ? 'second@example.com' : 'first@example.com'
+      synched = false
+      return route.fulfill({ status: 303, headers: { location: baseURL + '/settings?calendar=connected' } })
+    }
+    expect(route.request().headers().authorization).toBe('Bearer ' + token)
+    const { action } = route.request().postDataJSON()
+    if (action === 'connect') return route.fulfill({ json: { url: baseURL + '/api/google-calendar?launch=synthetic' } })
+    if (action === 'sync') synched = Boolean(email)
+    if (action === 'disconnect') email = null
+    return route.fulfill({ json: { connection: email
+      ? { email, syncedAt: synched ? '2026-12-14T02:00:00Z' : null, syncFailed: false, cleanupFailed: false }
+      : null } })
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Google로 계속하기' }).click()
+  await page.getByRole('link', { name: '설정', exact: true }).click()
+  await page.getByRole('button', { name: 'Google 캘린더 연결', exact: true }).click()
+  await expect(page.getByText('first@example.com')).toBeVisible()
+  await page.getByText('아이폰 기본 캘린더에 표시하기').click()
+  await expect(page.getByText(/캘린더 계정에서 위와 같은/)).toBeVisible()
+
+  const change = page.getByRole('button', { name: '캘린더 계정 변경' })
+  await change.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(change).toBeFocused()
+  await expect(page.getByText('first@example.com')).toBeVisible()
+  await change.click()
+  await page.getByRole('button', { name: 'Google 계정 선택' }).click()
+  await expect(page.getByText('second@example.com')).toBeVisible()
+
+  await page.getByRole('button', { name: '지금 동기화' }).click()
+  await expect(page.getByText(/최근 동기화/)).toBeVisible()
+  await page.getByRole('button', { name: '연결 해제', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '연결 해제', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Google 캘린더 연결', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible()
+  expect(loginCount).toBe(1)
+})

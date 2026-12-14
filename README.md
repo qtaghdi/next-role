@@ -9,6 +9,7 @@
 | [제품 명세](docs/product-spec.md) | 홈의 주간 일정, 공고 목록, 상세 체크리스트, 문서, 통계 UX |
 | [데이터 모델](docs/data-model.md) | 날짜·상태·전형·제출본의 불변 조건과 지표 집계 |
 | [기술 설계](docs/architecture.md) | 공유 웹 번들, Tauri 셸, Supabase Auth·DB·파일·권한 |
+| [Google 캘린더](docs/google-calendar.md) | 전용 캘린더, 별도 Google 계정과 알림 설정 |
 | [배포와 운영](docs/deployment-operations.md) | Vercel Hobby, Supabase Free 일시정지, 백업과 복구 |
 | [Notion 이관](docs/notion-migration.md) | 원본 필드 매핑, 누락 조사, 재실행, 전환 및 복구 |
 | [구현 계획](docs/implementation-plan.md) | 첫 작업의 완료 조건, 전체 구현 순서, 검증과 출시 조건 |

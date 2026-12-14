@@ -75,3 +75,7 @@ PDF/로고는 private bucket에 저장하고, 파일 키는 Postgres가 생성�
 백업은 DB 논리 덤프와 Storage 객체 복사본을 별개로 만들고 하나의 manifest로 묶는다. 운영·복구 세부 조건은 [배포·운영](deployment-operations.md)을 따른다.
 
 공식 참고. [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Storage 권한](https://supabase.com/docs/guides/storage/security/access-control), [OAuth 리다이렉트](https://supabase.com/docs/guides/auth/redirect-urls), [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow), [Tauri Deep Linking](https://v2.tauri.app/plugin/deep-linking/).
+
+## 외부 캘린더
+
+Next Role 일정의 원본은 Supabase이며 Google은 일정을 단방향으로 받는다. Vercel의 캘린더 함수는 기존 Supabase 로그인과 별도로 Google 동의를 진행한다. 인증된 소유자 세션으로 기존 일정 RPC를 재사용하고, 서비스 키는 연결·OAuth 상태와 동기화 잠금에만 사용한다. 일반 클라이언트 권한은 넓히지 않는다. 별도 Google 계정과 비밀 설정, 데이터 전송 범위, 취소·해제 동작은 [Google 캘린더 연동](google-calendar.md)에 정의한다.
