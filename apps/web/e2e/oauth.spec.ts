@@ -8,6 +8,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const started: string[] = []
   let linked = false
   let savedTitle: string | null = null
+  let savedDate: string | null = null
+  let checklistLabel = '합성 체크리스트'
   const insightRequests: unknown[] = []
   const attachments: Record<string, unknown>[] = []
   let finishSave!: () => void
@@ -102,8 +104,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
     const application = {
       id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: null, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
-      status:'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
-      notes:null,tags:[],intent:'reviewing',submitted_on:null,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
+      status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
+      notes:null,tags:[],intent:'reviewing',submitted_on:savedDate,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
     if (url.pathname === '/rest/v1/rpc/workspace_list') {
       if (request.postDataJSON().include_archived) return route.fulfill({ headers:cors, json:[] })
@@ -113,14 +115,18 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/rest/v1/rpc/workspace_detail') {
       await detailGate
-      return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:"합성 체크리스트",checked:false}],questions:[],outcome:null} })
+      return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:checklistLabel,checked:false}],questions:[],outcome:null} })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
-    if (url.pathname === '/rest/v1/rpc/workspace_change') {
-      const { payload } = request.postDataJSON()
-      if (payload.title === '수정한 합성 공고명' && payload.company_name === application.company_name) {
-        expect(payload.role).toBe('프론트엔드')
-        savedTitle = payload.title
+    if (url.pathname === '/rest/v1/rpc/workspace_edit_application') {
+      const { fields, submission_date, checklist_labels } = request.postDataJSON()
+      if (fields.title === '수정한 합성 공고명' && fields.company_name === application.company_name) {
+        expect(fields.role).toBe('프론트엔드')
+        expect(submission_date).toBe('2026-12-14')
+        expect(checklist_labels).toEqual([{id:rowId,label:'수정한 합성 체크리스트'}])
+        savedTitle = fields.title
+        savedDate = submission_date
+        checklistLabel = checklist_labels[0].label
         return route.fulfill({ headers:cors, json:2 })
       }
       await saveGate
@@ -182,14 +188,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await page.getByRole('link',{ name:'계정 연결 합성 공고' }).press('Enter')
   await expect(page.getByRole('heading',{ name:'계정 연결 합성 공고' })).toBeVisible()
   const checklist = page.getByRole('listitem').filter({hasText:'합성 체크리스트'})
-  const editAction = checklist.locator('summary').filter({hasText:'이름 수정'})
+  await expect(checklist.getByText('이름 수정',{exact:true})).toHaveCount(0)
   const removeAction = checklist.getByRole('button',{name:'삭제',exact:true})
   await expect(removeAction).toHaveClass(/nr-destructive/)
-  const [editBounds,removeBounds] = await Promise.all([editAction.boundingBox(),removeAction.boundingBox()])
-  expect(editBounds).not.toBeNull()
-  expect(removeBounds).not.toBeNull()
-  expect(editBounds?.y).toBeCloseTo(removeBounds?.y ?? 0,0)
-  expect(editBounds?.height).toBeCloseTo(removeBounds?.height ?? 0,0)
   await removeAction.click()
   const confirmRemove = page.getByRole('alertdialog',{name:'체크리스트 항목을 삭제할까요?'})
   await expect(confirmRemove.getByRole('button',{name:'삭제',exact:true})).toHaveClass(/nr-destructive-confirm/)
@@ -253,6 +254,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const title = page.getByRole('textbox',{name:'공고명',exact:true})
   const editPanel = page.locator('.nr-application-editor')
   const labelsInView = await page.locator('.nr-application-properties dt').allTextContents()
+  const checklistRowHeight = (await checklist.boundingBox())?.height ?? 0
   const headingInView = await page.locator('.nr-application-title').boundingBox()
   const comparison = page.getByText('비교 정보',{exact:true})
   await comparison.click()
@@ -274,6 +276,17 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await edit.click()
   await expect(title).toHaveValue('')
   await title.fill('수정한 합성 공고명')
+  const checklistInput = page.getByRole('textbox',{name:'합성 체크리스트 이름',exact:true})
+  const checklistEditRow = page.locator('.nr-checklist-row').filter({has:checklistInput})
+  expect((await checklistEditRow.boundingBox())?.height).toBeCloseTo(checklistRowHeight,0)
+  const labelWidth=(await checklistInput.boundingBox())?.width ?? 0
+  expect(labelWidth).toBeLessThan(((await checklistEditRow.boundingBox())?.width ?? 0)/2)
+  await checklistInput.fill('수정한 합성 체크리스트')
+  await editPanel.getByRole('button',{name:'지원일 수정',exact:true}).click()
+  const dateInput=editPanel.getByLabel('지원일',{exact:true})
+  await expect(dateInput).toBeFocused()
+  await dateInput.fill('2026-12-14')
+  await expect(dateInput).toHaveValue('2026-12-14')
   await editPanel.getByRole('button',{name:'공고 링크 수정',exact:true}).click()
   const postingLink = editPanel.getByRole('textbox',{name:'공고 링크',exact:true})
   await expect(postingLink).toBeFocused()
@@ -287,6 +300,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(editPanel).toBeHidden()
   await expect(page.getByRole('status',{name:''}).filter({hasText:'공고 정보를 저장했어요.'})).toBeVisible()
   await expect(page.getByText('수정한 합성 공고명',{exact:true})).toBeVisible()
+  await expect(page.getByText('2026-12-14',{exact:true})).toBeVisible()
+  await expect(page.getByRole('checkbox',{name:'수정한 합성 체크리스트',exact:true})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'전형과 면접'})).toBeVisible()
+  await expect(page.getByText('전형 추가',{exact:true})).toBeVisible()
   await expect(page).toHaveTitle('계정 연결 합성 공고 · 수정한 합성 공고명')
   await edit.click()
   await expect(title).toHaveValue('수정한 합성 공고명')

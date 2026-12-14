@@ -128,18 +128,10 @@
   .nr-fold.om-accordion > .om-accordion-content > div { padding: .5rem .35rem .75rem; }
   .nr-fold-icon { inline-size: .9rem; block-size: .9rem; flex: none; color: var(--nr-muted); }
   .nr-fold[open] > summary .nr-fold-icon { transform: rotate(90deg); }
-  .nr-checklist-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem .75rem; }
-  .nr-checklist-actions { display: flex; max-inline-size: 100%; align-items: flex-start; gap: .25rem; }
-  .nr-checklist-row:has(> .nr-checklist-actions > .nr-fold[open]) .nr-checklist-actions { inline-size: 100%; }
-  .nr-checklist-actions .nr-fold[open] { flex: 1 1 auto; }
-  .nr-checklist-actions :is(.nr-fold > summary, .om-button) {
-    min-block-size: var(--om-semantic-dimension-px-32);
-    white-space: nowrap;
-  }
-  .nr-checklist-actions .nr-fold > summary {
-    padding-block: 0;
-    padding-inline: .5rem; font-size: var(--om-semantic-font-small); font-weight: var(--om-semantic-font-weight);
-  }
+  .nr-checklist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .375rem .75rem; }
+  .nr-checklist-label { display: flex; min-inline-size: 0; align-items: center; gap: .5rem; }
+  .nr-checklist-actions { display: flex; align-items: center; }
+  .nr-checklist-actions .om-button { min-block-size: var(--om-semantic-dimension-px-32); white-space: nowrap; }
   .nr-destructive.om-button { color: var(--om-semantic-color-danger); }
   .nr-destructive.om-button:not(:disabled):hover,
   .nr-destructive-confirm.om-button {

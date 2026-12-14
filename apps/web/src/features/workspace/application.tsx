@@ -10,16 +10,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
 import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
+import { useIsMutating } from '@tanstack/react-query'
+import { useDraftGuard } from '../../app/leave-guard'
 import { applicationPageLabel, usePageTitle } from '../../app/page-title'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import {
-  application, detail, useWorkspaceQuery, useWorkspaceMutation, change, displayDate, formatMoney,
+  application, detail, useWorkspaceQuery, useWorkspaceMutation, change, editApplication, displayDate, formatMoney,
   statusLabel, formats, activities, results, kinds, dispositions, decisionChoices,
-  selection, label, readText, readNullable, readNumber, localTime, toInstant, today,
+  selection, label, readText, readNullable, readNumber, localTime, toInstant,
 } from './data'
 import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
 import { Choice, ConfirmAction, ConfirmDelete, Field, Fold, Note, SaveForm, QueryError, ErrorMessage, StableButtonLabel } from './controls'
@@ -133,22 +135,27 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </section>
 }
 
-const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle }: ClientProps & {
-  row: Detail; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
+const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle, labels }: ClientProps & {
+  row: Detail; labels: Record<string,string>; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
 }) => {
   const [draftBase] = useState(row)
-  const mutation = useWorkspaceMutation((payload: Payload) => change(client,draftBase,'edit',payload))
+  const mutation = useWorkspaceMutation(({ fields, date }: { fields: Payload; date: string | null }) => {
+    const edits = Object.entries(labels).map(([id,label]) => ({id,label:label.trim()}))
+    if (edits.some(({label}) => !label)) throw new Error('체크리스트 이름을 입력하세요.')
+    if (draftBase.submitted_on && !date) throw new Error('지원일을 입력하세요.')
+    return editApplication(client,draftBase,fields,date===draftBase.submitted_on ? null : date,edits)
+  })
   return <SaveForm pending={mutation.isPending} error={mutation.error} showSubmit={false} after={mutation.error &&
     <Button type="button" variant="ghost" onClick={() => void refresh()}>입력을 버리고 최신 기록 불러오기</Button>} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
-    await mutation.mutateAsync({
+    await mutation.mutateAsync({ date:readNullable(form,'submitted_on'), fields:{
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
       role: readNullable(form,'role'), region: readNullable(form,'region'), education: readNullable(form,'education'), experience: readNullable(form,'experience'),
       annual_salary_min_krw: readNumber(form,'annual_salary_min_krw'), annual_salary_max_krw: readNumber(form,'annual_salary_max_krw'),
       rating: readNumber(form,'rating'), notes: readNullable(form,'notes'), intent: readText(form,'intent'),
       deadline_on: time ? null : readNullable(form,'deadline_on'), deadline_at: time === localTime(draftBase.deadline_at) ? draftBase.deadline_at : toInstant(time),
       tags: readText(form,'tags').split(',').map((value) => value.trim()).filter(Boolean),
-    })
+    } })
     close(true)
   }}>
     <ApplicationSummary row={draftBase} client={client} summaryId={summaryId} editing comparisonOpen={comparisonOpen} onComparisonToggle={onComparisonToggle} actions={<>
@@ -158,13 +165,6 @@ const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onCompar
   </SaveForm>
 }
 
-const SubmissionDate = ({ row, client }: ClientProps & { row: Detail }) => {
-  const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'record_submission',payload))
-  return <SaveForm pending={mutation.isPending} error={mutation.error} text="지원일 저장"
-    onSubmit={(form) => mutation.mutateAsync({ submitted_on: readText(form,'submitted_on') })}>
-    <Field name="submitted_on" label="실제 지원일" type="date" required defaultValue={row.submitted_on ?? today()} />
-  </SaveForm>
-}
 const FinalOutcome = ({ row, client }: ClientProps & { row: Detail }) => {
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'set_outcome',payload))
   const existing: Outcome | null = row.outcome
@@ -181,29 +181,43 @@ const FinalOutcome = ({ row, client }: ClientProps & { row: Detail }) => {
   </SaveForm>
 }
 
-const ChecklistPanel = ({ client,row,items,stageId,section }: ClientProps & { row: Detail; items: Checklist[]; stageId: string | null; section: string }) => {
+type ChecklistEditor = { labels: Record<string,string>; pending: boolean; setLabel: (item: Checklist, value: string) => void }
+
+const FitInput = ({ value: initialValue, defaultValue, className = '', ...props }: ComponentProps<typeof Input>) => {
+  const [value,setValue] = useState(String(defaultValue ?? ''))
+  const display = String(initialValue ?? value)
+  return <span className={`nr-fit-input ${className}`} data-content={display || props.placeholder || ' '}>
+    <Input {...props} value={display} onChange={(event) => {
+      if (initialValue===undefined) setValue(event.target.value)
+      props.onChange?.(event)
+    }} />
+  </span>
+}
+
+const ChecklistPanel = ({ client,row,items,stageId,section,editor }: ClientProps & {
+  row: Detail; items: Checklist[]; stageId: string | null; section: string; editor?: ChecklistEditor
+}) => {
   const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
   const save = (payload: Payload) => mutation.mutateAsync({ op:'save_checklist',payload })
   return <div className="space-y-3">
     {items.length > 0 && <ul className="m-0 list-none space-y-2 p-0">
       {items.map((item) => <li className="nr-checklist-row" key={item.id}>
-        <label className="flex min-w-0 items-center gap-2"><Checkbox checked={item.checked} disabled={mutation.isPending}
-          onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>
-        <div className="nr-checklist-actions">
-          <Fold title="이름 수정"><SaveForm pending={mutation.isPending} text="수정 저장"
-            onSubmit={(form) => save({ id:item.id,label:readText(form,'label') })}>
-            <Field name="label" label="항목" required defaultValue={item.label} />
-          </SaveForm></Fold>
-          <ConfirmDelete label="삭제" title="체크리스트 항목을 삭제할까요?" detail={item.label} disabled={mutation.isPending}
-            onConfirm={() => mutation.mutate({op:'remove_checklist',payload:{id:item.id}})} />
-        </div>
+        {editor ? <div className="nr-checklist-label">
+          <Checkbox aria-label={item.label} checked={item.checked} disabled />
+          <FitInput aria-label={`${item.label} 이름`} value={editor.labels[item.id] ?? item.label}
+            required maxLength={160} disabled={editor.pending} onChange={(event) => editor.setLabel(item,event.target.value)} />
+        </div> : <label className="nr-checklist-label"><Checkbox checked={item.checked} disabled={mutation.isPending}
+          onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>}
+        <div className="nr-checklist-actions"><ConfirmDelete label="삭제" title="체크리스트 항목을 삭제할까요?"
+          detail={item.label} disabled={mutation.isPending || Boolean(editor)}
+          onConfirm={() => mutation.mutate({op:'remove_checklist',payload:{id:item.id}})} /></div>
       </li>)}
     </ul>}
-    <Fold title="체크리스트 항목 추가">
-      <SaveForm pending={mutation.isPending} text="항목 추가" onSubmit={(form) => {
+    {!editor && <Fold title="체크리스트 항목 추가">
+      <SaveForm pending={mutation.isPending} error={mutation.error} text="항목 추가" onSubmit={(form) => {
         return save({ label:readText(form,'label'),stage_id:stageId,section })
       }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
-    </Fold>
+    </Fold>}
     <ErrorMessage error={mutation.error} />
   </div>
 }
@@ -253,7 +267,7 @@ const QuestionForm = ({ client,row,stage,question }: ClientProps & { row: Detail
   </SaveForm>
 }
 
-const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Detail }) => {
+const StageCard = ({ stage,row,client,editor }: ClientProps & { stage: Stage; row: Detail; editor?: ChecklistEditor }) => {
   const cancel = useWorkspaceMutation(() => change(client,row,'cancel_stage',{id:stage.id}))
   const interview = stage.kind.startsWith('interview') || stage.kind === 'final_interview'
   return <article className="nr-stage space-y-3">
@@ -268,7 +282,7 @@ const StageCard = ({ stage,row,client }: ClientProps & { stage: Stage; row: Deta
     <ErrorMessage error={cancel.error} />
     {interview && <>
       {[['prepare','면접 준비'],['reflect','면접 후']].map(([section,title]) => <Fold key={section} title={title}>
-        <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.stage_id===stage.id && x.section===section)} stageId={stage.id} section={section} />
+        <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.stage_id===stage.id && x.section===section)} stageId={stage.id} section={section} editor={editor} />
       </Fold>)}
       <ul className="list-none space-y-3 p-0">{row.questions.filter((q) => q.stage_id === stage.id).map((q) => <li key={q.id}>
         <p className="font-semibold">{q.kind === 'expected' ? '예상' : '실제'} · {q.question}</p>
@@ -345,9 +359,9 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,actions,compari
           <div className="nr-application-name">
             {editing && activeField==='회사명' && <h1 className="sr-only">공고 편집</h1>}
             {field('회사명',<h1>{companyName || '회사명 미기록'}</h1>,
-              <Input aria-label="회사명" name="company_name" required maxLength={120} defaultValue={row.company_name} />)}
+              <FitInput className="nr-fit-company" aria-label="회사명" name="company_name" required maxLength={120} defaultValue={row.company_name} />)}
             {field('공고명',<p>{title || '공고명 미기록'}</p>,
-              <Input aria-label="공고명" name="title" maxLength={160} defaultValue={row.title ?? ''} placeholder="공고명" />)}
+              <FitInput className="nr-fit-title" aria-label="공고명" name="title" maxLength={160} defaultValue={row.title ?? ''} placeholder="공고명" />)}
           </div>
         </div>
         <div className="nr-application-title-actions">{actions}</div>
@@ -368,16 +382,20 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,actions,compari
               <p id={deadlineHelp} className="text-xs text-muted">한국 시간 기준. 일시를 입력하면 마감일 대신 사용해요.</p>
             </div>)}
         </ApplicationProperty>
-        <ApplicationProperty title="지원일" icon={Send}>{row.submitted_on ?? blank}</ApplicationProperty>
+        <ApplicationProperty title="지원일" icon={Send}>
+          {field('지원일',textValue('submitted_on',row.submitted_on) ?? blank,
+            <Input className="nr-submission-date-input" name="submitted_on" aria-label="지원일" type="date"
+              defaultValue={row.submitted_on ?? ''} required={Boolean(row.submitted_on)} />)}
+        </ApplicationProperty>
         <ApplicationProperty title="직군" icon={BriefcaseBusiness}>
-          {field('직군',textValue('role',row.role) ?? blank,<Input name="role" aria-label="직군" defaultValue={row.role ?? ''} />)}
+          {field('직군',textValue('role',row.role) ?? blank,<FitInput name="role" aria-label="직군" defaultValue={row.role ?? ''} />)}
         </ApplicationProperty>
         <ApplicationProperty title="지역" icon={MapPin}>
-          {field('지역',textValue('region',row.region) ?? blank,<Input name="region" aria-label="지역 (시·군)" defaultValue={row.region ?? ''} />)}
+          {field('지역',textValue('region',row.region) ?? blank,<FitInput name="region" aria-label="지역 (시·군)" defaultValue={row.region ?? ''} />)}
         </ApplicationProperty>
         <ApplicationProperty title="링크" icon={Link2}>
           {field('공고 링크',url && /^https?:\/\//i.test(url) ? <External url={url}>공고 링크 열기</External> : blank,
-            <Input name="posting_url" aria-label="공고 링크" type="url" defaultValue={row.posting_url ?? ''} />)}
+            <FitInput name="posting_url" aria-label="공고 링크" type="url" defaultValue={row.posting_url ?? ''} />)}
         </ApplicationProperty>
       </dl>
     </header>
@@ -445,6 +463,15 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
 }) => {
   const [comparisonOpen,setComparisonOpen] = useState(false)
   const [editing,setEditing] = useState(false)
+  const [labels,setLabels] = useState<Record<string,string>>({})
+  const pending = useIsMutating() > 0
+  useDraftGuard(editing && Object.keys(labels).length > 0)
+  const checklistEditor = editing ? {labels,pending,setLabel:(item: Checklist,value: string) => setLabels((previous) => {
+    const next = {...previous}
+    if (value===item.label) delete next[item.id]
+    else next[item.id] = value
+    return next
+  })} : undefined
   const [saved,setSaved] = useState(false)
   const [editorVersion,setEditorVersion] = useState(0)
   const editId = useId()
@@ -459,14 +486,15 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
   const closeEditor = (didSave: boolean) => {
     restoreFocus.current = true
     setEditing(false)
+    setLabels({})
     setSaved(didSave)
   }
   return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current={row.company_name} />
     {editing ? <section className="nr-application-editor" aria-label="공고 편집">
-      <Edit key={editorVersion} row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
+      <Edit key={editorVersion} row={row} client={client} labels={labels} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
         const result = await refresh()
-        if (result.isSuccess) setEditorVersion((version) => version + 1)
+        if (result.isSuccess) { setLabels({}); setEditorVersion((version) => version + 1) }
       }} />
     </section> : <ApplicationSummary row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} actions={<>
       <Button ref={editButton} size="sm" variant="secondary" aria-controls={editId} onClick={() => {
@@ -479,17 +507,12 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
     </>} />}
     <p role="status" className={saved ? 'text-sm text-muted' : 'sr-only'}>{saved ? '공고 정보를 저장했어요.' : ''}</p>
     <ErrorMessage error={archive.error} />
-    <section className="nr-reading-section nr-application-overview" aria-label="지원 기록">
-      <div className="nr-application-edit-actions">
-        <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
-      </div>
-    </section>
     <section className="nr-reading-section"><SectionHeading title="지원 체크리스트" icon={ClipboardCheck} />
-      <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" />
+      <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" editor={checklistEditor} />
     </section>
     <section className="nr-reading-section"><SectionHeading title="전형과 면접" icon={NotebookPen} />
       {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
-      {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} />)}
+      {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} editor={checklistEditor} />)}
       {submitted && <Fold title="전형 추가"><StageForm client={client} row={row} /></Fold>}
       {submitted && <Fold title="최종 결과 기록"><FinalOutcome client={client} row={row} /></Fold>}
     </section>
