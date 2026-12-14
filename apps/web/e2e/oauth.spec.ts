@@ -1,7 +1,17 @@
 import { expect, test } from '@playwright/test'
 
-test('links GitHub for the existing owner and exposes login only in enabled mode', async ({ page, baseURL }, info) => {
+test('links GitHub for the existing owner and exposes login only in enabled mode', async ({ page, context, baseURL }, info) => {
   const enabled = info.project.name === 'enabled'
+  const postingUrl = 'https://postings.example.test/synthetic'
+  const figmaUrl = 'https://www.figma.com/design/FigmaSynthetic123/Synthetic?node-id=24-6'
+  let blockPostingEmbed = false
+  await context.route(postingUrl, (route) => route.fulfill({
+    contentType:'text/html',body:'<h1>합성 공고 원문 내용</h1>',
+    headers:blockPostingEmbed ? {'content-security-policy':"frame-ancestors 'none'"} : {},
+  }))
+  await context.route('https://embed.figma.com/**', (route) => route.fulfill({
+    contentType:'text/html',body:'<h1>합성 Figma 프레임</h1>',
+  }))
   const ownerId = '9c5fa8ac-fb98-48f7-b214-056d2a969aaf'
   const rowId = '58f82149-1516-4801-bab1-a59ec4c4c451'
   const calendarDate = new Date().toLocaleDateString('sv-SE', { timeZone:'Asia/Seoul' })
@@ -11,6 +21,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const versionId = '0563c5bb-ab86-40b5-a2e0-5811ed83efe0'
   const olderVersionId = '93d15612-9eff-4dbe-8ae9-22db909d44c6'
   let linkedSubmission = false
+  let registeredFigma = false
   let savedTitle: string | null = null
   let savedDate: string | null = null
   let checklistLabel = '합성 체크리스트'
@@ -83,10 +94,17 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
         linkedSubmission = operation === 'link'
         return route.fulfill({ headers:cors, json:{id:olderVersionId} })
       }
+      if (operation === 'add_link') {
+        expect(payload).toMatchObject({document_id:portfolioId,external_url:figmaUrl,label:'피그마 원본'})
+        registeredFigma = true
+        return route.fulfill({ headers:cors, json:{id:'3e0159f3-0a03-4e58-b241-37aa564c903d'} })
+      }
       expect(operation).toBe('reserve')
       return route.fulfill({ headers:cors, json:{ id:rowId, storage_key:ownerId + '/synthetic.pdf' } })
     }
-    if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) return route.fulfill({ headers:cors, json:{} })
+    if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) return request.method() === 'GET'
+      ? route.fulfill({ headers:cors, contentType:'application/pdf', body:'%PDF-1.4\n%%EOF' })
+      : route.fulfill({ headers:cors, json:{} })
     if (url.pathname === '/rest/v1/rpc/workspace_attach_pdf') {
       attachments.push(request.postDataJSON().payload)
       return route.fulfill({ headers:cors, json:{id:rowId} })
@@ -99,7 +117,13 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
           commit_sha:null,source_markdown:'# 합성 Notion 원문\n\n<원문 그대로 표시>'},...[
           {id:olderVersionId,version_no:1,label:'이전 제출본'},{id:versionId,version_no:2,label:'최신 버전'},
         ].map((version) => ({...version,document_id:portfolioId,filename:null,storage_key:null,external_url:'https://example.test/',
-          commit_sha:null,source_markdown:null}))],
+          commit_sha:null,source_markdown:null})), ...(registeredFigma ? [{
+          id:'3e0159f3-0a03-4e58-b241-37aa564c903d',document_id:portfolioId,version_no:3,label:'피그마 원본',
+          filename:null,storage_key:null,external_url:figmaUrl,commit_sha:null,source_markdown:null,
+        }] : []), ...(attachments.length ? [{
+          id:'4a291697-437e-4b4a-8b30-27f8254ece0e',document_id:portfolioId,version_no:1,label:'합성 PDF',
+          filename:'synthetic.pdf',storage_key:ownerId + '/synthetic.pdf',external_url:null,commit_sha:null,source_markdown:null,
+        }] : [])],
         submissions:linkedSubmission ? [{application_id:rowId,company_name:'계정 연결 합성 공고',title:null,version_id:olderVersionId}] : [],
       } })
     }
@@ -115,7 +139,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
     const application = {
-      id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: null, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
+      id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: postingUrl, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
       status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
       notes:null,tags:[],intent:'reviewing',submitted_on:savedDate,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
@@ -199,6 +223,37 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(search).toHaveValue('합성')
   await page.getByRole('link',{ name:'계정 연결 합성 공고' }).press('Enter')
   await expect(page.getByRole('heading',{ name:'계정 연결 합성 공고' })).toBeVisible()
+  const posting = page.getByRole('button',{name:'공고 링크 열기',exact:true})
+  const originalViewport = page.viewportSize()
+  await page.setViewportSize({width:1280,height:800})
+  await posting.click()
+  const side = page.getByRole('complementary',{name:'미리보기'})
+  const frame = side.locator('iframe')
+  await expect(frame).toBeVisible()
+  await expect(frame).toHaveAttribute('src',postingUrl)
+  await expect(frame).toHaveAttribute('sandbox','allow-scripts')
+  await expect(side.getByRole('link',{name:'새 탭에서 열기'})).toHaveAttribute('href',postingUrl)
+  const left = await page.getByRole('heading',{name:'계정 연결 합성 공고',level:1,exact:true}).boundingBox()
+  const right = await side.boundingBox()
+  expect(right?.x ?? 0).toBeGreaterThan((left?.x ?? 0)+(left?.width ?? 0))
+  await side.getByRole('button',{name:'미리보기 닫기'}).press('Escape')
+  await expect(posting).toBeFocused()
+  blockPostingEmbed = true
+  await page.setViewportSize({width:390,height:740})
+  await posting.click()
+  const mobilePreview = page.getByRole('dialog',{name:'계정 연결 합성 공고 공고 원문'})
+  await expect(mobilePreview).toBeVisible()
+  const mobileBounds = await mobilePreview.boundingBox()
+  expect(mobileBounds?.x).toBe(0)
+  expect(mobileBounds?.y).toBe(0)
+  // Chromium can reserve its root scrollbar gutter after the dialog locks scrolling.
+  expect(mobileBounds?.width ?? 0).toBeGreaterThanOrEqual(370)
+  expect(mobileBounds?.height).toBe(740)
+  await expect(mobilePreview.getByRole('link',{name:'새 탭에서 열기'})).toHaveAttribute('href',postingUrl)
+  await mobilePreview.getByRole('button',{name:'미리보기 닫기'}).click()
+  await expect(posting).toBeFocused()
+  if (originalViewport) await page.setViewportSize(originalViewport)
+
   const submissionRegion = page.getByRole('region',{name:'제출 자료',exact:true})
   await page.getByRole('button',{name:'제출 자료로 이동'}).click()
   await expect(submissionRegion).toBeFocused()
@@ -453,6 +508,24 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page).toHaveTitle('제출 자료')
     await page.getByText('Notion 원문 보기',{ exact:true }).click()
     await expect(page.locator('pre')).toContainText('<원문 그대로 표시>')
+    const figmaGroup = page.getByRole('article',{name:'합성 포트폴리오'})
+    await figmaGroup.getByText(/버전 관리/).click()
+    const pdfVersion = figmaGroup.getByRole('listitem').filter({hasText:'합성 PDF'})
+    await pdfVersion.getByRole('button',{name:'PDF 미리보기'}).click()
+    const pdfPreview = page.getByRole('dialog',{name:'synthetic.pdf'})
+    await expect(pdfPreview.locator('iframe')).toHaveAttribute('src',/^blob:/)
+    await pdfPreview.getByRole('button',{name:'미리보기 닫기'}).click()
+    await figmaGroup.getByText('Figma·외부 링크 추가',{exact:true}).click()
+    await figmaGroup.getByLabel('Figma 또는 외부 링크').fill(figmaUrl)
+    await figmaGroup.getByLabel('버전 메모',{exact:true}).last().fill('피그마 원본')
+    await figmaGroup.getByRole('button',{name:'버전 등록',exact:true}).click()
+    await figmaGroup.getByRole('button',{name:'Figma 원본 열기',exact:true}).click()
+    const figmaPreview = page.getByRole('dialog',{name:'Figma 원본',exact:true})
+    await expect(figmaPreview.locator('iframe')).toBeVisible()
+    await expect(figmaPreview.locator('iframe')).toHaveAttribute('src',/^https:\/\/embed\.figma\.com\/design\/FigmaSynthetic123\?/)
+    await expect(figmaPreview.locator('iframe')).toHaveAttribute('src',/node-id=24-6/)
+    await expect(figmaPreview.getByRole('link',{name:'Figma에서 열기'})).toHaveAttribute('href',figmaUrl)
+    await figmaPreview.getByRole('button',{name:'미리보기 닫기'}).click()
     await page.getByText('자료 묶음 만들기',{ exact:true }).click()
     const documentKind = page.getByRole('combobox',{ name:'자료 종류',exact:true })
     await documentKind.press('ArrowDown')

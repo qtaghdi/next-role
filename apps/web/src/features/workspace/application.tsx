@@ -27,6 +27,8 @@ import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './dat
 import { Choice, ConfirmAction, ConfirmDelete, Field, Fold, Note, SaveForm, QueryError, ErrorMessage, StableButtonLabel } from './controls'
 import { Placeholder, LoadingRegion } from './loading'
 import { CompanyLogo, SubmissionPanel } from './documents'
+import { LinkPreviewButton } from './preview'
+import { previewUrl } from './preview-url'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
@@ -356,7 +358,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
   const title=textValue('title',row.title)
   const deadlineOn=textValue('deadline_on',row.deadline_on)
   const deadlineAt=draft ? toInstant(readText(draft,'deadline_at')) : row.deadline_at
-  const url=textValue('posting_url',row.posting_url)
+  const postingLink = previewUrl(textValue('posting_url',row.posting_url))
   const intent=textValue('intent',row.intent)
   const updateDraft = (element: HTMLElement) => {
     const form=element.closest('form')
@@ -405,7 +407,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
           {field('지역',textValue('region',row.region) ?? blank,<FitInput name="region" aria-label="지역 (시·군)" defaultValue={row.region ?? ''} />)}
         </ApplicationProperty>
         <ApplicationProperty title="링크" icon={Link2}>
-          {field('공고 링크',url && /^https?:\/\//i.test(url) ? <External url={url}>공고 링크 열기</External> : blank,
+          {field('공고 링크',postingLink ? <LinkPreviewButton url={postingLink} label="공고 링크 열기" title={`${row.company_name} 공고 원문`} /> : blank,
             <FitInput name="posting_url" aria-label="공고 링크" type="url" defaultValue={row.posting_url ?? ''} />)}
         </ApplicationProperty>
       </dl>

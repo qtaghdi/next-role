@@ -14,6 +14,7 @@ import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
 import { DocumentsPage } from '../features/workspace/documents'
+import { WorkspacePreview } from '../features/workspace/preview'
 import { LoadingRegion, Placeholder } from '../features/workspace/loading'
 import { StableButtonLabel } from '../features/workspace/controls'
 import { Icon, PageHeading, SectionHeading } from '../features/workspace/presentation'
@@ -95,8 +96,8 @@ const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }
       <Route path="/" element={workspace ? <Dashboard client={workspace} /> : <Navigate to="/applications" replace />} />
       <Route path="/applications" element={workspace ? <WorkspaceList client={workspace} /> : <ApplicationList gateway={gateway} />} />
       <Route path="/applications/new" element={<ApplicationCreate gateway={gateway} />} />
-      <Route path="/applications/:id" element={workspace ? <WorkspaceDetails client={workspace} /> : <ApplicationDetails gateway={gateway} />} />
-      {workspace && <Route path="/documents" element={<DocumentsPage client={workspace} />} />}
+      <Route path="/applications/:id" element={workspace ? <WorkspacePreview><WorkspaceDetails client={workspace} /></WorkspacePreview> : <ApplicationDetails gateway={gateway} />} />
+      {workspace && <Route path="/documents" element={<WorkspacePreview><DocumentsPage client={workspace} /></WorkspacePreview>} />}
       {workspace && <Route path="/insights" element={<InsightsPage client={workspace} />} />}
       {settings && <Route path="/settings" element={settings} />}
       <Route path="*" element={<Navigate to="/applications" replace />} />
