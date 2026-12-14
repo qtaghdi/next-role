@@ -314,11 +314,13 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
   const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
   if (!row) return <div className="space-y-4"><ApplicationBreadcrumb current="공고 상세" /><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</div>
-  return <ApplicationDetailContent key={row.id} client={client} row={row} archive={archive} refresh={query.refetch} />
+  const submitted = Boolean(row.submitted_on || row.submission_evidence)
+  return <ApplicationDetailContent key={row.id} client={client} row={row} submitted={submitted} archive={archive} refresh={query.refetch} />
 }
 
-const ApplicationDetailContent = ({ row, client, archive, refresh }: ClientProps & {
+const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: ClientProps & {
   row: Detail
+  submitted: boolean
   archive: { isPending: boolean; error: unknown; mutate: () => void }
   refresh: () => Promise<{ isSuccess: boolean }>
 }) => {
@@ -333,7 +335,6 @@ const ApplicationDetailContent = ({ row, client, archive, refresh }: ClientProps
     setSaved(didSave)
     editButton.current?.focus()
   }
-  const submitted = Boolean(row.submitted_on || row.submission_evidence)
   return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current={row.company_name} />
     <header className="nr-application-header">
