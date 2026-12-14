@@ -7,6 +7,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const calendarDate = new Date().toLocaleDateString('sv-SE', { timeZone:'Asia/Seoul' })
   const started: string[] = []
   let linked = false
+  const portfolioId = 'a935fc90-667d-4ed0-b182-4cf7c903eea3'
+  const versionId = '0563c5bb-ab86-40b5-a2e0-5811ed83efe0'
+  const olderVersionId = '93d15612-9eff-4dbe-8ae9-22db909d44c6'
+  let linkedSubmission = false
   let savedTitle: string | null = null
   let savedDate: string | null = null
   let checklistLabel = '합성 체크리스트'
@@ -73,7 +77,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       } })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_document_change') {
-      const { operation } = request.postDataJSON()
+      const { operation,payload } = request.postDataJSON()
+      if (operation === 'link' || operation === 'unlink') {
+        expect(payload).toEqual({application_id:rowId,revision:1,version_id:olderVersionId})
+        linkedSubmission = operation === 'link'
+        return route.fulfill({ headers:cors, json:{id:olderVersionId} })
+      }
       expect(operation).toBe('reserve')
       return route.fulfill({ headers:cors, json:{ id:rowId, storage_key:ownerId + '/synthetic.pdf' } })
     }
@@ -85,10 +94,13 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname === '/rest/v1/rpc/workspace_documents') {
       await documentsGate
       return route.fulfill({ headers:cors, json:{
-        documents:[{id:rowId,name:'합성 Notion 자료',kind:'other'}],
+        documents:[{id:rowId,name:'합성 Notion 자료',kind:'other'},{id:portfolioId,name:'합성 포트폴리오',kind:'portfolio'}],
         versions:[{id:ownerId,document_id:rowId,version_no:1,label:'Notion 원문',filename:null,storage_key:null,external_url:null,
-          commit_sha:null,source_markdown:'# 합성 Notion 원문\n\n<원문 그대로 표시>'}],
-        submissions:[],
+          commit_sha:null,source_markdown:'# 합성 Notion 원문\n\n<원문 그대로 표시>'},...[
+          {id:olderVersionId,version_no:1,label:'이전 제출본'},{id:versionId,version_no:2,label:'최신 버전'},
+        ].map((version) => ({...version,document_id:portfolioId,filename:null,storage_key:null,external_url:'https://example.test/',
+          commit_sha:null,source_markdown:null}))],
+        submissions:linkedSubmission ? [{application_id:rowId,company_name:'계정 연결 합성 공고',title:null,version_id:olderVersionId}] : [],
       } })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_insights') {
@@ -187,6 +199,35 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(search).toHaveValue('합성')
   await page.getByRole('link',{ name:'계정 연결 합성 공고' }).press('Enter')
   await expect(page.getByRole('heading',{ name:'계정 연결 합성 공고' })).toBeVisible()
+  const submissionRegion = page.getByRole('region',{name:'제출 자료',exact:true})
+  await page.getByRole('button',{name:'제출 자료로 이동'}).click()
+  await expect(submissionRegion).toBeFocused()
+  const managementViewport = page.viewportSize()
+  await page.setViewportSize({width:390,height:740})
+  await submissionRegion.getByRole('link',{name:'제출 자료 관리'}).click()
+  await expect(page).toHaveURL(new RegExp(`/documents\\?application=${rowId}$`))
+  await expect(page.getByRole('region',{name:'연결할 공고'})).toContainText('계정 연결 합성 공고')
+  const documentSearch = page.getByRole('searchbox',{name:'자료 검색'})
+  await documentSearch.fill('포트폴리오')
+  await expect(page.getByRole('article',{name:'합성 Notion 자료'})).toHaveCount(0)
+  const portfolio = page.getByRole('article',{name:'합성 포트폴리오'})
+  await expect(portfolio.getByText('v2 · 최신 버전')).toBeVisible()
+  await expect(portfolio.getByText('v1 · 이전 제출본')).toBeHidden()
+  await portfolio.getByText('버전 관리 · 이전 1개').click()
+  const older = portfolio.getByRole('listitem').filter({hasText:'v1 · 이전 제출본'})
+  await older.getByRole('button',{name:'이 공고에 연결',exact:true}).click()
+  await expect(older.getByText('이 공고에 연결됨')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.getByRole('link',{name:'공고 상세로 돌아가기'}).click()
+  await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
+  await expect(submissionRegion).toBeFocused()
+  await expect(submissionRegion.getByText('합성 포트폴리오 · v1 · 이전 제출본')).toBeVisible()
+  await expect(breadcrumb.getByRole('link',{name:'공고',exact:true})).toHaveAttribute('href',/q=/)
+  await submissionRegion.getByRole('button',{name:'연결 해제',exact:true}).click()
+  await page.getByRole('alertdialog',{name:'제출본 연결을 해제할까요?'}).getByRole('button',{name:'연결 해제',exact:true}).click()
+  await expect(submissionRegion.getByText('연결한 제출본이 없어요.')).toBeVisible()
+  if (managementViewport) await page.setViewportSize(managementViewport)
+
   const checklist = page.getByRole('listitem').filter({hasText:'합성 체크리스트'})
   await expect(checklist.getByText('이름 수정',{exact:true})).toHaveCount(0)
   const removeAction = checklist.getByRole('button',{name:'삭제',exact:true})
@@ -199,6 +240,11 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await page.getByText('새 PDF 첨부',{exact:true}).click()
   const synthetic = {name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic')}
   await page.getByLabel('PDF 파일',{exact:true}).setInputFiles(synthetic)
+  await page.getByRole('button',{name:'공고 수정',exact:true}).click()
+  const discardUpload = page.getByRole('alertdialog',{name:'저장하지 않은 입력을 버리고 편집할까요?'})
+  await expect(discardUpload).toBeVisible()
+  await discardUpload.getByRole('button',{name:'취소',exact:true}).click()
+  await expect(page.getByLabel('PDF 파일',{exact:true})).toHaveValue(/synthetic\.pdf$/)
   await page.getByRole('button',{name:'PDF 첨부',exact:true}).click()
   await expect(page.getByText('공고에 PDF를 첨부했어요.',{exact:true})).toBeVisible()
   expect(attachments.at(-1)).toMatchObject({name:'synthetic',application_id:rowId,revision:1})
@@ -253,6 +299,13 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const edit = page.getByRole('button',{name:'공고 수정',exact:true})
   const title = page.getByRole('textbox',{name:'공고명',exact:true})
   const editPanel = page.locator('.nr-application-editor')
+  const quickDate = page.getByRole('button',{name:'지원일 입력',exact:true})
+  await quickDate.click()
+  await expect(editPanel.getByLabel('지원일',{exact:true})).toBeFocused()
+  await expect(submissionRegion.getByRole('link',{name:'제출 자료 관리'})).toHaveCount(0)
+  await expect(submissionRegion.getByText('새 PDF 첨부',{exact:true})).toHaveCount(0)
+  await editPanel.getByRole('button',{name:'취소',exact:true}).click()
+  await expect(quickDate).toBeFocused()
   const labelsInView = await page.locator('.nr-application-properties dt').allTextContents()
   const checklistRowHeight = (await checklist.boundingBox())?.height ?? 0
   const headingInView = await page.locator('.nr-application-title').boundingBox()
@@ -319,6 +372,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(editPanel).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   const save = editPanel.getByRole('button',{name:'변경 저장',exact:true})
+  await checklistInput.scrollIntoViewIfNeeded()
+  await expect(save).toBeInViewport({ratio:1})
+  await expect(editPanel.getByRole('button',{name:'취소',exact:true})).toBeInViewport({ratio:1})
   await save.hover()
   await expect(save).toHaveCSS('animation-name','none')
   if (desktop) await page.setViewportSize(desktop)
@@ -397,7 +453,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page).toHaveTitle('제출 자료')
     await page.getByText('Notion 원문 보기',{ exact:true }).click()
     await expect(page.locator('pre')).toContainText('<원문 그대로 표시>')
-    await page.getByText('자료 추가',{ exact:true }).click()
+    await page.getByText('자료 묶음 만들기',{ exact:true }).click()
     const documentKind = page.getByRole('combobox',{ name:'자료 종류',exact:true })
     await documentKind.press('ArrowDown')
     await page.getByRole('option',{ name:'포트폴리오',exact:true }).click()

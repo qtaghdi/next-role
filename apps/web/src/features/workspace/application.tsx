@@ -11,11 +11,11 @@ import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight,
 import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { useIsMutating } from '@tanstack/react-query'
-import { useDraftGuard } from '../../app/leave-guard'
+import { useDraftGuard, useLeaveGuard } from '../../app/leave-guard'
 import { applicationPageLabel, usePageTitle } from '../../app/page-title'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import {
@@ -135,8 +135,8 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </section>
 }
 
-const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle, labels }: ClientProps & {
-  row: Detail; labels: Record<string,string>; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
+const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle, labels, initialField }: ClientProps & {
+  row: Detail; labels: Record<string,string>; initialField: string; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
 }) => {
   const [draftBase] = useState(row)
   const mutation = useWorkspaceMutation(({ fields, date }: { fields: Payload; date: string | null }) => {
@@ -145,8 +145,7 @@ const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onCompar
     if (draftBase.submitted_on && !date) throw new Error('지원일을 입력하세요.')
     return editApplication(client,draftBase,fields,date===draftBase.submitted_on ? null : date,edits)
   })
-  return <SaveForm pending={mutation.isPending} error={mutation.error} showSubmit={false} after={mutation.error &&
-    <Button type="button" variant="ghost" onClick={() => void refresh()}>입력을 버리고 최신 기록 불러오기</Button>} onSubmit={async (form) => {
+  return <SaveForm pending={mutation.isPending} showSubmit={false} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
     await mutation.mutateAsync({ date:readNullable(form,'submitted_on'), fields:{
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
@@ -158,10 +157,22 @@ const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onCompar
     } })
     close(true)
   }}>
-    <ApplicationSummary row={draftBase} client={client} summaryId={summaryId} editing comparisonOpen={comparisonOpen} onComparisonToggle={onComparisonToggle} actions={<>
-      <Button type="submit" size="sm" disabled={mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
-      <Button type="button" variant="secondary" size="sm" disabled={mutation.isPending} onClick={() => close(false)}>취소</Button>
-    </>} />
+    <ApplicationSummary row={draftBase} client={client} summaryId={summaryId} editing initialField={initialField}
+      comparisonOpen={comparisonOpen} onComparisonToggle={onComparisonToggle}
+      actions={<span className="text-sm font-medium text-muted">공고 편집 중</span>} />
+    <footer className="nr-editor-action-bar" aria-label="공고 편집 저장">
+      <div className="nr-editor-action-content">
+        {mutation.error && <div className="nr-editor-action-error">
+          <ErrorMessage error={mutation.error} />
+          <Button type="button" size="sm" variant="ghost" onClick={() => void refresh()}>입력을 버리고 최신 기록 불러오기</Button>
+        </div>}
+        <p className="nr-editor-action-scope">공고 정보와 체크리스트를 함께 저장해요.</p>
+        <div className="nr-editor-action-buttons">
+          <Button type="button" size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => close(false)}>취소</Button>
+          <Button type="submit" size="sm" disabled={mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
+        </div>
+      </div>
+    </footer>
   </SaveForm>
 }
 
@@ -275,8 +286,8 @@ const StageCard = ({ stage,row,client,editor }: ClientProps & { stage: Stage; ro
     <p className="text-sm text-muted">{displayDate(stage.planned_on,stage.starts_at)}{stage.ends_at && ` ~ ${displayDate(null,stage.ends_at)}`} · {label(formats,stage.format)} · {label(activities,stage.activity)}{stage.result && ` · ${label(results,stage.result)}`}</p>
     {stage.venue && <p>{stage.venue}</p>}{stage.join_url && <External url={stage.join_url}>접속 링크</External>}
     {stage.notes && <p className="whitespace-pre-wrap">{stage.notes}</p>}
-    <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>
-    {stage.activity === 'canceled' ? <Button size="sm" variant="ghost" disabled>전형 취소됨</Button> : !stage.result &&
+    {!editor && <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>}
+    {stage.activity === 'canceled' ? <Button size="sm" variant="ghost" disabled>전형 취소됨</Button> : !editor && !stage.result &&
       <ConfirmAction label="전형 취소" title="이 전형을 취소할까요?" detail={stage.label ?? kinds[stage.kind]}
         confirmLabel="전형 취소" disabled={cancel.isPending} onConfirm={() => cancel.mutate()} />}
     <ErrorMessage error={cancel.error} />
@@ -287,9 +298,9 @@ const StageCard = ({ stage,row,client,editor }: ClientProps & { stage: Stage; ro
       <ul className="list-none space-y-3 p-0">{row.questions.filter((q) => q.stage_id === stage.id).map((q) => <li key={q.id}>
         <p className="font-semibold">{q.kind === 'expected' ? '예상' : '실제'} · {q.question}</p>
         {q.answer && <p className="whitespace-pre-wrap">{q.answer}</p>}{q.reflection && <p>보완 · {q.reflection}</p>}
-        <Fold title="질문 수정"><QuestionForm client={client} row={row} stage={stage} question={q} /></Fold>
+        {!editor && <Fold title="질문 수정"><QuestionForm client={client} row={row} stage={stage} question={q} /></Fold>}
       </li>)}</ul>
-      <Fold title="면접 질문 추가"><QuestionForm client={client} row={row} stage={stage} /></Fold>
+      {!editor && <Fold title="면접 질문 추가"><QuestionForm client={client} row={row} stage={stage} /></Fold>}
     </>}
   </article>
 }
@@ -328,11 +339,11 @@ const InlineField = ({ label, active, activate, display, children }: {
   </div>
 }
 
-const ApplicationSummary = ({ client,row,summaryId,editing=false,actions,comparisonOpen,onComparisonToggle }: ClientProps & {
-  row: Detail; summaryId: string; editing?: boolean; actions: ReactNode; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void
+const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='공고명',dateAction,actions,comparisonOpen,onComparisonToggle }: ClientProps & {
+  row: Detail; summaryId: string; editing?: boolean; initialField?: string; dateAction?: ReactNode; actions: ReactNode; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void
 }) => {
   const deadlineHelp = useId()
-  const [activeField,setActiveField] = useState('공고명')
+  const [activeField,setActiveField] = useState(initialField)
   const [draft,setDraft] = useState<FormData>()
   const blank = <span className="text-muted">미기록</span>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
@@ -383,7 +394,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,actions,compari
             </div>)}
         </ApplicationProperty>
         <ApplicationProperty title="지원일" icon={Send}>
-          {field('지원일',textValue('submitted_on',row.submitted_on) ?? blank,
+          {field('지원일',textValue('submitted_on',row.submitted_on) ?? dateAction ?? blank,
             <Input className="nr-submission-date-input" name="submitted_on" aria-label="지원일" type="date"
               defaultValue={row.submitted_on ?? ''} required={Boolean(row.submitted_on)} />)}
         </ApplicationProperty>
@@ -463,6 +474,7 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
 }) => {
   const [comparisonOpen,setComparisonOpen] = useState(false)
   const [editing,setEditing] = useState(false)
+  const [initialField,setInitialField] = useState('공고명')
   const [labels,setLabels] = useState<Record<string,string>>({})
   const pending = useIsMutating() > 0
   useDraftGuard(editing && Object.keys(labels).length > 0)
@@ -476,31 +488,49 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
   const [editorVersion,setEditorVersion] = useState(0)
   const editId = useId()
   const editButton = useRef<HTMLButtonElement>(null)
+  const dateButton = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
+  const returnToSubmission = (useLocation().state as { returnToSubmission?: boolean } | null)?.returnToSubmission === true
+  useLayoutEffect(() => {
+    if (returnToSubmission) {
+      const section = document.getElementById('application-submission')
+      section?.focus({preventScroll:true})
+      section?.scrollIntoView({block:'start'})
+    }
+  },[returnToSubmission])
   useLayoutEffect(() => {
     if (!editing && restoreFocus.current) {
       restoreFocus.current = false
-      editButton.current?.focus()
+      const focusTarget = initialField === '지원일' ? dateButton.current ?? editButton.current : editButton.current
+      focusTarget?.focus({preventScroll:true})
     }
-  },[editing])
+  },[editing,initialField])
+  const { requestDiscard } = useLeaveGuard()
+  const beginEdit = (field: string) => requestDiscard(() => {
+    setInitialField(field)
+    setSaved(false)
+    setEditing(true)
+  })
   const closeEditor = (didSave: boolean) => {
     restoreFocus.current = true
     setEditing(false)
     setLabels({})
     setSaved(didSave)
   }
-  return <article className="nr-detail nr-application-document">
+  return <article className="nr-detail nr-application-document" data-editing={editing || undefined}>
     <ApplicationBreadcrumb current={row.company_name} />
     {editing ? <section className="nr-application-editor" aria-label="공고 편집">
-      <Edit key={editorVersion} row={row} client={client} labels={labels} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
+      <Edit key={editorVersion} row={row} client={client} labels={labels} initialField={initialField} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
         const result = await refresh()
         if (result.isSuccess) { setLabels({}); setEditorVersion((version) => version + 1) }
       }} />
-    </section> : <ApplicationSummary row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} actions={<>
-      <Button ref={editButton} size="sm" variant="secondary" aria-controls={editId} onClick={() => {
-        setSaved(false)
-        setEditing(true)
-      }}><Icon icon={Pencil} />공고 수정</Button>
+    </section> : <ApplicationSummary row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen}
+      dateAction={<Button ref={dateButton} size="sm" variant="secondary" disabled={pending} onClick={() => beginEdit('지원일')}>지원일 입력</Button>}
+      actions={<>
+      <Button size="sm" variant="ghost" onClick={() => document.getElementById('application-submission')?.focus()}>
+        <Icon icon={Files} />제출 자료로 이동
+      </Button>
+      <Button ref={editButton} size="sm" variant="secondary" aria-controls={editId} disabled={pending} onClick={() => beginEdit('공고명')}><Icon icon={Pencil} />공고 수정</Button>
       <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>
         <Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" />
       </Button>
@@ -511,11 +541,12 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
       <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" editor={checklistEditor} />
     </section>
     <section className="nr-reading-section"><SectionHeading title="전형과 면접" icon={NotebookPen} />
+      {editing && <p className="text-sm text-muted">전형과 결과는 공고 편집을 끝낸 뒤 변경할 수 있어요.</p>}
       {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
       {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} editor={checklistEditor} />)}
-      {submitted && <Fold title="전형 추가"><StageForm client={client} row={row} /></Fold>}
-      {submitted && <Fold title="최종 결과 기록"><FinalOutcome client={client} row={row} /></Fold>}
+      {submitted && !editing && <Fold title="전형 추가"><StageForm client={client} row={row} /></Fold>}
+      {submitted && !editing && <Fold title="최종 결과 기록"><FinalOutcome client={client} row={row} /></Fold>}
     </section>
-    <SubmissionPanel client={client} row={row} />
+    <SubmissionPanel client={client} row={row} readOnly={editing} />
   </article>
 }

@@ -23,6 +23,16 @@
   .nr-application-title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
   .nr-application-name { flex: 1; min-inline-size: 0; max-inline-size: 32rem; overflow-wrap: anywhere; }
   .nr-application-editor > form > fieldset { margin: 0; }
+  .nr-application-document[data-editing] { padding-block-end: 7rem; }
+  .nr-editor-action-bar {
+    position: fixed; z-index: 10; inset: auto 0 0; padding: .625rem clamp(1rem, 3vw, 2rem) max(.625rem, env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--nr-line); background-color: var(--nr-canvas);
+  }
+  .nr-editor-action-content { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-inline: auto; max-inline-size: 72rem; }
+  .nr-editor-action-scope { flex: 1 1 13rem; color: var(--nr-muted); font-size: .8125rem; }
+  .nr-editor-action-buttons { display: flex; gap: .5rem; margin-inline-start: auto; }
+  .nr-editor-action-error { flex-basis: 100%; display: grid; justify-items: start; gap: .25rem; }
+  .nr-application-property input, .nr-application-document .nr-checklist-row input { scroll-margin-block-end: 8rem; }
   .nr-inline-field { min-inline-size: 0; }
   .nr-inline-display { display: flex; align-items: center; gap: .375rem; }
   .nr-inline-edit-button {
