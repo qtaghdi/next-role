@@ -22,6 +22,7 @@
   .nr-application-title { display: flex; flex: 1 1 13rem; min-inline-size: 0; align-items: center; gap: .75rem; }
   .nr-application-title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
   .nr-application-name { flex: 1; min-inline-size: 0; max-inline-size: 32rem; overflow-wrap: anywhere; }
+  .nr-application-editor > form > fieldset { margin: 0; }
   .nr-application-editor .nr-application-name { display: grid; gap: .25rem; }
   .nr-application-summary { display: grid; gap: 1.25rem; min-inline-size: 0; }
   .nr-application-deadline-fields { display: grid; gap: .375rem; inline-size: 100%; min-inline-size: 0; }
