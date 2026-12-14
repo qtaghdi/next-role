@@ -21,3 +21,9 @@ test('validates and reopens a synthetic application after reload', async ({ page
   await page.getByRole('link', { name: 'Next Role' }).click()
   await expect(page.getByRole('link', { name: /합성회사/ })).toBeVisible()
 })
+
+test('shows privacy information without signing in', async ({ page }) => {
+  await page.goto('/privacy')
+  await expect(page.getByRole('heading',{name:'개인정보 처리 안내'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Google 캘린더 연결'})).toBeVisible()
+})

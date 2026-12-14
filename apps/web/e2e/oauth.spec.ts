@@ -8,6 +8,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const started: string[] = []
   let linked = false
   const insightRequests: unknown[] = []
+  const attachments: Record<string, unknown>[] = []
   let finishSave!: () => void
   const saveGate = new Promise<void>((resolve) => { finishSave = resolve })
   const user = () => ({
@@ -56,6 +57,16 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
           label:null,event_on:calendarDate,starts_at:null,ends_at:null,
         }] : [],upcoming:[],
       } })
+    }
+    if (url.pathname === '/rest/v1/rpc/workspace_document_change') {
+      const { operation } = request.postDataJSON()
+      expect(operation).toBe('reserve')
+      return route.fulfill({ headers:cors, json:{ id:rowId, storage_key:ownerId + '/synthetic.pdf' } })
+    }
+    if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) return route.fulfill({ headers:cors, json:{} })
+    if (url.pathname === '/rest/v1/rpc/workspace_attach_pdf') {
+      attachments.push(request.postDataJSON().payload)
+      return route.fulfill({ headers:cors, json:{id:rowId} })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_documents') {
       return route.fulfill({ headers:cors, json:{
@@ -116,6 +127,26 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(search).toHaveValue('합성')
   await page.getByRole('link',{ name:'계정 연결 합성 공고' }).press('Enter')
   await expect(page.getByRole('heading',{ name:'계정 연결 합성 공고' })).toBeVisible()
+  const checklist = page.getByRole('listitem').filter({hasText:'합성 체크리스트'})
+  const editAction = checklist.locator('summary').filter({hasText:'이름 수정'})
+  const removeAction = checklist.getByRole('button',{name:'삭제',exact:true})
+  await expect(removeAction).toHaveClass(/nr-destructive/)
+  const [editBounds,removeBounds] = await Promise.all([editAction.boundingBox(),removeAction.boundingBox()])
+  expect(editBounds).not.toBeNull()
+  expect(removeBounds).not.toBeNull()
+  expect(editBounds?.y).toBeCloseTo(removeBounds?.y ?? 0,0)
+  expect(editBounds?.height).toBeCloseTo(removeBounds?.height ?? 0,0)
+  await removeAction.click()
+  const confirmRemove = page.getByRole('alertdialog',{name:'체크리스트 항목을 삭제할까요?'})
+  await expect(confirmRemove.getByRole('button',{name:'삭제',exact:true})).toHaveClass(/nr-destructive-confirm/)
+  await confirmRemove.getByRole('button',{name:'취소'}).click()
+
+  await page.getByText('새 PDF 첨부',{exact:true}).click()
+  const synthetic = {name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic')}
+  await page.getByLabel('PDF 파일',{exact:true}).setInputFiles(synthetic)
+  await page.getByRole('button',{name:'PDF 첨부',exact:true}).click()
+  await expect(page.getByText('공고에 PDF를 첨부했어요.',{exact:true})).toBeVisible()
+  expect(attachments.at(-1)).toMatchObject({name:'synthetic',application_id:rowId,revision:1})
   const editLogo = page.getByRole('button',{ name:'회사 로고 편집' })
   await expect(editLogo.getByText('로고 없음')).toBeVisible()
   const logoOverlay = editLogo.locator('.nr-company-logo-edit')

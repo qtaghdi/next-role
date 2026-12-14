@@ -77,10 +77,10 @@ export const Fold = ({ title, children }: { title: string; children: ReactNode }
     {children}
   </Accordion>
 
-export const ConfirmAction = ({ label, title, detail, confirmLabel, disabled, onConfirm }: {
-  label: string; title: string; detail: string; confirmLabel: string; disabled?: boolean; onConfirm: () => void
+export const ConfirmAction = ({ label, title, detail, confirmLabel, disabled, destructive = false, onConfirm }: {
+  label: string; title: string; detail: string; confirmLabel: string; disabled?: boolean; destructive?: boolean; onConfirm: () => void
 }) => <Dialog>
-  <DialogTrigger asChild><Button size="sm" variant="ghost" disabled={disabled}>{label}</Button></DialogTrigger>
+  <DialogTrigger asChild><Button size="sm" variant="ghost" className={destructive ? 'nr-destructive' : undefined} disabled={disabled}>{label}</Button></DialogTrigger>
   <DialogContent role="alertdialog" className="space-y-4">
     <div>
       <DialogTitle>{title}</DialogTitle>
@@ -88,10 +88,10 @@ export const ConfirmAction = ({ label, title, detail, confirmLabel, disabled, on
     </div>
     <div className="flex flex-wrap justify-end gap-2">
       <DialogClose asChild><Button size="sm" variant="secondary">취소</Button></DialogClose>
-      <DialogClose asChild><Button size="sm" onClick={onConfirm}>{confirmLabel}</Button></DialogClose>
+      <DialogClose asChild><Button size="sm" variant={destructive ? 'secondary' : 'primary'} className={destructive ? 'nr-destructive nr-destructive-confirm' : undefined} onClick={onConfirm}>{confirmLabel}</Button></DialogClose>
     </div>
   </DialogContent>
 </Dialog>
 
 export const ConfirmDelete = (props: Omit<ComponentProps<typeof ConfirmAction>,'confirmLabel'>) =>
-  <ConfirmAction {...props} confirmLabel="삭제" />
+  <ConfirmAction {...props} destructive confirmLabel="삭제" />
