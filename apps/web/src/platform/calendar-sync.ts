@@ -19,7 +19,7 @@ const response = z.object({
   cleanupFailed: z.boolean().optional(),
   url: z.string().optional(),
 })
-type CalendarAction = 'status' | 'connect' | 'sync' | 'disconnect'
+type CalendarAction = 'status' | 'connect' | 'sync' | 'auto-sync' | 'disconnect'
 
 export const calendarRequest = async (client: SupabaseClient, action: CalendarAction) => {
   if (!endpoint) throw new Error('Calendar unavailable')
@@ -35,39 +35,14 @@ export const calendarRequest = async (client: SupabaseClient, action: CalendarAc
   return parsed
 }
 
-type Queue = { running: boolean; again: boolean; timer?: number; listeners: Set<() => void> }
-const queues = new WeakMap<SupabaseClient, Queue>()
-const getQueue = (client: SupabaseClient) => {
-  const existing = queues.get(client)
-  if (existing) return existing
-  const next: Queue = { running: false, again: false, listeners: new Set() }
-  queues.set(client, next)
-  return next
-}
-export const subscribeCalendarSync = (client: SupabaseClient, listener: () => void) => {
-  const queue = getQueue(client)
-  queue.listeners.add(listener)
-  return () => { queue.listeners.delete(listener) }
-}
+const syncDays = new WeakMap<SupabaseClient, string>()
 
-export const requestCalendarSync = (client: SupabaseClient) => {
-  if (!calendarAvailable) return
-  const queue = getQueue(client)
-  queue.again = true
-  if (queue.running || queue.timer !== undefined) return
-  queue.timer = window.setTimeout(() => {
-    queue.timer = undefined
-    const sync = async () => {
-      queue.running = true
-      queue.again = false
-      try { await calendarRequest(client, 'sync') }
-      catch { /* Keep app saves independent of the calendar provider. The settings page can retry. */ }
-      finally {
-        queue.running = false
-        for (const listener of queue.listeners) listener()
-        if (queue.again) requestCalendarSync(client)
-      }
-    }
-    void sync()
-  }, 350)
+export const requestDailyCalendarSync = async (client: SupabaseClient) => {
+  if (!calendarAvailable || document.visibilityState !== 'visible') return
+  const day = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+  if (syncDays.get(client) === day) return
+  syncDays.set(client, day)
+  try {
+    return await calendarRequest(client, 'auto-sync')
+  } catch { return undefined }
 }

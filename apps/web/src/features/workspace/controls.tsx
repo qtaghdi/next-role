@@ -36,7 +36,10 @@ export const FileField = ({ label, description, error, reserveErrorSpace, onFile
 
 export const Note = ({ label, ...props }: { label: string } & Omit<ComponentProps<typeof Textarea>, 'id'>) => {
   const id = useId()
-  return <label htmlFor={id} className="nr-field grid min-w-0 gap-1.5 text-sm font-medium">{label}<Textarea {...props} rows={props.rows ?? 3} id={id} /></label>
+  return <div className="nr-field grid min-w-0 gap-1.5 text-sm font-medium">
+    <label htmlFor={id}>{label}</label>
+    <Textarea {...props} rows={props.rows ?? 3} id={id} />
+  </div>
 }
 export const Choice = ({ name, label, options, defaultValue }: {
   name: string; label: string; options: [string, string][]; defaultValue?: string | null

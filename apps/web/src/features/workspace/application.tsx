@@ -471,7 +471,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
   const intent=textValue('intent',row.intent)
   const checklistLabels = row.checklist.filter((item) => item.section==='application').map((item) => item.label)
   const overview = parseApplicationOverview(textValue('notes',row.notes),checklistLabels)
-  const initialReviewLinks = editing ? parseApplicationOverview(row.notes,checklistLabels).links : overview.links
+  const initialReviews = editing ? parseApplicationOverview(row.notes,checklistLabels).reviews : overview.reviews
   const updateDraft = (element: HTMLElement) => {
     const form=element.closest('form')
     if (form) setDraft(new FormData(form))
@@ -506,7 +506,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
             <div className="nr-application-deadline-fields">
               <Input name="deadline_on" aria-label="마감일" type="date" defaultValue={row.deadline_on ?? ''} />
               <Input name="deadline_at" aria-label="마감 일시 (한국 시간)" aria-describedby={deadlineHelp} type="datetime-local" defaultValue={localTime(row.deadline_at)} />
-              <p id={deadlineHelp} className="text-xs text-muted">한국 시간 기준. 일시를 입력하면 마감일 대신 사용해요.</p>
+              <p id={deadlineHelp} className="text-xs text-muted">마감 일시가 우선이에요.</p>
             </div>)}
         </ApplicationProperty>
         <ApplicationProperty title="지원일" icon={Send}>
@@ -529,10 +529,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
     <section className="nr-reading-section nr-application-overview" aria-label="개요">
       <SectionHeading title="개요" icon={Files} />
       {field('메모',<ApplicationOverview overview={overview} />,
-        <div className="space-y-2">
-          <Textarea name="notes" aria-label="메모" rows={4} defaultValue={withoutReviewLinks(row.notes)} />
-          <p className="text-xs text-muted">지원 이유나 확인할 점을 적어보세요.</p>
-        </div>)}
+        <Textarea name="notes" aria-label="메모" rows={4} defaultValue={withoutReviewLinks(row.notes)} />)}
       {overview.imported && <Fold title="Notion에서 이관한 기록">
         <pre className="whitespace-pre-wrap break-words font-sans text-sm">{overview.imported}</pre>
       </Fold>}
@@ -555,7 +552,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
         </dl>
       </Fold>
     </section>
-    {editing ? <CompanyReviewFields links={initialReviewLinks} /> : <CompanyReviews companyName={row.company_name} links={overview.links} />}
+    {editing ? <CompanyReviewFields reviews={initialReviews} /> : <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />}
   </div>
 }
 
@@ -568,21 +565,35 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
   const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
   if (!row) return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current="공고 상세" />
-    {query.isPending && <LoadingRegion label="공고 상세를 불러오는 중이에요."><div className="nr-application-header">
-      <div className="nr-application-title">
-        <Placeholder className="size-14 shrink-0" />
-        <div className="space-y-2">
-          <Placeholder className="h-7 w-36" />
-          <Placeholder className="h-4 w-24" />
+    {query.isPending && <LoadingRegion label="공고 상세를 불러오는 중이에요.">
+      <div className="nr-application-summary">
+        <div className="nr-application-header">
+          <div className="nr-application-titlebar">
+            <div className="nr-application-title">
+              <Placeholder className="size-14 shrink-0" />
+              <div className="nr-application-name space-y-2">
+                <Placeholder className="h-8 w-36 max-w-full" /><Placeholder className="h-5 w-24 max-w-full" />
+              </div>
+            </div>
+            <div className="nr-application-title-actions">
+              <Placeholder className="h-8 w-28" /><Placeholder className="h-8 w-24" /><Placeholder className="h-8 w-16" />
+            </div>
+          </div>
+          <div className="nr-application-properties">
+            {['status','deadline','submitted','role','region','link'].map(key => <div key={key} className="nr-application-property items-center">
+              <Placeholder className="h-3 w-12" /><Placeholder className="h-4 w-20 max-w-full" />
+            </div>)}
+          </div>
+        </div>
+        <div className="nr-reading-section nr-application-overview">
+          <Placeholder className="h-5 w-16" /><Placeholder className="h-4 w-52 max-w-full" />
+          <Placeholder className="h-6 w-24" />
+        </div>
+        <div className="nr-reading-section">
+          <Placeholder className="h-5 w-20" /><Placeholder className="h-8 w-full" /><Placeholder className="h-8 w-full" />
         </div>
       </div>
-      <div className="nr-application-properties">
-        {placeholderRows.map((key) => <div key={key} className="nr-application-property items-center">
-          <Placeholder className="h-3 w-10" />
-          <Placeholder className="h-3 w-20" />
-        </div>)}
-      </div>
-    </div></LoadingRegion>}
+    </LoadingRegion>}
     <QueryError error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</article>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
@@ -634,6 +645,7 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
       restoreFocus.current = false
       const focusTarget = initialField === '지원일' ? dateButton.current ?? editButton.current : editButton.current
       focusTarget?.focus({preventScroll:true})
+      focusTarget?.scrollIntoView({block:'nearest'})
     }
   },[editing,initialField])
   const { requestDiscard } = useLeaveGuard()

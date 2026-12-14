@@ -22,6 +22,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const olderVersionId = '93d15612-9eff-4dbe-8ae9-22db909d44c6'
   let linkedSubmission = false
   let registeredFigma = false
+  const syntheticTemplate = {id:rowId,name:'합성 Notion 자료',version:1,body:'# 합성 템플릿 본문\n\n- [ ] 항목 확인',archive_at:null}
+  let savedNotes: string | undefined
   let savedTitle: string | null = null
   let savedDate: string | null = null
   let checklistLabel = '합성 체크리스트'
@@ -111,6 +113,14 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       attachments.push(request.postDataJSON().payload)
       return route.fulfill({ headers:cors, json:{id:rowId} })
     }
+    if (url.pathname.endsWith('/workspace_templates')) return route.fulfill({headers:cors,json:[syntheticTemplate]})
+    if (url.pathname.endsWith('/workspace_template_change')) {
+      const {operation,payload} = request.postDataJSON()
+      expect(operation).toBe('edit')
+      expect(payload).toMatchObject({id:rowId,version:1,name:'합성 템플릿 수정',body:'새로운 합성 내용'})
+      Object.assign(syntheticTemplate,{name:payload.name,body:payload.body,version:2})
+      return route.fulfill({headers:cors,json:{id:rowId}})
+    }
     if (url.pathname === '/rest/v1/rpc/workspace_documents') {
       await documentsGate
       return route.fulfill({ headers:cors, json:{
@@ -143,7 +153,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     const application = {
       id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: postingUrl, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
       status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
-      notes:'- [ ] 합성 체크리스트\n이관 전 상태: 검토 중\n기업 규모: 기타\n병특: 미확인\n이전 할 일: 합성 지원 조건 확인\n기업 리뷰: https://www.jobplanet.co.kr/companies/123/reviews',
+      notes:savedNotes ?? '- [ ] 합성 체크리스트\n이관 전 상태: 검토 중\n기업 규모: 기타\n병특: 미확인\n이전 할 일: 합성 지원 조건 확인\n기업 리뷰: https://www.jobplanet.co.kr/companies/123/reviews',
       tags:[],intent:'reviewing',submitted_on:savedDate,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
     if (url.pathname === '/rest/v1/rpc/workspace_list') {
@@ -161,10 +171,11 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       const { fields, submission_date, checklist_labels, checklist_orders } = request.postDataJSON()
       if (fields.title === '수정한 합성 공고명' && fields.company_name === application.company_name) {
         expect(fields.role).toBe('프론트엔드')
-        expect(fields.notes).toContain('기업 리뷰: https://www.jobplanet.co.kr/companies/456/reviews')
+        expect(fields.notes).toContain('기업 리뷰 평점: 4.2 https://www.jobplanet.co.kr/companies/456/reviews')
         expect(fields.notes).not.toContain('/companies/123/reviews')
         expect(submission_date).toBe('2026-12-14')
         expect(checklist_labels).toEqual([{id:rowId,label:'수정한 합성 체크리스트'}])
+        savedNotes = fields.notes
         savedTitle = fields.title
         savedDate = submission_date
         expect(checklist_orders).toEqual([[secondChecklistId,rowId]])
@@ -230,6 +241,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
   await expect(page.getByRole('status').filter({hasText:'공고 상세를 불러오는 중이에요.'})).toHaveCount(1)
   await expect(page.locator('.nr-application-header .om-skeleton').first()).toBeVisible()
+  await expect(page.locator('.nr-application-properties .nr-application-property')).toHaveCount(6)
+  await expect(page.locator('.nr-application-title-actions .om-skeleton')).toHaveCount(3)
   await expect(page).toHaveTitle('공고 상세')
   finishDetail()
   const overview = page.getByRole('region',{name:'개요',exact:true})
@@ -279,8 +292,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const mobileBounds = await mobilePreview.boundingBox()
   expect(mobileBounds?.x).toBe(0)
   expect(mobileBounds?.y).toBe(0)
-  // Chromium can reserve its root scrollbar gutter after the dialog locks scrolling.
-  expect(mobileBounds?.width ?? 0).toBeGreaterThanOrEqual(370)
+  expect(mobileBounds?.width).toBe(390)
+  await expect(mobilePreview.getByRole('button',{name:'미리보기 닫기'})).toBeFocused()
   expect(mobileBounds?.height).toBe(740)
   await expect(mobilePreview.getByRole('link',{name:'새 탭에서 열기'})).toHaveAttribute('href',postingUrl)
   await mobilePreview.getByRole('button',{name:'미리보기 닫기'}).click()
@@ -461,16 +474,18 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await editPanel.getByRole('button',{name:'공고명 수정',exact:true}).click()
   await expect(title).toHaveValue('수정한 합성 공고명')
   await expect(postingLink).toBeHidden()
-  await editPanel.getByText('회사 리뷰 링크',{exact:true}).click()
+  await editPanel.getByText('회사 리뷰와 평점',{exact:true}).click()
   const reviewLink = editPanel.getByRole('textbox',{name:'잡플래닛 리뷰 링크'})
   await expect(reviewLink).toHaveValue('https://www.jobplanet.co.kr/companies/123/reviews')
   await reviewLink.fill('https://www.jobplanet.co.kr/companies/456/reviews')
+  await editPanel.getByRole('textbox',{name:'잡플래닛 평점 (5점)',exact:true}).fill('4.2')
   await editPanel.getByRole('button',{name:'변경 저장',exact:true}).click()
   await expect(edit).toBeFocused()
   await expect(editPanel).toBeHidden()
   await expect(page.getByRole('status',{name:''}).filter({hasText:'공고 정보를 저장했어요.'})).toBeVisible()
   await expect(page.getByText('수정한 합성 공고명',{exact:true})).toBeVisible()
   await expect(page.getByText('2026-12-14',{exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'회사 리뷰'}).getByText('확인한 평점 4.2 / 5 · 직접 기록')).toBeVisible()
   await expect(page.getByRole('checkbox',{name:'수정한 합성 체크리스트',exact:true})).toBeVisible()
   await expect(page.locator('.nr-checklist-row').first().getByRole('checkbox',{name:'두 번째 준비 항목',exact:true})).toBeChecked()
   await expect(page.getByRole('button',{name:/아래로 이동$/})).toHaveCount(0)
@@ -569,8 +584,20 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page.getByRole('link',{ name:/달력 합성 회사/ })).toHaveAttribute('href',`/applications/${rowId}`)
     await page.getByRole('link',{ name:'제출 자료',exact:true }).click()
     await expect(page).toHaveTitle('제출 자료')
-    await page.getByText('Notion 원문 보기',{ exact:true }).click()
-    await expect(page.locator('pre')).toContainText('<원문 그대로 표시>')
+    await expect(page.getByText('합성 Notion 자료',{exact:true})).toHaveCount(0)
+    await expect(page.getByText('Notion 원문 가져오기',{exact:true})).toHaveCount(0)
+    await page.getByRole('link',{name:'템플릿 관리',exact:true}).click()
+    await expect(page).toHaveTitle('템플릿')
+    const template = page.getByRole('article',{name:'합성 Notion 자료'})
+    await template.getByText('내용 보기',{exact:true}).click()
+    await expect(template.getByText('☐ 항목 확인',{exact:true})).toBeVisible()
+    await template.getByRole('button',{name:'수정',exact:true}).click()
+    await template.getByLabel('이름',{exact:true}).fill('합성 템플릿 수정')
+    await template.getByLabel('내용',{exact:true}).fill('새로운 합성 내용')
+    await template.getByRole('button',{name:'변경 저장',exact:true}).click()
+    await expect(page.getByRole('article',{name:'합성 템플릿 수정'})).toBeVisible()
+    await page.getByRole('main').getByRole('link',{name:'제출 자료',exact:true}).click()
+    await expect(page).toHaveTitle('제출 자료')
     const figmaGroup = page.getByRole('article',{name:'합성 포트폴리오'})
     await figmaGroup.getByText(/버전 관리/).click()
     const pdfVersion = figmaGroup.getByRole('listitem').filter({hasText:'합성 PDF'})

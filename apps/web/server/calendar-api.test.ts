@@ -104,3 +104,55 @@ it('switches the calendar account with one-time browser consent without changing
   const status = await (await post('status', 'owner-session')).json()
   expect(status).toEqual({ connection: { email: 'second@example.com', syncedAt: null, syncFailed: false, cleanupFailed: false } })
 })
+
+it('skips a second automatic sync on the same Seoul day but allows a manual sync', async () => {
+  for (const [name,value] of Object.entries({
+    CALENDAR_APP_ORIGIN: app, CALENDAR_GOOGLE_CLIENT_ID: 'synthetic', CALENDAR_GOOGLE_CLIENT_SECRET: 'synthetic',
+    CALENDAR_TOKEN_KEY: key.toString('base64'), VITE_SUPABASE_URL: 'https://db.example',
+    VITE_SUPABASE_PUBLISHABLE_KEY: 'app-key', CALENDAR_SUPABASE_SERVICE_KEY: 'server-key',
+  })) vi.stubEnv(name,value)
+
+  let syncTime: string | null = null
+  let googleRequests = 0
+  vi.stubGlobal('fetch',async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input,init)
+    const url = new URL(request.url)
+    const path = url.pathname
+    if (path.endsWith('/auth/v1/user')) return respond({id:owner,aud:'authenticated'})
+    if (path.endsWith('/application_access') || path.endsWith('/acquire_calendar_sync_lease')) return respond(true)
+    if (path.endsWith('/calendar_sync_leases')) return new Response(null,{status:204})
+    if (path.endsWith('/workspace_schedule')) return respond({events:[]})
+    if (path.endsWith('/calendar_connections')) {
+      if (request.method === 'PATCH') {
+        const update = await request.json()
+        syncTime = update.last_synced_at
+        return new Response(null,{status:204})
+      }
+      return respond({
+        google_subject:'synthetic',google_email:'first@example.com',calendar_id:'synthetic-calendar',
+        encrypted_token:protectToken('synthetic-refresh',key,owner),last_synced_at:syncTime,sync_failed:false,cleanup_failed:false,
+      })
+    }
+    if (url.hostname === 'oauth2.googleapis.com') {
+      googleRequests++
+      return respond({access_token:'synthetic-access'})
+    }
+    if (path.endsWith('/synthetic-calendar/events')) return respond({items:[]})
+    throw new Error('Unexpected synthetic route: ' + path)
+  })
+  const post = (action: string) => handler.fetch(new Request(endpoint,{
+    method:'POST',headers:{Authorization:'Bearer owner-session'},body:JSON.stringify({action}),
+  }))
+  try {
+    vi.setSystemTime(new Date('2026-12-14T14:59:00Z'))
+    expect((await (await post('auto-sync')).json()).connection.syncedAt).toBe('2026-12-14T14:59:00.000Z')
+    expect(googleRequests).toBe(1)
+    expect((await post('auto-sync')).ok).toBe(true)
+    expect(googleRequests).toBe(1)
+    expect((await post('sync')).ok).toBe(true)
+    expect(googleRequests).toBe(2)
+    vi.setSystemTime(new Date('2026-12-14T15:00:00Z'))
+    expect((await (await post('auto-sync')).json()).connection.syncedAt).toBe('2026-12-14T15:00:00.000Z')
+    expect(googleRequests).toBe(3)
+  } finally { vi.useRealTimers() }
+})

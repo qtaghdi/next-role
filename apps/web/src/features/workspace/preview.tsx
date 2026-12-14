@@ -79,7 +79,7 @@ const PreviewLayout = ({ children }: { children: ReactNode }) => {
   const item = selection?.item
   const close = () => {
     setSelection(null)
-    requestAnimationFrame(() => trigger.current?.isConnected && trigger.current.focus())
+    requestAnimationFrame(() => trigger.current?.isConnected && trigger.current.focus({preventScroll:true}))
   }
   useLayoutEffect(() => {
     if (selection && !mobile) closeButton.current?.focus({preventScroll:true})
@@ -94,7 +94,10 @@ const PreviewLayout = ({ children }: { children: ReactNode }) => {
     <div className="nr-preview-layout" data-preview={item && !mobile ? true : undefined}>
       <div className="nr-preview-workspace">{children}</div>
       {item && (mobile ? <Dialog open onOpenChange={(open) => { if (!open) close() }}>
-        <DialogContent className="nr-preview-mobile" data-om-motion="none" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <DialogContent className="nr-preview-mobile" data-om-motion="none" onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          closeButton.current?.focus({preventScroll:true})
+        }} onCloseAutoFocus={(event) => event.preventDefault()}>
           <header className="nr-preview-heading">
             <DialogTitle>{item.title}</DialogTitle>
             <Button ref={closeButton} size="sm" variant="secondary" onClick={close} aria-label="미리보기 닫기"><Icon icon={X} /></Button>

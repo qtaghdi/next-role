@@ -30,6 +30,7 @@ const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status') }),
   z.object({ action: z.literal('connect') }),
   z.object({ action: z.literal('sync') }),
+  z.object({ action: z.literal('auto-sync') }),
   z.object({ action: z.literal('disconnect') }),
 ])
 const desktopOrigins = ['tauri://localhost', 'https://tauri.localhost', 'http://tauri.localhost']
@@ -191,6 +192,9 @@ export default {
         }
         if (!connection) return { connection: null }
         const day = seoulDay()
+        if (action === 'auto-sync' && connection.last_synced_at && seoulDay(new Date(connection.last_synced_at)) === day) {
+          return { connection: present(connection) }
+        }
         try {
           const [provider, desired] = await Promise.all([googleFor(config, owner, connection), upcoming(actor, day)])
           const existing = await provider.list(connection.calendar_id, syncStart(day))
