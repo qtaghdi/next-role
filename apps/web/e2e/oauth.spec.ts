@@ -25,6 +25,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   let savedTitle: string | null = null
   let savedDate: string | null = null
   let checklistLabel = '합성 체크리스트'
+  const secondChecklistId = '4dc909bb-1ef6-4b24-9b75-16d075b15824'
+  let checklistOrder = [rowId,secondChecklistId]
   const insightRequests: unknown[] = []
   const attachments: Record<string, unknown>[] = []
   let finishSave!: () => void
@@ -151,17 +153,19 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/rest/v1/rpc/workspace_detail') {
       await detailGate
-      return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:checklistLabel,checked:false}],questions:[],outcome:null} })
+      return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:checklistOrder.map((id) => ({id,stage_id:null,section:"application",label:id===rowId ? checklistLabel : '두 번째 준비 항목',checked:id===secondChecklistId})),questions:[],outcome:null} })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
     if (url.pathname === '/rest/v1/rpc/workspace_edit_application') {
-      const { fields, submission_date, checklist_labels } = request.postDataJSON()
+      const { fields, submission_date, checklist_labels, checklist_orders } = request.postDataJSON()
       if (fields.title === '수정한 합성 공고명' && fields.company_name === application.company_name) {
         expect(fields.role).toBe('프론트엔드')
         expect(submission_date).toBe('2026-12-14')
         expect(checklist_labels).toEqual([{id:rowId,label:'수정한 합성 체크리스트'}])
         savedTitle = fields.title
         savedDate = submission_date
+        expect(checklist_orders).toEqual([[secondChecklistId,rowId]])
+        checklistOrder = checklist_orders[0]
         checklistLabel = checklist_labels[0].label
         return route.fulfill({ headers:cors, json:2 })
       }
@@ -203,7 +207,22 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(applicationLink).toHaveCSS('text-decoration-line','none')
 
   const search = page.getByRole('searchbox',{ name:'공고 검색' })
+  const searchRequests = activeListRequests
+  await search.dispatchEvent('compositionstart',{data:''})
+  await search.fill('ㅎ')
+  await search.press('Enter')
+  await expect(search).toHaveValue('ㅎ')
+  await expect(page).not.toHaveURL(/[?&]q=/)
+  await search.fill('ㅎㅅ 프론트')
+  await search.dispatchEvent('compositionend',{data:'ㅎㅅ 프론트'})
+  await expect(page).toHaveURL(/[?&]q=/)
+  await expect(applicationLink).toBeVisible()
+  expect(activeListRequests).toBe(searchRequests)
+  await search.fill('없는 회사')
+  await expect(page.getByText('조건에 맞는 공고가 없어요.')).toBeVisible()
+  expect(activeListRequests).toBe(searchRequests)
   await search.fill('합성')
+  await expect(applicationLink).toBeVisible()
   await page.getByRole('cell',{ name:'프론트엔드',exact:true }).click({ force:true })
   await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
   await expect(page.getByRole('status').filter({hasText:'공고 상세를 불러오는 중이에요.'})).toHaveCount(1)
@@ -376,6 +395,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(comparison.locator('xpath=ancestor::details[1]')).toHaveJSProperty('open',true)
   expect(await page.locator('.nr-application-properties dt').allTextContents()).toEqual(labelsInView)
   expect((await page.locator('.nr-application-title').boundingBox())?.x).toBeCloseTo(headingInView?.x ?? 0,0)
+  const firstDown = page.getByRole('button',{name:'합성 체크리스트 아래로 이동',exact:true})
+  await firstDown.press('Enter')
+  await expect(firstDown).toBeFocused()
+  await expect(firstDown).toHaveAttribute('aria-disabled','true')
   await title.fill('취소할 합성 공고명')
   await expect(page).toHaveTitle('계정 연결 합성 공고')
   await editPanel.getByRole('button',{name:'취소',exact:true}).click()
@@ -389,7 +412,16 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   expect((await checklistEditRow.boundingBox())?.height).toBeCloseTo(checklistRowHeight,0)
   const labelWidth=(await checklistInput.boundingBox())?.width ?? 0
   expect(labelWidth).toBeLessThan(((await checklistEditRow.boundingBox())?.width ?? 0)/2)
+  await expect(firstDown).toHaveAttribute('aria-disabled','false')
+  await checklistInput.dispatchEvent('compositionstart',{data:''})
+  await checklistInput.fill('ㅅ')
+  await expect(checklistInput).toHaveValue('ㅅ')
+  await expect(firstDown).toBeVisible()
   await checklistInput.fill('수정한 합성 체크리스트')
+  await checklistInput.dispatchEvent('compositionend',{data:'수정한 합성 체크리스트'})
+  const renamedDown = page.getByRole('button',{name:'수정한 합성 체크리스트 아래로 이동',exact:true})
+  await renamedDown.click()
+  await expect(renamedDown).toBeFocused()
   expect((await checklistInput.boundingBox())?.width ?? 0).toBeGreaterThan(labelWidth)
   await editPanel.getByRole('button',{name:'지원일 수정',exact:true}).click()
   const dateInput=editPanel.getByLabel('지원일',{exact:true})
@@ -411,6 +443,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByText('수정한 합성 공고명',{exact:true})).toBeVisible()
   await expect(page.getByText('2026-12-14',{exact:true})).toBeVisible()
   await expect(page.getByRole('checkbox',{name:'수정한 합성 체크리스트',exact:true})).toBeVisible()
+  await expect(page.locator('.nr-checklist-row').first().getByRole('checkbox',{name:'두 번째 준비 항목',exact:true})).toBeChecked()
+  await expect(page.getByRole('button',{name:/아래로 이동$/})).toHaveCount(0)
   await expect(page.getByRole('heading',{name:'전형과 면접'})).toBeVisible()
   await expect(page.locator('summary').filter({hasText:'전형 추가'})).toBeVisible()
   await expect(page).toHaveTitle('계정 연결 합성 공고 · 수정한 합성 공고명')

@@ -33,9 +33,9 @@ export const ApplicationBreadcrumb = ({ current }: { current: string }) => {
   </Breadcrumbs>
 }
 
-export const AddApplicationLink = () => {
+export const AddApplicationLink = ({ listSearch }: { listSearch?: string }) => {
   const { pathname,search } = useLocation()
-  return <Link to="/applications/new" state={pathname === '/applications' ? { listSearch:search } : null} className="nr-primary">
+  return <Link to="/applications/new" state={pathname === '/applications' ? { listSearch:listSearch ?? search } : null} className="nr-primary">
     <Icon icon={Plus} />공고 추가
   </Link>
 }
