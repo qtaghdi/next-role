@@ -18,7 +18,9 @@
   .nr-application-header { display: grid; gap: 1rem; }
   .nr-application-titlebar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
   .nr-application-title { display: flex; flex: 1 1 13rem; min-inline-size: 0; align-items: center; gap: .75rem; }
-  .nr-application-name { min-inline-size: 0; }
+  .nr-application-title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+  .nr-application-name { min-inline-size: 0; overflow-wrap: anywhere; }
+  .nr-application-editor { border-block: 1px solid var(--nr-line); padding-block: 1rem; }
   .nr-application-name h1 { font-size: 1.875rem; line-height: 2rem; font-weight: 600; letter-spacing: -.025em; }
   .nr-application-name p { margin-block-start: .25rem; font-size: .875rem; line-height: 1.25rem; color: var(--nr-muted); }
   :is(.nr-company-logo.om-button, .nr-company-logo-preview) {

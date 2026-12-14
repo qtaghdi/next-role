@@ -6,11 +6,11 @@ import { Input } from '@oddmash/ui/input'
 import { Select } from '@oddmash/ui/select'
 import { Table } from '@oddmash/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
-import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Search, Send } from 'lucide-react'
+import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
-import { useId } from 'react'
-import type { ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -119,12 +119,19 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </section>
 }
 
-const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: () => void }) => {
+const Edit = ({ row, client, titleInput, refresh, close }: ClientProps & {
+  row: Detail; titleInput: RefObject<HTMLInputElement | null>; refresh: () => Promise<void>; close: (saved: boolean) => void
+}) => {
   const deadlineHelp = useId()
-  const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'edit',payload))
-  return <SaveForm pending={mutation.isPending} error={mutation.error} after={mutation.error && <Button variant="ghost" onClick={refresh}>최신 기록 불러오기</Button>} onSubmit={(form) => {
+  const [draftBase] = useState(row)
+  const mutation = useWorkspaceMutation((payload: Payload) => change(client,draftBase,'edit',payload))
+  useLayoutEffect(() => { titleInput.current?.focus() },[titleInput])
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text="변경 저장" after={<>
+    <Button type="button" variant="secondary" disabled={mutation.isPending} onClick={() => close(false)}>취소</Button>
+    {mutation.error && <Button type="button" variant="ghost" onClick={() => void refresh()}>입력을 버리고 최신 기록 불러오기</Button>}
+  </>} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
-    return mutation.mutateAsync({
+    await mutation.mutateAsync({
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
       role: readNullable(form,'role'), region: readNullable(form,'region'), education: readNullable(form,'education'), experience: readNullable(form,'experience'),
       annual_salary_min_krw: readNumber(form,'annual_salary_min_krw'), annual_salary_max_krw: readNumber(form,'annual_salary_max_krw'),
@@ -132,28 +139,38 @@ const Edit = ({ row, client, refresh }: ClientProps & { row: Detail; refresh: ()
       deadline_on: time ? null : readNullable(form,'deadline_on'), deadline_at: toInstant(time),
       tags: readText(form,'tags').split(',').map((value) => value.trim()).filter(Boolean),
     })
+    close(true)
   }}>
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field name="company_name" label="회사명" required maxLength={120} defaultValue={row.company_name} />
-      <Field name="title" label="공고명" maxLength={160} defaultValue={row.title ?? ''} />
-      <Field name="posting_url" label="공고 링크" type="url" defaultValue={row.posting_url ?? ''} />
-      <Choice name="intent" label="지원 전 상태" defaultValue={row.intent} options={[['reviewing','검토 중'],['planned','지원 예정']]} />
-      <Field name="role" label="직군" defaultValue={row.role ?? ''} />
-      <Field name="region" label="지역 (시·군)" defaultValue={row.region ?? ''} />
-      <Field name="deadline_on" label="마감일" type="date" defaultValue={row.deadline_on ?? ''} />
-      <div className="min-w-0 space-y-1">
-        <Field name="deadline_at" label="마감 일시 (한국 시간)" type="datetime-local" defaultValue={localTime(row.deadline_at)} aria-describedby={deadlineHelp} />
-        <p id={deadlineHelp} className="text-xs text-muted">일시를 입력하면 마감일 대신 사용해요.</p>
-      </div>
-      <Field name="education" label="학력" defaultValue={row.education ?? ''} />
-      <Field name="experience" label="경력" defaultValue={row.experience ?? ''} />
-      <Field name="annual_salary_min_krw" type="number" min={0} label="예상 연봉 하한 (원)" defaultValue={row.annual_salary_min_krw ?? ''} />
-      <Field name="annual_salary_max_krw" type="number" min={0} label="예상 연봉 상한 (원)" defaultValue={row.annual_salary_max_krw ?? ''} />
-      <Field name="rating" type="number" min={1} max={5} label="개인 평점 (1~5)" defaultValue={row.rating ?? ''} />
-      <Field name="tags" label="비고 태그 (쉼표 구분)" defaultValue={row.tags.join(', ')} />
+      <Field ref={titleInput} name="title" label="공고명" maxLength={160} defaultValue={draftBase.title ?? ''} placeholder="예: 프론트엔드 개발자" />
+      <Field name="company_name" label="회사명" required maxLength={120} defaultValue={draftBase.company_name} />
     </div>
-    <Note name="notes" label="메모" defaultValue={row.notes ?? ''} />
-    {mutation.isSuccess && <p role="status">저장했어요.</p>}
+    <div onInvalid={(event) => {
+      if (!(event.target instanceof HTMLElement)) return
+      const details = event.target.closest('details')
+      if (details) details.open = true
+    }}>
+      <Fold title="다른 공고 정보 수정">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field name="posting_url" label="공고 링크" type="url" defaultValue={draftBase.posting_url ?? ''} />
+          <Choice name="intent" label="지원 전 상태" defaultValue={draftBase.intent} options={[['reviewing','검토 중'],['planned','지원 예정']]} />
+          <Field name="role" label="직군" defaultValue={draftBase.role ?? ''} />
+          <Field name="region" label="지역 (시·군)" defaultValue={draftBase.region ?? ''} />
+          <Field name="deadline_on" label="마감일" type="date" defaultValue={draftBase.deadline_on ?? ''} />
+          <div className="min-w-0 space-y-1">
+            <Field name="deadline_at" label="마감 일시 (한국 시간)" type="datetime-local" defaultValue={localTime(draftBase.deadline_at)} aria-describedby={deadlineHelp} />
+            <p id={deadlineHelp} className="text-xs text-muted">일시를 입력하면 마감일 대신 사용해요.</p>
+          </div>
+          <Field name="education" label="학력" defaultValue={draftBase.education ?? ''} />
+          <Field name="experience" label="경력" defaultValue={draftBase.experience ?? ''} />
+          <Field name="annual_salary_min_krw" type="number" min={0} label="예상 연봉 하한 (원)" defaultValue={draftBase.annual_salary_min_krw ?? ''} />
+          <Field name="annual_salary_max_krw" type="number" min={0} label="예상 연봉 상한 (원)" defaultValue={draftBase.annual_salary_max_krw ?? ''} />
+          <Field name="rating" type="number" min={1} max={5} label="개인 평점 (1~5)" defaultValue={draftBase.rating ?? ''} />
+          <Field name="tags" label="비고 태그 (쉼표 구분)" defaultValue={draftBase.tags.join(', ')} />
+        </div>
+        <Note name="notes" label="메모" defaultValue={draftBase.notes ?? ''} />
+      </Fold>
+    </div>
   </SaveForm>
 }
 
@@ -297,6 +314,25 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
   const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
   if (!row) return <div className="space-y-4"><ApplicationBreadcrumb current="공고 상세" /><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
     {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</div>
+  return <ApplicationDetailContent key={row.id} client={client} row={row} archive={archive} refresh={query.refetch} />
+}
+
+const ApplicationDetailContent = ({ row, client, archive, refresh }: ClientProps & {
+  row: Detail
+  archive: { isPending: boolean; error: unknown; mutate: () => void }
+  refresh: () => Promise<{ isSuccess: boolean }>
+}) => {
+  const [editing,setEditing] = useState(false)
+  const [saved,setSaved] = useState(false)
+  const [editorVersion,setEditorVersion] = useState(0)
+  const editId = useId()
+  const editButton = useRef<HTMLButtonElement>(null)
+  const titleInput = useRef<HTMLInputElement>(null)
+  const closeEditor = (didSave: boolean) => {
+    setEditing(false)
+    setSaved(didSave)
+    editButton.current?.focus()
+  }
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
   return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current={row.company_name} />
@@ -309,9 +345,23 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
             {row.title && <p>{row.title}</p>}
           </div>
         </div>
-        <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>
-          <Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" />
-        </Button>
+        <div className="nr-application-title-actions">
+          <Button ref={editButton} size="sm" variant="secondary" aria-expanded={editing} aria-controls={editId} onClick={() => {
+            setSaved(false)
+            if (editing) titleInput.current?.focus()
+            else setEditing(true)
+          }}><Icon icon={Pencil} />공고 수정</Button>
+          <Button size="sm" variant="ghost" disabled={archive.isPending || editing} onClick={() => archive.mutate()}>
+            <Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" />
+          </Button>
+        </div>
+      </div>
+      <p role="status" className={saved ? 'text-sm text-muted' : 'sr-only'}>{saved ? '공고 정보를 저장했어요.' : ''}</p>
+      <div id={editId} hidden={!editing} className="nr-application-editor">
+        {editing && <Edit key={editorVersion} row={row} client={client} titleInput={titleInput} close={closeEditor} refresh={async () => {
+          const result = await refresh()
+          if (result.isSuccess) setEditorVersion((version) => version + 1)
+        }} />}
       </div>
       <dl className="nr-application-properties" aria-label="공고 속성">
         <ApplicationProperty title="상태" icon={CircleDot}>
@@ -331,11 +381,10 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
       </dl>
       <ErrorMessage error={archive.error} />
     </header>
-    <section className="nr-reading-section nr-application-overview" aria-label="개요 및 공고 편집">
+    <section className="nr-reading-section nr-application-overview" aria-label="개요 및 지원 기록">
       {row.notes && <><SectionHeading title="개요" icon={Files} /><p className="whitespace-pre-wrap">{row.notes}</p></>}
       <div className="nr-application-edit-actions">
         <Fold title={submitted ? '지원일 수정' : '지원 기록'}><SubmissionDate client={client} row={row} /></Fold>
-        <Fold key={row.id} title="공고 수정"><Edit row={row} client={client} refresh={() => void query.refetch()} /></Fold>
       </div>
     </section>
     <section className="nr-reading-section"><SectionHeading title="지원 체크리스트" icon={ClipboardCheck} />
