@@ -600,3 +600,78 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   }
   expect(started).toEqual(enabled ? ['google', 'github'] : ['google'])
 })
+
+test('reviews AI-prepared applications and writes only the selected records', async ({ page, baseURL }) => {
+  const ownerId = '7eaf436a-0ce4-43f0-be37-8c2655d542d0'
+  const source = 'a30e34ea-89f6-43e3-9e2d-36aba18f2fd4'
+  const duplicate = 'edee6e84-a2a1-4dec-83ba-9bf41634422a'
+  const created = 'db42ddff-684d-4248-8845-19b2de02a905'
+  const existing = '80404dc5-5676-4ff5-ac13-2419944a1a04'
+  const user = {id:ownerId,aud:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-12-10T00:00:00Z'}
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const token = `${encode({alg:'HS256',typ:'JWT'})}.${encode({sub:ownerId,exp:Math.floor(Date.now()/1000)+3600})}.synthetic`
+  const cors = {'access-control-allow-origin':'*','access-control-allow-headers':'*'}
+  const digest = 'a'.repeat(64)
+  const entries = [
+    {source_id:source,fields:{company_name:'합성 신규 공고',title:'개발자'}},
+    {source_id:duplicate,fields:{company_name:'합성 기존 공고',posting_url:'https://example.test/duplicate'}},
+  ]
+  let writes = 0
+  await page.route('https://next-role-auth.invalid/**',async (route) => {
+    const request = route.request()
+    if (request.method()==='OPTIONS') return route.fulfill({status:204,headers:cors})
+    switch (new URL(request.url()).pathname) {
+      case '/auth/v1/authorize':
+        return route.fulfill({contentType:'text/html',body:`<script>location.replace(${JSON.stringify(`${baseURL}/auth/callback?code=google-import`)})</script>`})
+      case '/auth/v1/token':
+        return route.fulfill({headers:cors,json:{access_token:token,refresh_token:'synthetic-token',expires_in:3600,token_type:'bearer',user}})
+      case '/auth/v1/user':
+        return route.fulfill({headers:cors,json:user})
+      case '/rest/v1/rpc/application_access':
+        return route.fulfill({headers:cors,json:true})
+      case '/rest/v1/rpc/workspace_list':
+        return route.fulfill({headers:cors,json:[]})
+      case '/rest/v1/rpc/workspace_application_import': {
+        const body = request.postDataJSON()
+        expect(body.entries).toEqual(entries)
+        if (body.selected_ids) {
+          writes += 1
+          expect(body).toMatchObject({selected_ids:[source],expected_preview:digest})
+          return route.fulfill({headers:cors,json:{applied:[{source_id:source,application_id:created,status:'create'}]}})
+        }
+        const base = {checklist_count:0,stage_count:0,has_outcome:false,submission_evidence:null,changes:[]}
+        return route.fulfill({headers:cors,json:{preview:digest,rows:[
+          {...base,source_id:source,application_id:null,company_name:'합성 신규 공고',status:'create',reason:null},
+          {...base,source_id:duplicate,application_id:existing,company_name:'합성 기존 공고',status:'duplicate',reason:'same_fields'},
+        ]}})
+      }
+      default:
+        return route.fulfill({status:404,headers:cors,json:{message:'Unhandled synthetic endpoint'}})
+    }
+  })
+  await page.goto('/applications')
+  await page.getByRole('button',{name:'Google로 계속하기'}).click()
+  await page.getByRole('link',{name:'공고',exact:true}).click()
+  await page.getByRole('link',{name:'일괄 가져오기',exact:true}).click()
+  await page.getByLabel('공고 JSON').fill('{')
+  await page.getByRole('button',{name:'가져올 내용 검토',exact:true}).click()
+  await expect(page.getByRole('alert')).toHaveText('JSON 형식을 확인해 주세요.')
+  await page.getByLabel('JSON 파일 열기').setInputFiles({
+    name:'synthetic-import.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({version:1,applications:entries})),
+  })
+  await page.getByRole('button',{name:'가져올 내용 검토',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'검토 결과',exact:true})).toBeFocused()
+  await expect(page.getByText('기존 공고와 내용이 같아요.')).toBeVisible()
+  const apply = page.getByRole('button',{name:'선택한 공고 반영',exact:true})
+  await expect(apply).toBeDisabled()
+  expect(writes).toBe(0)
+  await page.getByRole('button',{name:'신규만 모두 선택',exact:true}).click()
+  const review = page.getByRole('region',{name:'검토 결과'})
+  await expect(review.getByRole('checkbox')).toHaveCount(1)
+  await expect(review.getByRole('checkbox',{name:/합성 신규 공고/})).toBeChecked()
+  await apply.click()
+  await expect(page.getByRole('heading',{name:'1건을 반영했어요.'})).toBeFocused()
+  await expect(page.getByRole('link',{name:'합성 신규 공고 · 신규 추가'})).toHaveAttribute('href',`/applications/${created}`)
+  expect(writes).toBe(1)
+})

@@ -39,6 +39,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214000000_calendar_connection.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214010000_direct_document_attachment.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214020000_workspace_edit_application.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214030000_workspace_application_import.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -230,5 +231,83 @@ describe('local workspace', () => {
     await asActor('authenticated',other)
     expect((await db.query('select name from storage.objects')).rows).toHaveLength(0)
     expect((await db.query('select public.workspace_export() value')).rows[0]).toEqual({value:null})
+  })
+})
+
+const sourceA = '754926fd-9d70-4f4c-84b7-e01cec31d3c4'
+const sourceB = '5aa4094e-9c22-4fd5-bdf7-0e19ee8d709c'
+type ImportResult = {
+  preview: string
+  rows: {source_id: string; status: string; reason: string | null; changes: unknown[]}[]
+  applied: {source_id: string; status: string; application_id: string}[]
+}
+const importBatch = async (entries: object[], preview?: string, selected?: string[]) => {
+  const response = await db.query<{ result: ImportResult }>(
+    'select public.workspace_application_import($1::jsonb,$2,$3::uuid[]) result',
+    [JSON.stringify(entries),preview ?? null,selected ?? null],
+  )
+  return response.rows[0].result
+}
+const onePosting = {
+  source_id:sourceA,
+  fields:{company_name:'합성 일괄 가져오기 회사',posting_url:'https://example.com/import-batch-one',role:'프론트엔드',submitted_on:'2026-12-03'},
+  checklist:[{label:'합성 준비 항목',checked:true}],
+  stages:[{kind:'interview_1',activity:'planned',planned_on:'2026-12-17'}],
+}
+describe('owner batch application import', () => {
+  it('denies non-owners and only writes selected records after preview', async () => {
+    const another = {source_id:sourceB,fields:{company_name:'선택 안 한 합성 회사',posting_url:'https://example.com/import-batch-two'}}
+    await asActor('authenticated',other)
+    await expect(importBatch([onePosting])).rejects.toMatchObject({code:'42501'})
+    await asActor('anon')
+    await expect(importBatch([onePosting])).rejects.toMatchObject({code:'42501'})
+    await asActor('authenticated',owner)
+    const {preview,rows} = await importBatch([onePosting,another])
+    expect(rows.map((row) => row.status)).toEqual(['create','create'])
+    expect((await db.query('select 1 from public.applications where posting_url=$1',[onePosting.fields.posting_url])).rows).toHaveLength(0)
+    const result = await importBatch([onePosting,another],preview,[sourceA])
+    expect(result.applied).toHaveLength(1)
+    const id = result.applied[0].application_id
+    const detail = (await db.query('select public.workspace_detail($1) as detail',[id])).rows[0]
+    expect(detail).toMatchObject({detail:{role:'프론트엔드',submitted_on:'2026-12-03',
+      checklist:expect.arrayContaining([expect.objectContaining({label:'합성 준비 항목',checked:true}),expect.objectContaining({label:'예상 질문 정리'})]),
+      stages:[{kind:'interview_1',planned_on:'2026-12-17'}]}})
+    expect((await importBatch([onePosting,another])).rows.map((row) => row.status)).toEqual(['duplicate','create'])
+    await expect(importBatch([onePosting,another],preview,[sourceA])).rejects.toMatchObject({code:'40001'})
+  })
+
+  it('previews explicit edits without replacing checklist data and disallows stale reviews', async () => {
+    await asActor('authenticated',owner)
+    const edited = {...onePosting,fields:{...onePosting.fields,role:'웹 개발',title:'가져온 공고명'},
+      checklist:[{label:'기존 체크리스트를 덮으면 안 됨',checked:false}]}
+    const {preview,rows} = await importBatch([edited])
+    expect(rows[0]).toMatchObject({status:'update',changes:[
+      {field:'role',before:'프론트엔드',after:'웹 개발'},{field:'title',before:null,after:'가져온 공고명'},
+    ]})
+    const result = await importBatch([edited],preview,[sourceA])
+    const id = result.applied[0].application_id
+    let detail = (await db.query('select public.workspace_detail($1) as detail',[id])).rows[0]
+    expect(detail).toMatchObject({detail:{title:'가져온 공고명',checklist:expect.arrayContaining([expect.objectContaining({label:'합성 준비 항목'})])}})
+    const proposed = {...edited,fields:{...edited.fields,title:'검토 뒤 달라진 공고명'}}
+    const reviewed = await importBatch([proposed])
+    const revision = (await db.query<{revision: number}>('select revision from public.applications where id=$1',[id])).rows[0].revision
+    await db.query('select public.workspace_change($1,$2,$3,$4)', ['set_archive',id,revision,{archived:true}])
+    await expect(importBatch([proposed],reviewed.preview,[sourceA])).rejects.toMatchObject({code:'40001'})
+    detail = (await db.query('select public.workspace_detail($1) as detail',[id])).rows[0]
+    expect(detail).toMatchObject({detail:{title:'가져온 공고명'}})
+  })
+
+  it('blocks ambiguous duplicates and rolls the entire write back on invalid related data', async () => {
+    await asActor('authenticated',owner)
+    const first = {source_id:sourceA,fields:{company_name:'중복 합성 회사',posting_url:'https://example.com/batch-conflict'}}
+    const second = {source_id:sourceB,fields:{company_name:'중복 합성 회사',posting_url:'https://example.com/batch-conflict/'}}
+    expect((await importBatch([{...first,source_id:'d05af749-ae36-4a7d-a457-b34a3f63de82'},second])).rows)
+      .toEqual(expect.arrayContaining([expect.objectContaining({status:'review',reason:'batch_duplicate'})]))
+    const valid = {source_id:'9fb2b682-9777-4c5a-9254-f0feaef2e444',fields:{company_name:'롤백 합성 회사',posting_url:'https://example.com/batch-rollback'}}
+    const invalid = {...second,fields:{company_name:'실패 유도 합성 회사'},checklist:[{label:'',checked:false}]}
+    const reviewing = await importBatch([valid,invalid])
+    await expect(importBatch([valid,invalid],reviewing.preview,[valid.source_id,invalid.source_id])).rejects.toMatchObject({code:'23514'})
+    expect((await db.query('select 1 from public.applications where posting_url=$1',[valid.fields.posting_url])).rows).toHaveLength(0)
+    expect((await importBatch([valid])).rows[0].status).toBe('create')
   })
 })

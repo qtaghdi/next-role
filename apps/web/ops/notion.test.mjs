@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest'
-import { prepare } from './notion.mjs'
+import { prepare, toWebBatch } from './notion.mjs'
 const app='ef4a42e5-a9f5-44e3-8da5-4368dc1a6f43'
 const result='e1691347-75c8-41f5-a2ea-ac36af830c0a'
 const input=(properties)=>({id:app,created_time:'2026-12-20T00:00:00Z',properties,blocks:[]})
@@ -30,4 +30,14 @@ describe('Notion synthetic cutover',()=>{
     expect(data.applications[0]).toMatchObject({annual_salary_min_krw:30000000,annual_salary_max_krw:40000000})
     expect(data.applications[0].notes).toContain('합성 출처')
   })
+})
+
+it('exports a web batch without database IDs and preserves original Notion identity',async()=>{
+  const row=input({'회사명':title('웹 이관 합성 공고'),'상태':select('지원 예정')})
+  row.blocks=[{id:result,type:'to_do',text:'웹에서 가져올 체크리스트',checked:true}]
+  const source=fixture([row])
+  const data=toWebBatch(source,await prepare(source,config))
+  expect(data.applications[0]).toMatchObject({source_id:app,fields:{company_name:'웹 이관 합성 공고',intent:'planned'},
+    checklist:[{label:'웹에서 가져올 체크리스트',checked:true}]})
+  expect(data.applications[0].fields).not.toHaveProperty('company_id')
 })
