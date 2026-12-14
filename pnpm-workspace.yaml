@@ -3,3 +3,5 @@ packages:
 allowBuilds:
   esbuild: true
   supabase: true
+minimumReleaseAgeExclude:
+  - '@oddmash/ui@0.14.0'

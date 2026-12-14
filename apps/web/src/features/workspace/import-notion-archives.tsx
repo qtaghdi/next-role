@@ -1,12 +1,11 @@
 import { Button } from '@oddmash/ui/button'
-import { Input } from '@oddmash/ui/input'
 import { useMutation } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { z } from 'zod'
 import { useDraftGuard } from '../../app/leave-guard'
-import { ErrorMessage, StableButtonLabel } from './controls'
+import { ErrorMessage, FileField, StableButtonLabel } from './controls'
 import { rpc, useWorkspaceMutation } from './data'
 import { PageHeading } from './presentation'
 import { maxImportSize } from './import-schema'
@@ -43,16 +42,13 @@ export const ImportNotionArchives = ({client}: { client: SupabaseClient }) => {
     <PageHeading title="Notion 원문 가져오기" description="참고 페이지와 템플릿을 보관해요. 이 원문은 실제 공고나 제출본에 포함되지 않아요."
       action={<Link className="nr-secondary-link" to="/documents">제출 자료로</Link>} />
     <section className="nr-reading-section">
-      <label htmlFor="notion-archive-file" className="font-medium">Notion 원문 JSON</label>
-      <Input id="notion-archive-file" className="max-w-full" type="file" accept=".json,application/json"
-        disabled={preview.isPending || apply.isPending} onChange={(event) => {
-          const file = event.target.files?.[0]
-          event.target.value = ''
-          if (!file) return
+      <FileField label="Notion 원문 JSON" accept=".json,application/json" description="최대 1 MiB"
+        disabled={preview.isPending || apply.isPending} onFileChange={(file) => {
           setReport(null)
           setDone(undefined)
           setError(null)
           apply.reset()
+          if (!file) { preview.reset(); return }
           preview.mutate(file,{onSuccess:setReport,onError:(reason) =>
             setError(reason instanceof SyntaxError ? new Error('JSON 형식을 확인해 주세요.') : reason)})
         }} />

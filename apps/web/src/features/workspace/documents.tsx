@@ -4,14 +4,14 @@ import { desktop } from '../../platform/desktop'
 import { ArrowLeft, Download, Files, FolderOpen, ImageOff, PanelRight, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
-import { useEffect,useId,useLayoutEffect,useRef,useState } from 'react'
+import { useEffect,useLayoutEffect,useRef,useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { bucket, detail, documentChange, documents, documentKinds, label, readText, readNullable, rpc, safeUrl, selection,
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
-import { Choice, ConfirmAction, ErrorMessage, Field, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
+import { Choice, ConfirmAction, ErrorMessage, Field, FileField, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
 import { LoadingRows, Placeholder } from './loading'
 import { Icon,PageHeading,SectionHeading,useApplicationListSearch } from './presentation'
 
@@ -105,7 +105,8 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
   })
   return <div className="max-w-sm space-y-1">
     <Fold title="PDF 버전 추가"><SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSubmit={(form) => file.mutateAsync(form)}>
-      <Field name="file" label="PDF 파일" type="file" accept="application/pdf,.pdf" required /><Field name="label" label="버전 메모" />
+      <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
+        description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." /><Field name="label" label="버전 메모" />
     </SaveForm></Fold>
     <Fold title="Figma·외부 링크 추가"><div ref={linkForm}><SaveForm pending={link.isPending} error={link.error} text="버전 등록" onSubmit={(form) => link.mutateAsync(form)}>
       <Field name="url" label="Figma 또는 외부 링크" type="url" required />
@@ -130,8 +131,8 @@ const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
   })
   return <div ref={formRef} className="max-w-sm space-y-2">
     <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? 'PDF 첨부' : 'PDF 등록'} onSubmit={form => mutation.mutateAsync(form)}>
-      <Field name="file" label="PDF 파일" type="file" accept="application/pdf,.pdf" required />
-      <p className="text-xs text-muted">PDF 최대 25 MiB. 파일은 비공개로 저장돼요.</p>
+      <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
+        description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." />
       <Field name="name" label="자료 이름 (선택)" maxLength={160} />
       <Choice name="kind" label="첨부 자료 종류" options={selection(documentKinds)} />
     </SaveForm>
@@ -340,7 +341,6 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
   useDraftGuard(change !== null)
   const [fileError,setFileError] = useState<Error | null>(null)
   const [notice,setNotice] = useState('')
-  const fileHelpId = useId()
   const preview = useFilePreview(change?.kind === 'replace' ? change.file : null)
   const stagedUrl = preview && 'url' in preview ? preview.url : undefined
   const previewError = preview && 'error' in preview ? preview.error : null
@@ -414,20 +414,18 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
             setOpen(false)
           }})
         }}>
-          <Field name="file" label="이미지 파일" type="file" accept={logoTypes.join(',')} disabled={mutation.isPending}
-            aria-describedby={fileHelpId} aria-invalid={Boolean(fileError)} onChange={(event) => {
+          <FileField name="file" label="이미지 파일" accept={logoTypes.join(',')} disabled={mutation.isPending}
+            description="PNG·JPEG·WebP, 최대 1 MiB" reserveErrorSpace error={(fileError ?? previewError)?.message}
+            onFileChange={(file) => {
               mutation.reset()
-              const file = event.target.files?.[0]
               if (!file || !file.size || file.size > logoLimit || !logoTypes.includes(file.type)) {
                 setFileError(file ? new Error(logoTypeHelp) : null)
-                setChange(null)
-                event.target.value = ''
+                setChange((current) => file || current?.kind !== 'remove' ? null : current)
                 return
               }
               setFileError(null)
               setChange({kind:'replace',file})
             }} />
-          <p id={fileHelpId} className="text-xs text-muted">PNG·JPEG·WebP, 최대 1 MiB</p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             {query.data ? <Button variant="ghost" disabled={mutation.isPending} onClick={(event) => {
               event.currentTarget.form?.reset()
@@ -440,7 +438,7 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
               <Button type="submit" disabled={!canSave || mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
             </div>
           </div>
-          <ErrorMessage error={fileError ?? previewError ?? mutation.error ?? query.error ?? imageError} />
+          <ErrorMessage error={mutation.error ?? query.error ?? imageError} />
         </form>
       </DialogContent>
     </Dialog>

@@ -124,6 +124,10 @@
   .nr-event-meta { display: block; margin-block-start: .15rem; color: var(--nr-muted); font-size: .75rem; }
   .nr-detail { max-inline-size: 51rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; overflow-wrap: anywhere; }
   .nr-detail :is(.nr-reading-section, .nr-stage, .nr-field, .nr-fold, .nr-fold > *) { min-inline-size: 0; }
+  .nr-file-field { min-inline-size: 0; }
+  @media (max-width: 24rem) {
+    .nr-file-field .om-file-picker { grid-template-columns: minmax(0, 1fr); }
+  }
   .nr-field :is(.om-input, .om-textarea, .om-select, .om-select-dropdown) { min-inline-size: 0; max-inline-size: 100%; }
   .nr-fold.om-accordion { border-block-end: 0; }
   .nr-fold.om-accordion > summary {
@@ -141,12 +145,10 @@
   .nr-checklist-move[aria-disabled="true"] { opacity: .45; cursor: default; }
   .nr-checklist-actions .om-button { min-block-size: var(--om-semantic-dimension-px-32); white-space: nowrap; }
   .nr-destructive.om-button { color: var(--om-semantic-color-danger); }
-  .nr-destructive.om-button:not(:disabled):hover,
-  .nr-destructive-confirm.om-button {
+  .nr-destructive.om-button:not(:disabled):hover {
     background-color: color-mix(in srgb, var(--om-semantic-color-danger) 12%, transparent);
     color: var(--om-semantic-color-danger);
   }
-  .nr-destructive-confirm.om-button { border-color: var(--om-semantic-color-danger); }
 
   .nr-stage + .nr-stage { border-block-start: 1px solid var(--nr-line); padding-block-start: .875rem; }
   .nr-crumbs { color: var(--nr-muted); font-size: .8125rem; }

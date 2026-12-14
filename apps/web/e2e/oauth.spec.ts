@@ -322,12 +322,21 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(removeAction).toHaveClass(/nr-destructive/)
   await removeAction.click()
   const confirmRemove = page.getByRole('alertdialog',{name:'체크리스트 항목을 삭제할까요?'})
-  await expect(confirmRemove.getByRole('button',{name:'삭제',exact:true})).toHaveClass(/nr-destructive-confirm/)
-  await confirmRemove.getByRole('button',{name:'취소'}).click()
+  await expect(confirmRemove.getByRole('button',{name:'삭제',exact:true})).toHaveClass(/om-button--danger/)
+  await expect(confirmRemove.getByRole('button',{name:'취소',exact:true})).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirmRemove).toBeHidden()
+  await expect(removeAction).toBeFocused()
 
   await page.getByText('새 PDF 첨부',{exact:true}).click()
   const synthetic = {name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic')}
   await page.getByLabel('PDF 파일',{exact:true}).setInputFiles(synthetic)
+  const pdfFile = page.getByLabel('PDF 파일',{exact:true})
+  await expect(page.getByText('synthetic.pdf',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'선택한 파일 제거',exact:true}).click()
+  await expect(pdfFile).toBeFocused()
+  await expect(pdfFile).toHaveValue('')
+  await pdfFile.setInputFiles(synthetic)
   await page.getByRole('button',{name:'공고 수정',exact:true}).click()
   const discardUpload = page.getByRole('alertdialog',{name:'저장하지 않은 입력을 버리고 편집할까요?'})
   await expect(discardUpload).toBeVisible()
@@ -348,13 +357,13 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(logoSave).toBeDisabled()
   const imageFile = logoDialog.getByLabel('이미지 파일')
   await imageFile.setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('invalid')})
-  await expect(logoDialog.getByRole('alert')).toBeVisible()
+  await expect(imageFile).toHaveAttribute('aria-invalid','true')
   await expect(logoSave).toBeDisabled()
   await imageFile.setInputFiles({
     name:'truncated.png',mimeType:'image/png',
     buffer:Buffer.from([137,80,78,71,13,10,26,10]),
   })
-  await expect(logoDialog.getByRole('alert')).toHaveText('이미지를 읽을 수 없어요. 다른 파일을 선택하세요.')
+  await expect(imageFile).toHaveAccessibleDescription(/이미지를 읽을 수 없어요. 다른 파일을 선택하세요./)
   await expect(logoSave).toBeDisabled()
   await imageFile.setInputFiles({
     name:'fixture.png',mimeType:'image/png',
@@ -363,6 +372,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(logoDialog.getByText('선택한 이미지 미리보기')).toBeVisible()
   await expect(logoDialog.locator('img')).toHaveJSProperty('naturalWidth',32)
   await expect(logoSave).toBeEnabled()
+  await logoDialog.getByRole('button',{name:'선택한 파일 제거',exact:true}).click()
+  await expect(logoSave).toBeDisabled()
   await logoDialog.getByRole('button',{ name:'취소' }).click()
   await expect(editLogo).toBeFocused()
   await editLogo.click()

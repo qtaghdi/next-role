@@ -16,12 +16,12 @@ export default defineConfig({
     { name: 'enabled', testMatch: '**/oauth.spec.ts', use: { baseURL: host(5180) } },
   ],
   webServer: [
-    { command: 'pnpm dev --mode demo --port 5178 --strictPort', url: host(5178), reuseExistingServer: false },
-    { command: 'pnpm dev --mode e2e-link --port 5179 --strictPort', url: host(5179), reuseExistingServer: false,
+    { command: 'pnpm dev --mode demo --port 5178 --strictPort --bypass-lock', url: host(5178), reuseExistingServer: false },
+    { command: 'pnpm dev --mode e2e-link --port 5179 --strictPort --bypass-lock', url: host(5179), reuseExistingServer: false,
       env: { ...authEnv, VITE_GITHUB_AUTH_MODE: 'link' } },
-    { command: 'pnpm dev --mode e2e-calendar --port 5181 --strictPort', url: host(5181), reuseExistingServer: false,
+    { command: 'pnpm dev --mode e2e-calendar --port 5181 --strictPort --bypass-lock', url: host(5181), reuseExistingServer: false,
       env: { ...authEnv, VITE_GITHUB_AUTH_MODE: 'off', VITE_CALENDAR_APP_ORIGIN: host(5181) } },
-    { command: 'pnpm dev --mode e2e-enabled --port 5180 --strictPort', url: host(5180), reuseExistingServer: false,
+    { command: 'pnpm dev --mode e2e-enabled --port 5180 --strictPort --bypass-lock', url: host(5180), reuseExistingServer: false,
       env: { ...authEnv, VITE_GITHUB_AUTH_MODE: '' } },
   ],
 })
