@@ -355,7 +355,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(logoSave).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(editLogo).toBeFocused()
-  await page.getByRole('button',{ name:'삭제',exact:true }).click()
+  await removeAction.click()
   const confirm = page.getByRole('alertdialog',{ name:'체크리스트 항목을 삭제할까요?' })
   await expect(confirm.getByText('합성 체크리스트')).toBeVisible()
   await confirm.getByRole('button',{ name:'취소' }).click()
