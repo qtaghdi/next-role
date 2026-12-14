@@ -256,6 +256,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const headingInView = await page.locator('.nr-application-title').boundingBox()
   const comparison = page.getByText('비교 정보',{exact:true})
   await comparison.click()
+  await expect(comparison.locator('xpath=ancestor::details[1]')).toHaveJSProperty('open',true)
   await edit.press('Enter')
   await expect(title).toBeFocused()
   await expect(edit).toBeHidden()

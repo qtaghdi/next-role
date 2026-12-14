@@ -73,7 +73,15 @@ export const Fold = ({ title, children, open, onToggle }: {
   title: string; children: ReactNode; open?: boolean; onToggle?: (open: boolean) => void
 }) =>
   <Accordion className="nr-fold" data-om-motion="none" open={open}
-    onToggle={onToggle ? (event) => onToggle(event.currentTarget.open) : undefined}
+    onClick={open !== undefined && onToggle ? (event) => {
+      if (event.target instanceof Node && event.currentTarget.firstElementChild?.contains(event.target)) {
+        event.preventDefault()
+        onToggle(!event.currentTarget.open)
+      }
+    } : undefined}
+    onToggle={onToggle ? (event) => {
+      if (event.target === event.currentTarget) onToggle(event.currentTarget.open)
+    } : undefined}
     summary={<><ChevronRight aria-hidden="true" className="nr-fold-icon" /><span>{title}</span></>}>
     {children}
   </Accordion>
