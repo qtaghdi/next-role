@@ -282,6 +282,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const labelWidth=(await checklistInput.boundingBox())?.width ?? 0
   expect(labelWidth).toBeLessThan(((await checklistEditRow.boundingBox())?.width ?? 0)/2)
   await checklistInput.fill('수정한 합성 체크리스트')
+  expect((await checklistInput.boundingBox())?.width ?? 0).toBeGreaterThan(labelWidth)
   await editPanel.getByRole('button',{name:'지원일 수정',exact:true}).click()
   const dateInput=editPanel.getByLabel('지원일',{exact:true})
   await expect(dateInput).toBeFocused()
