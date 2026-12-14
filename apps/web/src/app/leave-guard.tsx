@@ -8,6 +8,7 @@ import { desktop, setDesktopLeaveGuard } from '../platform/desktop'
 
 const LeaveGuardContext = createContext<{
   setDraft: (id: symbol, dirty: boolean) => void
+  requestDiscard: (proceed: () => void) => void
   requestLogout: (logout: () => void) => void
 } | null>(null)
 
@@ -32,6 +33,7 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
   const drafts = useRef(new Set<symbol>())
   const trigger = useRef<HTMLElement | null>(null)
   const [dirty,setDirty] = useState(false)
+  const [discard,setDiscard] = useState<(() => void) | null>(null)
   const [logout,setLogout] = useState<(() => void) | null>(null)
   const queryClient = useQueryClient()
   const saving = useIsMutating() > 0
@@ -60,6 +62,7 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
 
   const dismiss = () => {
     setLogout(null)
+    setDiscard(null)
     if (blocker.state === 'blocked') blocker.reset()
   }
   const confirm = () => {
@@ -68,15 +71,26 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
     if (logout) {
       setLogout(null)
       logout()
+    } else if (discard) {
+      setDiscard(null)
+      discard()
     } else if (blocker.state === 'blocked') blocker.proceed()
+  }
+  const requestDiscard = (proceed: () => void) => {
+    if (!drafts.current.size && !queryClient.isMutating()) {
+      proceed()
+      return
+    }
+    if (document.activeElement instanceof HTMLElement) trigger.current = document.activeElement
+    setDiscard(() => proceed)
   }
   const requestLogout = (callback: () => void) => {
     if (document.activeElement instanceof HTMLElement) trigger.current = document.activeElement
     setLogout(() => callback)
   }
-  return <LeaveGuardContext.Provider value={{setDraft,requestLogout}}>
+  return <LeaveGuardContext.Provider value={{setDraft,requestDiscard,requestLogout}}>
     {children}
-    <Dialog open={logout !== null || blocker.state === 'blocked'} onOpenChange={(open) => { if (!open) dismiss() }}>
+    <Dialog open={discard !== null || logout !== null || blocker.state === 'blocked'} onOpenChange={(open) => { if (!open) dismiss() }}>
       <DialogContent role="alertdialog" className="space-y-4" onCloseAutoFocus={(event) => {
         if (trigger.current?.isConnected) {
           event.preventDefault()
@@ -84,13 +98,13 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
         }
         trigger.current = null
       }}>
-        <DialogTitle>{saving ? '저장 작업이 진행 중이에요' : logout ? '로그아웃할까요?' : '이 페이지에서 나갈까요?'}</DialogTitle>
+        <DialogTitle>{saving ? '저장 작업이 진행 중이에요' : logout ? '로그아웃할까요?' : discard ? '저장하지 않은 입력을 버리고 편집할까요?' : '이 페이지에서 나갈까요?'}</DialogTitle>
         <DialogDescription className="text-sm text-muted">
           {saving ? '작업이 끝난 뒤 다시 시도해 주세요.' : dirty ? '아직 저장하지 않은 변경 사항이 사라져요.' : '다시 사용하려면 로그인해야 해요.'}
         </DialogDescription>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={dismiss}>{saving ? '확인' : '취소'}</Button>
-          {!saving && <Button onClick={confirm}>{logout ? '로그아웃' : '나가기'}</Button>}
+          {!saving && <Button onClick={confirm}>{logout ? '로그아웃' : discard ? '입력 버리고 편집' : '나가기'}</Button>}
         </div>
       </DialogContent>
     </Dialog>

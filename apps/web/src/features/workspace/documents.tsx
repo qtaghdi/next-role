@@ -1,19 +1,19 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useDraftGuard } from '../../app/leave-guard'
 import { desktop } from '../../platform/desktop'
-import { Download, ExternalLink, Files, FolderOpen, ImageOff, Pencil } from 'lucide-react'
+import { ArrowLeft, Download, ExternalLink, Files, FolderOpen, ImageOff, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
-import { useEffect,useId,useRef,useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect,useId,useLayoutEffect,useRef,useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { bucket, documentChange, documents, documentKinds, label, readText, readNullable, rpc, safeUrl, selection,
+import { bucket, detail, documentChange, documents, documentKinds, label, readText, readNullable, rpc, safeUrl, selection,
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
 import { Choice, ConfirmAction, ErrorMessage, Field, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
 import { LoadingRows, Placeholder } from './loading'
-import { Icon,PageHeading,SectionHeading } from './presentation'
+import { Icon,PageHeading,SectionHeading,useApplicationListSearch } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
 export const fingerprint = async (data: Uint8Array<ArrayBuffer>) => Array.from(
@@ -125,67 +125,166 @@ const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
     {mutation.isSuccess && <p role="status">{row ? '공고에 PDF를 첨부했어요.' : 'PDF를 등록했어요.'}</p>}
   </div>
 }
+type LibraryData = z.infer<typeof documents>
+
+const versionTitle = (version: DocumentVersion) =>
+  `v${version.version_no}${version.label ? ` · ${version.label}` : ''}`
+
+const LibraryVersion = ({ client,version,submissions,target }: ClientProps & {
+  version: DocumentVersion; submissions: LibraryData['submissions']; target?: Detail | null
+}) => {
+  const linked = submissions.some((entry) => entry.application_id === target?.id)
+  const mutation = useWorkspaceMutation(async () => {
+    if (!target) return
+    await documentChange(client,'link',{application_id:target.id,revision:target.revision,version_id:version.id})
+  })
+  return <li className="nr-version-item">
+    <div className="min-w-0">
+      <h3 className="break-words text-sm font-medium">{versionTitle(version)}</h3>
+      {version.filename && <p className="break-words text-sm text-muted">{version.filename}</p>}
+      <VersionOpen client={client} version={version} />
+    </div>
+    {target && (linked ? <p className="text-sm text-muted">이 공고에 연결됨</p> : !version.source_markdown &&
+      <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+        <StableButtonLabel pending={mutation.isPending} text="이 공고에 연결" pendingText="연결 중…" />
+      </Button>)}
+    <div className="nr-version-links text-sm text-muted">
+      {submissions.length > 0 && <>
+        <p>연결된 공고</p>
+        <ul className="list-none space-y-1 p-0">{submissions.map((entry) => <li key={entry.application_id}>
+          {entry.application_id === target?.id ? target.company_name :
+            <Link className="underline" to={`/applications/${entry.application_id}`}>{entry.company_name}{entry.title && ` · ${entry.title}`}</Link>}
+        </li>)}</ul>
+      </>}
+      <ErrorMessage error={mutation.error} />
+      <span role="status" className="sr-only">{linked && mutation.isSuccess ? '공고에 제출본을 연결했어요.' : ''}</span>
+    </div>
+  </li>
+}
+
 export const DocumentsPage = ({ client }: ClientProps) => {
+  const [params] = useSearchParams()
+  const applicationId = params.get('application')
+  const parsed = z.uuid().safeParse(applicationId)
+  const listSearch = useApplicationListSearch()
+  const heading = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (applicationId) {
+      heading.current?.focus({preventScroll:true})
+      heading.current?.scrollIntoView({block:'start'})
+    }
+  },[applicationId])
+  const context = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:parsed.data},{enabled:parsed.success})
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
   const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
+  const [search,setSearch] = useState('')
+  const data = query.data
+  const matched = data?.documents.filter((doc) => {
+    const term = search.trim().toLocaleLowerCase()
+    return !term || [doc.name,label(documentKinds,doc.kind), ...data.versions
+      .filter((version) => version.document_id === doc.id).flatMap((version) => [version.filename,version.label])]
+      .some((value) => value?.toLocaleLowerCase().includes(term))
+  })
   return <section className="nr-document-page">
-    <PageHeading title="제출 자료" />
+    <div ref={heading} tabIndex={-1}><PageHeading title="제출 자료" description="이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요."
+      action={<Link className="nr-secondary-link" to={parsed.success ? `/applications/${parsed.data}` : {pathname:'/applications',search:listSearch}} state={{listSearch,returnToSubmission:parsed.success}}>
+        <Icon icon={ArrowLeft} />{parsed.success ? '공고 상세로 돌아가기' : '공고 목록'}
+      </Link>} /></div>
+    {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
+      {context.data ? <>
+        <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p>
+        <p className="text-sm text-muted">아래에서 실제로 낸 버전을 골라 이 공고에 연결하세요.</p>
+      </> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
+        context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
+          <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
+    </section>}
     <section className="nr-reading-section">
-      <SectionHeading title="파일 첨부" icon={Files} />
-      <PdfAttachment client={client} />
+      <SectionHeading title="자료 등록" icon={Files} />
+      <div className="nr-document-actions">
+        <Fold title="새 PDF 등록">
+          <p className="mb-3 text-sm text-muted">PDF를 첫 버전으로 보관해요. 등록만으로는 공고에 연결되지 않아요.</p>
+          <PdfAttachment client={client} />
+        </Fold>
+        <Fold title="자료 묶음 만들기">
+          <p className="mb-3 text-sm text-muted">포트폴리오 링크처럼 파일이 없는 자료는 묶음을 먼저 만들고 버전을 추가하세요.</p>
+          <SaveForm pending={mutation.isPending} error={mutation.error} text="묶음 만들기" onSubmit={(form) => mutation.mutateAsync(form)}>
+            <Field name="name" label="자료 이름" required maxLength={160} />
+            <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
+          </SaveForm>
+          {mutation.isSuccess && <p role="status" className="mt-2 text-sm">묶음을 만들었어요. 아래에서 버전을 추가하세요.</p>}
+        </Fold>
+      </div>
     </section>
-    {query.isPending ? <LoadingRows label="등록한 자료를 불러오는 중이에요." />
-      : <QueryError error={query.error} retry={() => void query.refetch()} />}
-    {query.isSuccess && !query.data.documents.length && <p>아직 등록한 자료가 없어요.</p>}
-    {query.data?.documents.map((doc) => {
-      const versions = query.data.versions.filter((version) => version.document_id === doc.id)
-      return <article key={doc.id} className="nr-reading-section">
-        <SectionHeading title={doc.name} icon={FolderOpen} action={<span className="text-xs text-muted">{label(documentKinds,doc.kind)}</span>} />
-        <div className="nr-document-group">
-          {versions.length > 0 ? <ul className="nr-version-list">{versions.map((version) => {
-            const linked = query.data.submissions.filter((entry) => entry.version_id === version.id)
-            return <li key={version.id} className="nr-version-item">
-              <h3 className="break-words text-sm font-medium">v{version.version_no}{version.label ? ` · ${version.label}` : ''}</h3>
-              <VersionOpen client={client} version={version} />
-              {linked.length > 0 && <ul className="nr-version-links list-none space-y-1 p-0 text-xs text-muted">{linked.map((link) => <li key={link.application_id}>
-                <Link className="underline" to={`/applications/${link.application_id}`}>{link.company_name}{link.title && ` · ${link.title}`}</Link>
-              </li>)}</ul>}
-            </li>
-          })}</ul> : <p className="text-sm text-muted">등록한 버전이 없어요.</p>}
-          {!versions.some((version) => version.source_markdown) && <NewVersion client={client} documentId={doc.id} />}
-        </div>
-      </article>
-    })}
-    <div className="max-w-sm"><Fold title="자료 추가"><SaveForm pending={mutation.isPending} error={mutation.error} text="자료 등록" onSubmit={(form) => mutation.mutateAsync(form)}>
-      <Field name="name" label="자료 이름" required maxLength={160} />
-      <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
-    </SaveForm></Fold></div>
+    <section className="nr-reading-section" aria-label="보관한 자료">
+      <SectionHeading title="보관한 자료" icon={FolderOpen} />
+      <div className="max-w-sm"><Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+      {query.isPending ? <LoadingRows label="등록한 자료를 불러오는 중이에요." /> :
+        <QueryError error={query.error} retry={() => void query.refetch()} />}
+      {matched?.length === 0 && <p className="text-sm text-muted">{search.trim() ? '검색에 맞는 자료가 없어요.' : '아직 등록한 자료가 없어요. 위에서 PDF나 자료 묶음을 등록해 보세요.'}</p>}
+      {data && matched?.map((doc) => {
+        const versions = data.versions.filter((version) => version.document_id === doc.id).sort((a,b) => b.version_no - a.version_no)
+        const [latest,...older] = versions
+        const imported = versions.some((version) => version.source_markdown)
+        const renderVersion = (version: DocumentVersion) => <LibraryVersion key={version.id} client={client} version={version}
+          submissions={data.submissions.filter((entry) => entry.version_id === version.id)} target={context.data} />
+        return <article key={doc.id} className="nr-library-document" aria-label={doc.name}>
+          <header className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h3 className="min-w-0 break-words font-semibold">{doc.name}</h3>
+            <span className="text-xs text-muted">{label(documentKinds,doc.kind)} · {versions.length}개 버전</span>
+          </header>
+          {latest ? <ul className="nr-version-list">{renderVersion(latest)}</ul> : <p className="text-sm text-muted">아직 버전이 없어요. 아래에서 추가하세요.</p>}
+          {!imported || older.length > 0 ? <Fold title={older.length ? `버전 관리 · 이전 ${older.length}개` : '버전 관리'}>
+            {older.length > 0 && <ul className="nr-version-list">{older.map(renderVersion)}</ul>}
+            {!imported && <>
+              <p className="text-sm text-muted">새 버전을 추가해도 기존 공고에 연결한 버전은 그대로 유지돼요.</p>
+              <NewVersion client={client} documentId={doc.id} />
+            </>}
+          </Fold> : null}
+        </article>
+      })}
+    </section>
   </section>
 }
-export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) => {
+
+export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: Detail; readOnly: boolean }) => {
+  const listSearch = useApplicationListSearch()
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
   const data = query.data
   const attached = new Set(data?.submissions.filter((x) => x.application_id === row.id).map((x) => x.version_id))
   const mutate = useWorkspaceMutation(({ operation,versionId }: { operation: 'link'|'unlink'; versionId: string }) =>
     documentChange(client,operation,{application_id:row.id,revision:row.revision,version_id:versionId}))
-  const describe = (version: DocumentVersion) => `${data?.documents.find((d) => d.id===version.document_id)?.name ?? '자료'} · v${version.version_no}${version.label ? ` · ${version.label}` : ''}`
+  const describe = (version: DocumentVersion) => `${data?.documents.find((d) => d.id===version.document_id)?.name ?? '자료'} · ${versionTitle(version)}`
   const available = data?.versions.filter((entry) => !entry.source_markdown && !attached.has(entry.id)) ?? []
-  return <section className="nr-reading-section">
-    <SectionHeading title="제출 자료" icon={Files} />
-    {query.isPending ? <LoadingRows label="연결한 제출본을 불러오는 중이에요." count={1} />
-      : <QueryError error={query.error} retry={() => void query.refetch()} />}
+  return <section id="application-submission" tabIndex={-1} className="nr-reading-section" aria-label="제출 자료">
+    <SectionHeading title="제출 자료" icon={Files} action={!readOnly &&
+      <Link to={`/documents?application=${row.id}`} state={{listSearch}} className="nr-secondary-link">
+        <Icon icon={FolderOpen} />제출 자료 관리
+      </Link>} />
+    {query.isPending ? <LoadingRows label="연결한 제출본을 불러오는 중이에요." count={1} /> :
+      <QueryError error={query.error} retry={() => void query.refetch()} />}
     {query.isSuccess && !attached.size && <p>연결한 제출본이 없어요.</p>}
-    {data?.versions.filter((entry) => attached.has(entry.id)).map((entry) => <div key={entry.id} className="space-y-2">
-      <p>{describe(entry)}</p><VersionOpen client={client} version={entry} />
-      <ConfirmAction label="연결 해제" title="제출본 연결을 해제할까요?" detail={describe(entry)} confirmLabel="연결 해제"
-        disabled={mutate.isPending} onConfirm={() => mutate.mutate({operation:'unlink',versionId:entry.id})} />
+    {data?.versions.filter((entry) => attached.has(entry.id)).map((entry) => <div key={entry.id} className="nr-library-document">
+      <p className="break-words font-medium">{describe(entry)}</p>
+      {entry.filename && <p className="break-words text-sm text-muted">{entry.filename}</p>}
+      <VersionOpen client={client} version={entry} />
+      {!readOnly && <ConfirmAction label="연결 해제" title="제출본 연결을 해제할까요?"
+        detail={`${describe(entry)} · 자료는 보관함에 남아요.`} confirmLabel="연결 해제"
+        disabled={mutate.isPending} onConfirm={() => mutate.mutate({operation:'unlink',versionId:entry.id})} />}
     </div>)}
-    {available.length > 0 && <SaveForm pending={mutate.isPending} text="제출본 연결" onSubmit={(form) => mutate.mutateAsync({operation:'link',versionId:readText(form,'version')})}>
-      <Choice name="version" label="기존 자료 버전" options={available.map((v) => [v.id,describe(v)])} />
-    </SaveForm>}
-    <ErrorMessage error={mutate.error} />
-    <Fold title="새 PDF 첨부"><PdfAttachment client={client} row={row} /></Fold>
-    <Link to="/documents" className="underline">제출 자료 모아보기</Link>
+    {readOnly ? <p className="text-sm text-muted">제출 자료 연결이나 첨부는 공고 편집을 끝낸 뒤 할 수 있어요.</p> : <>
+      <div className="nr-document-actions">
+        <Fold title="새 PDF 첨부">
+          <p className="mb-3 text-sm text-muted">새 PDF를 보관하면서 이 공고에도 연결해요.</p>
+          <PdfAttachment client={client} row={row} />
+        </Fold>
+        {available.length > 0 && <Fold title="기존 자료 연결">
+          <SaveForm pending={mutate.isPending} text="제출본 연결" onSubmit={(form) => mutate.mutateAsync({operation:'link',versionId:readText(form,'version')})}>
+            <Choice name="version" label="기존 자료 버전" options={available.map((v) => [v.id,describe(v)])} />
+          </SaveForm>
+        </Fold>}
+      </div>
+      <ErrorMessage error={mutate.error} />
+    </>}
   </section>
 }
 type LogoChange = { kind: 'replace'; file: File } | { kind: 'remove' }
