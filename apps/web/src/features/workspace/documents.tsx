@@ -11,7 +11,8 @@ import { z } from 'zod'
 import { bucket, documentChange, documents, documentKinds, label, readText, readNullable, rpc, safeUrl, selection,
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
-import { Choice, ConfirmAction, ErrorMessage, Field, Fold, QueryMessage, SaveForm, StableButtonLabel } from './controls'
+import { Choice, ConfirmAction, ErrorMessage, Field, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
+import { LoadingRows, Placeholder } from './loading'
 import { Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
@@ -133,7 +134,8 @@ export const DocumentsPage = ({ client }: ClientProps) => {
       <SectionHeading title="파일 첨부" icon={Files} />
       <PdfAttachment client={client} />
     </section>
-    <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+    {query.isPending ? <LoadingRows label="등록한 자료를 불러오는 중이에요." />
+      : <QueryError error={query.error} retry={() => void query.refetch()} />}
     {query.isSuccess && !query.data.documents.length && <p>아직 등록한 자료가 없어요.</p>}
     {query.data?.documents.map((doc) => {
       const versions = query.data.versions.filter((version) => version.document_id === doc.id)
@@ -170,7 +172,8 @@ export const SubmissionPanel = ({ client,row }: ClientProps & { row: Detail }) =
   const available = data?.versions.filter((entry) => !entry.source_markdown && !attached.has(entry.id)) ?? []
   return <section className="nr-reading-section">
     <SectionHeading title="제출 자료" icon={Files} />
-    <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+    {query.isPending ? <LoadingRows label="연결한 제출본을 불러오는 중이에요." count={1} />
+      : <QueryError error={query.error} retry={() => void query.refetch()} />}
     {query.isSuccess && !attached.size && <p>연결한 제출본이 없어요.</p>}
     {data?.versions.filter((entry) => attached.has(entry.id)).map((entry) => <div key={entry.id} className="space-y-2">
       <p>{describe(entry)}</p><VersionOpen client={client} version={entry} />
@@ -267,7 +270,7 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
     }}>
       <DialogTrigger asChild>
         <Button variant="ghost" aria-label="회사 로고 편집" className="nr-company-logo" data-om-motion="none">
-          <LogoArtwork src={currentUrl} fallback={fallback} />
+          {loading && !query.error ? <Placeholder className="size-8" /> : <LogoArtwork src={currentUrl} fallback={fallback} />}
           <span className="nr-company-logo-edit" aria-hidden="true"><Icon icon={Pencil} /></span>
         </Button>
       </DialogTrigger>

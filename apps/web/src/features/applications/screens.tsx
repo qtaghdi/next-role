@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { useDraftGuard } from '../../app/leave-guard'
 import { applicationFormSchema } from './model'
 import type { ApplicationForm, ApplicationGateway } from './model'
+import { LoadingRegion, LoadingRows, Placeholder } from '../workspace/loading'
 import { StableButtonLabel } from '../workspace/controls'
 import { AddApplicationLink, ApplicationBreadcrumb, PageHeading, useApplicationListSearch } from '../workspace/presentation'
 
@@ -21,10 +22,10 @@ export const ApplicationList = ({ gateway }: GatewayProps) => {
   return (
     <section className="space-y-5">
       <PageHeading title="공고" action={<AddApplicationLink />} />
-      {result.isPending && <p role="status">공고를 불러오는 중이에요.</p>}
+      {result.isPending && <LoadingRows label="공고를 불러오는 중이에요." count={3} />}
       {result.isError && <div className="space-y-3"><p role="alert">공고를 불러오지 못했어요.</p>{retryButton(() => void result.refetch())}</div>}
-      {result.isSuccess && result.data.length === 0 && <p>첫 공고를 추가해 보세요.</p>}
-      {result.isSuccess && result.data.length > 0 && (
+      {result.data && result.data.length === 0 && <p>첫 공고를 추가해 보세요.</p>}
+      {result.data && result.data.length > 0 && (
         <ul className="list-none divide-y divide-neutral-500/30 p-0">
           {result.data.map((row) => (
             <li key={row.id}>
@@ -108,8 +109,13 @@ export const ApplicationDetails = ({ gateway }: GatewayProps) => {
     queryKey: [...listKey, id],
     queryFn: () => parsed.success ? gateway.get(parsed.data) : Promise.resolve(null),
   })
-  if (result.isPending) return <p role="status">공고를 불러오는 중이에요.</p>
-  if (result.isError) return <div className="space-y-3"><p role="alert">공고를 불러오지 못했어요.</p>{retryButton(() => void result.refetch())}</div>
+  if (result.isPending) return <article className="nr-detail nr-application-document">
+    <ApplicationBreadcrumb current="공고 상세" />
+    <LoadingRegion label="공고를 불러오는 중이에요.">
+      <div className="space-y-2"><Placeholder className="h-8 w-40" /><Placeholder className="h-4 w-28" /></div>
+    </LoadingRegion>
+  </article>
+  if (result.isError && result.data === undefined) return <div className="space-y-3"><p role="alert">공고를 불러오지 못했어요.</p>{retryButton(() => void result.refetch())}</div>
   if (!result.data) return <p>공고를 찾을 수 없어요.</p>
   const row = result.data
   return (

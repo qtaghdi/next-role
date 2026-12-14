@@ -13,7 +13,8 @@ import { keepPreviousData } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { agenda, displayDate, insights, kinds, seoul, today, useWorkspaceQuery } from './data'
 import type { Counts, ScheduleEvent } from './data'
-import { QueryMessage } from './controls'
+import { QueryError } from './controls'
+import { LoadingRegion, LoadingRows, Placeholder } from './loading'
 import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentation'
 import { OutcomeRing, decidedOutcome } from './outcome-ring'
 
@@ -46,7 +47,8 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   const [date,setDate] = useState(today)
   const range = getScheduleRange('month',date)
   const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{placeholderData:keepPreviousData})
-  const events = query.isPlaceholderData ? [] : query.data?.events ?? []
+  const events = query.data?.events ?? []
+  const loadingEvents = query.isPending || query.isPlaceholderData
   const rows = new Map(events.map((row) => [row.event_id,row]))
   return <section className="nr-workspace">
     <PageHeading title="일정" action={<AddApplicationLink />} />
@@ -55,7 +57,8 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
         date={date} today={today()} view="month" onDateChange={setDate}
         locale="ko-KR" labels={scheduleLabels}
         events={events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name }))}
-        status={query.data && !query.isPlaceholderData ? undefined : <QueryMessage pending={query.isPending || query.isPlaceholderData} error={query.error} retry={() => void query.refetch()} />}
+        status={loadingEvents ? <LoadingRows label="선택한 날짜의 일정을 불러오는 중이에요." />
+          : !query.data ? <QueryError error={query.error} retry={() => void query.refetch()} /> : undefined}
         renderEvent={(event) => {
           const row = rows.get(event.id)
           if (!row) return null
@@ -71,9 +74,9 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
         }}
       />
     </div>
-    {query.data && <section className="nr-deadlines">
+    <section className="nr-deadlines">
       <SectionHeading title="마감 가까운 공고" icon={Timer} />
-      {query.data.upcoming.length ? <ul className="m-0 list-none divide-y divide-line p-0">
+      {query.isPending ? <LoadingRows label="마감 일정을 불러오는 중이에요." /> : query.data?.upcoming.length ? <ul className="m-0 list-none divide-y divide-line p-0">
         {query.data.upcoming.map((x) => <li key={x.application_id}>
           <Link to={`/applications/${x.application_id}`} className="nr-list-row">
             <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{x.company_name}</strong>
@@ -82,8 +85,8 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
             <Icon icon={ArrowUpRight} className="hidden size-4 text-muted sm:block" />
           </Link>
         </li>)}
-      </ul> : <p className="py-3 text-sm text-muted">마감이 정해진 지원 예정 공고가 없어요.</p>}
-    </section>}
+      </ul> : query.data && <p className="py-3 text-sm text-muted">마감이 정해진 지원 예정 공고가 없어요.</p>}
+    </section>
   </section>
 }
 
@@ -218,6 +221,27 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
             </li>)}
         </ul>
       </section>
-    </div> : <QueryMessage pending={pending} error={query.error} retry={() => void query.refetch()} />}
+    </div> : pending ? <LoadingRegion label="통계를 불러오는 중이에요.">
+      <div className="nr-insights-results">
+        <section className="nr-insights-overview">
+          <Placeholder className="h-5 w-28" />
+          <div className="nr-insights-overview-body">
+            <Placeholder className="size-28 shrink-0 rounded-full" />
+            <div className="min-w-0 space-y-3">
+              <Placeholder className="h-4 w-24 max-w-full" />
+              <Placeholder className="h-3 w-40 max-w-full" />
+            </div>
+          </div>
+          <Placeholder className="h-3 w-56 max-w-full" />
+        </section>
+        <section className="nr-insights-stages">
+          <Placeholder className="h-5 w-32" />
+          <ul>{['first','second','third','fourth'].map((key) => <li key={key}>
+            <Placeholder className="size-16 shrink-0 rounded-full" />
+            <div className="min-w-0 space-y-2"><Placeholder className="h-4 w-24" /><Placeholder className="h-3 w-20" /></div>
+          </li>)}</ul>
+        </section>
+      </div>
+    </LoadingRegion> : <QueryError error={query.error} retry={() => void query.refetch()} />}
   </section>
 }

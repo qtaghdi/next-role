@@ -1,6 +1,5 @@
 import { Accordion } from '@oddmash/ui/accordion'
 import { Alert } from '@oddmash/ui/alert'
-import { InlineLoading } from '@oddmash/ui/inline-loading'
 import { Button } from '@oddmash/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
 import { Select } from '@oddmash/ui/select'
@@ -16,9 +15,6 @@ export const ErrorMessage = ({ error }: { error: unknown }) => error
 
 export const QueryError = ({ error, retry }: { error: unknown; retry: () => void }) => error
   ? <div className="space-y-3"><ErrorMessage error={error} /><Button onClick={retry}>다시 시도</Button></div> : null
-
-export const QueryMessage = ({ pending, ...props }: ComponentProps<typeof QueryError> & { pending: boolean }) => pending
-  ? <InlineLoading label="불러오는 중이에요." /> : <QueryError {...props} />
 
 export const Field = ({ label, ...props }: { label: string } & Omit<ComponentProps<typeof Input>, 'id'>) => {
   const id = useId()
