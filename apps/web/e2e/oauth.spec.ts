@@ -18,6 +18,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const detailGate = new Promise<void>((resolve) => { finishDetail = resolve })
   let finishRefresh!: () => void
   const refreshGate = new Promise<void>((resolve) => { finishRefresh = resolve })
+  let finishDocuments!: () => void
+  const documentsGate = new Promise<void>((resolve) => { finishDocuments = resolve })
+  let finishInsights!: () => void
+  const insightsGate = new Promise<void>((resolve) => { finishInsights = resolve })
   let activeListRequests = 0
   const user = () => ({
     id: ownerId,
@@ -77,6 +81,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       return route.fulfill({ headers:cors, json:{id:rowId} })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_documents') {
+      await documentsGate
       return route.fulfill({ headers:cors, json:{
         documents:[{id:rowId,name:'합성 Notion 자료',kind:'other'}],
         versions:[{id:ownerId,document_id:rowId,version_no:1,label:'Notion 원문',filename:null,storage_key:null,external_url:null,
@@ -85,6 +90,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       } })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_insights') {
+      await insightsGate
       insightRequests.push(request.postDataJSON())
       return route.fulfill({ headers:cors, json:{
         overall:{passed:2,failed:3,pending:1,excluded:0}, stages:[
@@ -160,6 +166,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('status').filter({hasText:'공고 상세를 불러오는 중이에요.'})).toHaveCount(1)
   await expect(page.locator('.nr-application-header .om-skeleton').first()).toBeVisible()
   finishDetail()
+  const loadingDocuments = page.getByRole('status').filter({hasText:'연결한 제출본을 불러오는 중이에요.'})
+  await expect(loadingDocuments).toHaveCount(1)
+  await expect(loadingDocuments.locator('..').locator('.om-skeleton').first()).toBeVisible()
+  await expect(page.getByText('연결한 제출본이 없어요.')).toBeHidden()
+  finishDocuments()
+  await expect(page.getByText('연결한 제출본이 없어요.')).toBeVisible()
   const breadcrumb = page.getByRole('navigation',{ name:'현재 위치' })
   await expect(breadcrumb.getByText('계정 연결 합성 공고')).toHaveAttribute('aria-current','page')
   await breadcrumb.getByRole('link',{ name:'공고',exact:true }).click()
@@ -237,11 +249,16 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const edit = page.getByRole('button',{name:'공고 수정',exact:true})
   const title = page.getByRole('textbox',{name:'공고명',exact:true})
   const editPanel = page.locator('.nr-application-editor')
-  await expect(edit).toHaveAttribute('aria-expanded','false')
+  const labelsInView = await page.locator('.nr-application-properties dt').allTextContents()
+  const headingInView = await page.locator('.nr-application-title').boundingBox()
   await edit.press('Enter')
   await expect(title).toBeFocused()
-  await expect(edit).toHaveAttribute('aria-expanded','true')
-  await expect(editPanel.getByRole('textbox',{name:'공고 링크'})).toBeHidden()
+  await expect(edit).toBeHidden()
+  await expect(editPanel.getByRole('textbox',{name:'공고 링크'})).toBeVisible()
+  await expect(editPanel.getByRole('textbox',{name:'메모'})).toBeVisible()
+  await expect(editPanel.getByRole('textbox',{name:'학력'})).toBeHidden()
+  expect(await page.locator('.nr-application-properties dt').allTextContents()).toEqual(labelsInView)
+  expect((await page.locator('.nr-application-title').boundingBox())?.x).toBeCloseTo(headingInView?.x ?? 0,0)
   await title.fill('취소할 합성 공고명')
   await editPanel.getByRole('button',{name:'취소',exact:true}).click()
   await expect(edit).toBeFocused()
@@ -256,14 +273,13 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByText('수정한 합성 공고명',{exact:true})).toBeVisible()
   await edit.click()
   await expect(title).toHaveValue('수정한 합성 공고명')
-  await editPanel.getByText('다른 공고 정보 수정',{exact:true}).click()
+  await editPanel.getByText('비교 정보',{exact:true}).click()
   const linkField = await page.getByRole('textbox',{name:'공고 링크',exact:true}).boundingBox()
   const statusField = await page.getByRole('combobox',{name:'지원 전 상태',exact:true}).boundingBox()
   expect(linkField).not.toBeNull()
   expect(statusField).not.toBeNull()
-  expect(statusField?.width).toBeCloseTo(linkField?.width ?? 0,0)
+  await expect(editPanel.getByRole('textbox',{name:'학력'})).toBeVisible()
   expect(statusField?.height).toBe(linkField?.height)
-  expect(statusField?.y).toBeCloseTo(linkField?.y ?? 0,0)
 
   await page.setViewportSize({width:320,height:720})
   await expect(page.getByRole('textbox',{name:'회사명'})).toBeVisible()
@@ -356,6 +372,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     const period = page.getByRole('combobox',{name:'지원 기간',exact:true})
     await expect(period).toHaveText('전체 기간')
     await expect(page.getByRole('group',{name:'지원 시작일',exact:true})).toHaveCount(0)
+    await expect(page.getByRole('status').filter({hasText:'통계를 불러오는 중이에요.'})).toHaveCount(1)
+    await expect(page.locator('.nr-insights-overview .om-skeleton').first()).toBeVisible()
+    finishInsights()
     await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:/서류: 0.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:'2차 면접: 집계할 결과 없음'})).toBeVisible()

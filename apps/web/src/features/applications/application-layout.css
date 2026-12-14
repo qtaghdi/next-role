@@ -15,15 +15,21 @@
   .nr-list-reset:disabled { visibility: hidden; }
   .nr-application-list .nr-table-hint { text-align: end; }
 
-  .nr-application-placeholder.om-skeleton { display: block; animation: none; }
   .nr-application-placeholder-row { block-size: 3rem; }
 
   .nr-application-header { display: grid; gap: 1rem; }
   .nr-application-titlebar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
   .nr-application-title { display: flex; flex: 1 1 13rem; min-inline-size: 0; align-items: center; gap: .75rem; }
   .nr-application-title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
-  .nr-application-name { min-inline-size: 0; overflow-wrap: anywhere; }
-  .nr-application-editor { border-block: 1px solid var(--nr-line); padding-block: 1rem; }
+  .nr-application-name { flex: 1; min-inline-size: 0; max-inline-size: 32rem; overflow-wrap: anywhere; }
+  .nr-application-editor > form > fieldset { margin: 0; }
+  .nr-application-editor .nr-application-name { display: grid; gap: .25rem; }
+  .nr-application-summary { display: grid; gap: 1.25rem; min-inline-size: 0; }
+  .nr-application-deadline-fields { display: grid; gap: .375rem; inline-size: 100%; min-inline-size: 0; }
+  .nr-application-comparison { display: grid; gap: .75rem; }
+  .nr-application-comparison dd { margin: 0; overflow-wrap: anywhere; }
+  .nr-application-comparison dt { color: var(--nr-muted); font-size: .8125rem; }
+  .nr-application-property dd .nr-field { inline-size: 100%; }
   .nr-application-name h1 { font-size: 1.875rem; line-height: 2rem; font-weight: 600; letter-spacing: -.025em; }
   .nr-application-name p { margin-block-start: .25rem; font-size: .875rem; line-height: 1.25rem; color: var(--nr-muted); }
   :is(.nr-company-logo.om-button, .nr-company-logo-preview) {
@@ -76,6 +82,7 @@
   .nr-application-create-field label small { margin-inline-start: .375rem; color: var(--nr-muted); font-size: .75rem; font-weight: 400; }
 
   @media (min-width: 42rem) {
+    .nr-application-comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .nr-application-properties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .nr-list-filters { grid-template-columns: minmax(9rem, 1fr) repeat(3, minmax(0, 8rem)) auto; }
     .nr-list-filters > .om-input-with-icon { grid-column: auto; }

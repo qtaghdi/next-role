@@ -14,6 +14,7 @@ import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
 import { DocumentsPage } from '../features/workspace/documents'
+import { LoadingRegion, Placeholder } from '../features/workspace/loading'
 import { StableButtonLabel } from '../features/workspace/controls'
 import { Icon, PageHeading, SectionHeading } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
@@ -104,6 +105,21 @@ const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }
 
 const CenterMessage = ({ text }: { text: string }) => <main className="mx-auto max-w-lg px-5 py-12"><p role="status">{text}</p></main>
 
+const WorkspaceLoading = ({ text }: { text: string }) => <>
+  <header className="nr-header" aria-hidden="true">
+    <div className="nr-header-inner"><span className="nr-brand"><span className="nr-brand-mark" />Next Role</span></div>
+  </header>
+  <main className="nr-main">
+    <LoadingRegion label={text}>
+      <div className="space-y-4">
+        <Placeholder className="h-7 w-28" />
+        <Placeholder className="h-9 w-72 max-w-full" />
+        <Placeholder className="h-24 w-full" />
+      </div>
+    </LoadingRegion>
+  </main>
+</>
+
 type LinkNotice = 'linked' | 'link-failed' | null
 
 const AccountSettings = ({ client, session, notice }: { client: SupabaseClient; session: Session; notice: LinkNotice }) => {
@@ -145,8 +161,8 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
   const { isPending, isError, data, refetch } = useQuery({
     queryKey: ['owner-access', session.user.id], queryFn: () => ownerAccess(client),
   })
-  if (isPending) return <CenterMessage text="계정 권한을 확인하는 중이에요." />
-  if (isError) return <main className="mx-auto max-w-lg space-y-4 px-5 py-12">
+  if (isPending) return <WorkspaceLoading text="계정 권한을 확인하는 중이에요." />
+  if (isError && data === undefined) return <main className="mx-auto max-w-lg space-y-4 px-5 py-12">
     <p role="alert">계정 권한을 확인하지 못했어요.</p><Button onClick={() => void refetch()}>다시 시도</Button>
   </main>
   const signOut = async () => {
@@ -215,7 +231,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
     return () => { active = false; subscription.unsubscribe(); stopDesktop?.() }
   }, [client,navigate])
 
-  if (session === undefined) return <CenterMessage text="로그인 상태를 확인하는 중이에요." />
+  if (session === undefined) return <WorkspaceLoading text="로그인 상태를 확인하는 중이에요." />
   if (session) return <Authorized key={session.user.id} client={client} session={session} notice={notice} />
   const login = (provider: LoginProvider) => {
     setAuthPending(provider)
