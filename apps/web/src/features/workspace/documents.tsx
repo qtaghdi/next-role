@@ -119,7 +119,7 @@ const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
       <Field name="file" label="PDF 파일" type="file" accept="application/pdf,.pdf" required />
       <p className="text-xs text-muted">PDF 최대 25 MiB. 파일은 비공개로 저장돼요.</p>
       <Field name="name" label="자료 이름 (선택)" maxLength={160} />
-      <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
+      <Choice name="kind" label="첨부 자료 종류" options={selection(documentKinds)} />
     </SaveForm>
     {mutation.isSuccess && <p role="status">{row ? '공고에 PDF를 첨부했어요.' : 'PDF를 등록했어요.'}</p>}
   </div>

@@ -290,7 +290,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await documentKind.press('ArrowDown')
     await page.getByRole('option',{ name:'포트폴리오',exact:true }).click()
     await expect(documentKind).toContainText('포트폴리오')
-    await expect(page.locator('input[type="hidden"][name="kind"]')).toHaveValue('portfolio')
+    await expect(documentKind.locator("xpath=ancestor::form").locator('input[type="hidden"][name="kind"]')).toHaveValue('portfolio')
     await page.getByRole('link',{name:'통계'}).click()
     await expect(page.getByRole('link',{name:'통계'})).toHaveAttribute('aria-current','page')
     const period = page.getByRole('combobox',{name:'지원 기간',exact:true})
