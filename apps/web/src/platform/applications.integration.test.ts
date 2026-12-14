@@ -36,10 +36,12 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210010000_workspace.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210020000_documents.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210030000_schedule_ranges.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261212000100_notion_source_documents.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214000000_calendar_connection.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214010000_direct_document_attachment.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214020000_workspace_edit_application.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214030000_workspace_application_import.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214031000_workspace_notion_archive_import.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -310,4 +312,30 @@ describe('owner batch application import', () => {
     expect((await db.query('select 1 from public.applications where posting_url=$1',[valid.fields.posting_url])).rows).toHaveLength(0)
     expect((await importBatch([valid])).rows[0].status).toBe('create')
   })
+})
+
+it('archives each Notion source once without publishing it as a submission', async () => {
+  const archive = {
+    document_id:'429b826e-6b52-44b2-aed1-4571450268c5',version_id:'6676c597-a600-45b2-91c8-b29abaab8294',
+    name:'합성 Notion 참고 자료',markdown:'- [x] 합성 원문',
+  }
+  const run = async (entry:typeof archive,expected?:string) =>
+    (await db.query<{result:{preview:string; rows:{status:string}[]; created:number}}>(
+      'select public.workspace_notion_archive_import($1::jsonb,$2) result',[JSON.stringify([entry]),expected ?? null],
+    )).rows[0].result
+  await asActor('authenticated',other)
+  await expect(run(archive)).rejects.toMatchObject({code:'42501'})
+  await asActor('authenticated',owner)
+  const ready = await run(archive)
+  expect(ready.rows).toMatchObject([{status:'create'}])
+  expect((await db.query('select id from public.documents where id=$1',[archive.document_id])).rows).toHaveLength(0)
+  expect(await run(archive,ready.preview)).toEqual({created:1})
+  const unchanged = await run(archive)
+  expect(unchanged.rows).toMatchObject([{status:'duplicate'}])
+  expect(await run(archive,unchanged.preview)).toEqual({created:0})
+  expect((await run({...archive,markdown:'다른 합성 내용'})).rows).toMatchObject([{status:'review'}])
+  const app = (await create(crypto.randomUUID(),'원문 연결 검증용 합성 공고')).rows[0].id
+  await expect(db.query("select public.workspace_document_change('link',$1)",[
+    {application_id:app,revision:1,version_id:archive.version_id},
+  ])).rejects.toMatchObject({code:'23514'})
 })

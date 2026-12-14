@@ -233,10 +233,21 @@ export const toWebBatch = (snapshot, prepared) => {
   return {version:1,applications}
 }
 
+export const toWebArchives = (prepared) => {
+  if (prepared.report.blocked.length) throw new Error('차단 항목이 있어 Notion 원문을 내보낼 수 없어요.')
+  const docs = new Map(prepared.data.documents.map((doc) => [doc.id,doc.name]))
+  const archives = prepared.data.document_versions.filter((version) => version.source_markdown)
+    .map((version) => ({
+      document_id:version.document_id,version_id:version.id,name:docs.get(version.document_id),markdown:version.source_markdown,
+    }))
+  if (!archives.length || archives.length > 25) throw new Error('원문을 1개 이상 25개 이하로 나눠 주세요.')
+  return {version:1,archives}
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     const [verb,configPath,snapshotPath,owner,approvedDigest,ref]=process.argv.slice(2)
-    if (!['extract','dry-run','apply','verify','apply-hosted','verify-hosted','web-batch'].includes(verb)||!configPath||!snapshotPath) {
+    if (!['extract','dry-run','apply','verify','apply-hosted','verify-hosted','web-batch','web-archives'].includes(verb)||!configPath||!snapshotPath) {
       throw new Error('이관 명령과 설정·스냅샷 경로를 지정하세요.')
     }
     const config=configSchema.parse(JSON.parse(await readFile(configPath,'utf8')))
@@ -251,10 +262,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const digest=createHash('sha256').update(source).update('\0').update(JSON.stringify(backup.data)).digest('hex')
       console.log(JSON.stringify({ ...backup.report, digest }))
       if (backup.report.blocked.length) throw new Error('차단 항목을 해결한 뒤 다시 실행하세요.')
-      if (verb==='web-batch') {
+      if (verb==='web-batch' || verb==='web-archives') {
         if (!owner) throw new Error('반입용 JSON을 저장할 파일 경로를 지정하세요.')
-        await writeFile(owner,JSON.stringify(toWebBatch(snapshot,backup),null,2),{flag:'wx',mode:0o600})
-        console.log('일괄 가져오기 JSON을 저장했어요. 참고 페이지 원문은 웹 공고 가져오기에 포함하지 않아요.')
+        await writeFile(owner,JSON.stringify(verb==='web-batch' ? toWebBatch(snapshot,backup) : toWebArchives(backup),null,2),{flag:'wx',mode:0o600})
+        console.log('일괄 가져오기 JSON을 저장했어요.')
       }
       if (verb==='apply' || verb.endsWith('-hosted')) {
         if (approvedDigest!==digest) throw new Error('먼저 검사한 동일한 스냅샷의 digest를 적용 명령에 지정하세요.')

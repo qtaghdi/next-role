@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest'
-import { prepare, toWebBatch } from './notion.mjs'
+import { prepare, toWebBatch, toWebArchives } from './notion.mjs'
 const app='ef4a42e5-a9f5-44e3-8da5-4368dc1a6f43'
 const result='e1691347-75c8-41f5-a2ea-ac36af830c0a'
 const input=(properties)=>({id:app,created_time:'2026-12-20T00:00:00Z',properties,blocks:[]})
@@ -40,4 +40,12 @@ it('exports a web batch without database IDs and preserves original Notion ident
   expect(data.applications[0]).toMatchObject({source_id:app,fields:{company_name:'웹 이관 합성 공고',intent:'planned'},
     checklist:[{label:'웹에서 가져올 체크리스트',checked:true}]})
   expect(data.applications[0].fields).not.toHaveProperty('company_id')
+})
+
+it('exports Notion reference pages separately without changing source text',async()=>{
+  const source={...fixture([]),supporting:[{id:app,title:'합성 원문',markdown:'- [x] 원문 유지'}]}
+  const prepared=await prepare(source,config)
+  const archives=toWebArchives(prepared).archives
+  expect(archives).toEqual([{document_id:prepared.data.documents[0].id,version_id:prepared.data.document_versions[0].id,
+    name:'합성 원문',markdown:'- [x] 원문 유지'}])
 })

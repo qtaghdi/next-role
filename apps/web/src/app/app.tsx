@@ -13,6 +13,7 @@ import { finishOAuth, gitHubMode, hasGitHubIdentity, startOAuth } from '../platf
 import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
+import { ImportNotionArchives } from '../features/workspace/import-notion-archives'
 import { ImportApplications } from '../features/workspace/import-applications'
 import { DocumentsPage } from '../features/workspace/documents'
 import { WorkspacePreview } from '../features/workspace/preview'
@@ -99,6 +100,7 @@ const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }
       {workspace && <Route path="/applications/import" element={<ImportApplications client={workspace} />} />}
       <Route path="/applications/new" element={<ApplicationCreate gateway={gateway} />} />
       <Route path="/applications/:id" element={workspace ? <WorkspacePreview><WorkspaceDetails client={workspace} /></WorkspacePreview> : <ApplicationDetails gateway={gateway} />} />
+      {workspace && <Route path="/documents/notion-import" element={<ImportNotionArchives client={workspace} />} />}
       {workspace && <Route path="/documents" element={<WorkspacePreview><DocumentsPage client={workspace} /></WorkspacePreview>} />}
       {workspace && <Route path="/insights" element={<InsightsPage client={workspace} />} />}
       {settings && <Route path="/settings" element={settings} />}
