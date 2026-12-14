@@ -90,6 +90,17 @@ it('opens the same row through two authenticated API clients and denies an unrel
     expect(await createGateway(stranger).get(id)).toBeNull()
     await expect(createGateway(stranger).create(form, crypto.randomUUID())).rejects.toThrow('권한')
     expect((await user().rpc('application_list')).error).not.toBeNull()
+    const entries = [{source_id:crypto.randomUUID(),fields:{company_name:'합성 웹 가져오기',posting_url:'https://example.com/api-import'}}]
+    const importReview = await firstClient.rpc('workspace_application_import',{entries})
+    expect(importReview.error).toBeNull()
+    expect(importReview.data.rows).toMatchObject([{status:'create'}])
+    expect((await stranger.rpc('workspace_application_import',{entries})).error?.code).toBe('42501')
+    const added = await firstClient.rpc('workspace_application_import',{
+      entries,expected_preview:importReview.data.preview,selected_ids:[entries[0].source_id],
+    })
+    expect(added.error).toBeNull()
+    expect((await second.get(added.data.applied[0].application_id))?.company_name).toBe('합성 웹 가져오기')
+    expect((await secondClient.rpc('workspace_application_import',{entries})).data.rows).toMatchObject([{status:'duplicate'}])
     const saved = await firstClient.rpc('workspace_change',{operation:'edit',application_id:id,expected_revision:1,payload:{company_name:form.companyName,region:'대구광역시',deadline_on:'2026-12-31'}})
     expect(saved.error).toBeNull()
     expect(saved.data).toBe(2)

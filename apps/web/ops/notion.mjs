@@ -204,10 +204,50 @@ export async function prepare(source,config) {
   return {data:plan,files,report:{blocked:block,warnings,applications:plan.applications.length,results:plan.stages.length,files:plan.blobs.length,supporting:source.supporting?.length??0}}
 }
 
+export const toWebBatch = (snapshot, prepared) => {
+  if (prepared.report.blocked.length || prepared.files.length) {
+    throw new Error('누락되거나 별도 파일 반입이 필요한 항목이 있어요. 기존 이관 검사 결과를 확인하세요.')
+  }
+  const plan = prepared.data
+  const sourceById = new Map(snapshot.applications.map((page) => [uuid(`application:${normalizedId(page.id)}`), page.id]))
+  const companyById = new Map(plan.companies.map((company) => [company.id,company.name]))
+  const fieldsFor = (record, keys) => Object.fromEntries(Object.entries(record).filter(([key]) => keys.includes(key)))
+  const applications = plan.applications.map((record) => {
+    const {id,company_id,submission_evidence} = record
+    const fields = fieldsFor(record,['title','posting_url','role','region','education','experience','notes','tags','annual_salary_min_krw',
+      'annual_salary_max_krw','rating','intent','submitted_on','deadline_on','deadline_at'])
+    const source_id = sourceById.get(id)
+    const company_name = companyById.get(company_id)
+    if (!source_id || !company_name) throw new Error('원본 공고 또는 회사를 찾을 수 없어요.')
+    const outcome = plan.application_outcomes.find((entry) => entry.application_id===id)
+    return {
+      source_id,fields:{company_name,...fields},submission_evidence,
+      checklist:plan.checklist_items.filter((entry) => entry.application_id===id && entry.stage_id===null)
+        .map(({label,checked}) => ({label,checked})),
+      stages:plan.stages.filter((entry) => entry.application_id===id)
+        .map((stage) => fieldsFor(stage,['kind','label','format','activity','result','decided_on','planned_on','starts_at','ends_at','venue','join_url','notes'])),
+      ...(outcome ? {outcome:fieldsFor(outcome,['decision','decision_on','disposition','disposition_on','note'])} : {}),
+    }
+  })
+  if (!applications.length || applications.length > 50) throw new Error('공고를 1개 이상 50개 이하로 나눠 주세요.')
+  return {version:1,applications}
+}
+
+export const toWebArchives = (prepared) => {
+  if (prepared.report.blocked.length) throw new Error('차단 항목이 있어 Notion 원문을 내보낼 수 없어요.')
+  const docs = new Map(prepared.data.documents.map((doc) => [doc.id,doc.name]))
+  const archives = prepared.data.document_versions.filter((version) => version.source_markdown)
+    .map((version) => ({
+      document_id:version.document_id,version_id:version.id,name:docs.get(version.document_id),markdown:version.source_markdown,
+    }))
+  if (!archives.length || archives.length > 25) throw new Error('원문을 1개 이상 25개 이하로 나눠 주세요.')
+  return {version:1,archives}
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     const [verb,configPath,snapshotPath,owner,approvedDigest,ref]=process.argv.slice(2)
-    if (!['extract','dry-run','apply','verify','apply-hosted','verify-hosted'].includes(verb)||!configPath||!snapshotPath) {
+    if (!['extract','dry-run','apply','verify','apply-hosted','verify-hosted','web-batch','web-archives'].includes(verb)||!configPath||!snapshotPath) {
       throw new Error('이관 명령과 설정·스냅샷 경로를 지정하세요.')
     }
     const config=configSchema.parse(JSON.parse(await readFile(configPath,'utf8')))
@@ -217,10 +257,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.log(`Notion 스냅샷 완료 · 공고 ${data.applications.length}개, 결과 ${data.results.length}개`)
     } else {
       const source=await readFile(snapshotPath,'utf8')
-      const backup=await prepare(JSON.parse(source),config)
+      const snapshot=JSON.parse(source)
+      const backup=await prepare(snapshot,config)
       const digest=createHash('sha256').update(source).update('\0').update(JSON.stringify(backup.data)).digest('hex')
       console.log(JSON.stringify({ ...backup.report, digest }))
       if (backup.report.blocked.length) throw new Error('차단 항목을 해결한 뒤 다시 실행하세요.')
+      if (verb==='web-batch' || verb==='web-archives') {
+        if (!owner) throw new Error('반입용 JSON을 저장할 파일 경로를 지정하세요.')
+        await writeFile(owner,JSON.stringify(verb==='web-batch' ? toWebBatch(snapshot,backup) : toWebArchives(backup),null,2),{flag:'wx',mode:0o600})
+        console.log('일괄 가져오기 JSON을 저장했어요.')
+      }
       if (verb==='apply' || verb.endsWith('-hosted')) {
         if (approvedDigest!==digest) throw new Error('먼저 검사한 동일한 스냅샷의 digest를 적용 명령에 지정하세요.')
         if (verb==='apply') await restoreLocal(backup,process.env,owner)

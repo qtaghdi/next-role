@@ -212,7 +212,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
           <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
     </section>}
     <section className="nr-reading-section">
-      <SectionHeading title="자료 등록" icon={Files} />
+      <SectionHeading title="자료 등록" icon={Files} action={<Link className="nr-secondary-link" to="/documents/notion-import">Notion 원문 가져오기</Link>} />
       <div className="nr-document-actions">
         <Fold title="새 PDF 등록">
           <p className="mb-3 text-sm text-muted">PDF를 첫 버전으로 보관해요. 등록만으로는 공고에 연결되지 않아요.</p>
