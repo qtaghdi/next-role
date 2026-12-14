@@ -134,9 +134,11 @@
   .nr-fold.om-accordion > .om-accordion-content > div { padding: .5rem .35rem .75rem; }
   .nr-fold-icon { inline-size: .9rem; block-size: .9rem; flex: none; color: var(--nr-muted); }
   .nr-fold[open] > summary .nr-fold-icon { transform: rotate(90deg); }
-  .nr-checklist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .375rem .75rem; }
+  .nr-checklist-row { min-block-size: 2rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .375rem .75rem; }
   .nr-checklist-label { display: flex; min-inline-size: 0; align-items: center; gap: .5rem; }
   .nr-checklist-actions { display: flex; align-items: center; }
+  .nr-checklist-move.om-button { inline-size: 2rem; padding: 0; }
+  .nr-checklist-move[aria-disabled="true"] { opacity: .45; cursor: default; }
   .nr-checklist-actions .om-button { min-block-size: var(--om-semantic-dimension-px-32); white-space: nowrap; }
   .nr-destructive.om-button { color: var(--om-semantic-color-danger); }
   .nr-destructive.om-button:not(:disabled):hover,

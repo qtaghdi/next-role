@@ -65,6 +65,7 @@ export const rpc = async <T>(client: SupabaseClient, name: string, schema: z.Zod
   if (error?.code === '42501') throw new Error('이 계정에는 작업 권한이 없어요.')
   if (error?.code === 'P0002') throw new Error('대상 기록을 찾을 수 없어요.')
   if (error?.message === 'SUBMISSION_REQUIRED') throw new Error('실제 지원일을 먼저 기록하세요.')
+  if (error?.message === 'INVALID_CHECKLIST_ORDER') throw new Error('체크리스트 항목이 달라졌어요. 최신 기록을 불러온 뒤 순서를 다시 바꿔 주세요.')
   if (error?.message === 'STAGE_ALREADY_DECIDED') throw new Error('결과가 기록된 전형은 바로 취소할 수 없어요. 전형 수정에서 정정하세요.')
   if (error?.code?.startsWith('22') || error?.code?.startsWith('23')) throw new Error('입력값이나 첨부 파일을 확인하고 다시 시도하세요.')
   if (error) throw new Error('저장소에 연결할 수 없어요. 잠시 후 다시 시도하세요.')
@@ -88,10 +89,11 @@ export const change = async (client: SupabaseClient, row: Pick<Application,'id'|
 }
 export const editApplication = async (
   client: SupabaseClient, row: Pick<Application,'id'|'revision'>, fields: Payload, submissionDate: string | null,
-  checklistLabels: { id: string; label: string }[],
+  checklistLabels: { id: string; label: string }[], checklistOrders: string[][],
 ) => {
   const revision = await rpc(client,'workspace_edit_application',positive,{
     target_id:row.id, expected_revision:row.revision, fields, submission_date:submissionDate, checklist_labels:checklistLabels,
+    ...(checklistOrders.length ? {checklist_orders:checklistOrders} : {}),
   })
   requestCalendarSync(client)
   return revision

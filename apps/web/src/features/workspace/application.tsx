@@ -1,19 +1,19 @@
 import { Badge } from '@oddmash/ui/badge'
 import type { BadgeProps } from '@oddmash/ui/badge'
-import { Button } from '@oddmash/ui/button'
+import { Button, IconButton } from '@oddmash/ui/button'
 import { EmptyState } from '@oddmash/ui/empty-state'
 import { Input } from '@oddmash/ui/input'
 import { Textarea } from '@oddmash/ui/textarea'
 import { Select } from '@oddmash/ui/select'
 import { Table } from '@oddmash/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
-import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { useIsMutating } from '@tanstack/react-query'
 import { useDraftGuard, useLeaveGuard } from '../../app/leave-guard'
 import { applicationPageLabel, usePageTitle } from '../../app/page-title'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -30,6 +30,8 @@ import { CompanyLogo, SubmissionPanel } from './documents'
 import { LinkPreviewButton } from './preview'
 import { previewUrl } from './preview-url'
 import { ApplicationOverview,CompanyReviews,parseApplicationOverview } from './application-overview'
+
+import { compileApplicationSearch,indexApplicationFields } from './application-search'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
@@ -47,12 +49,16 @@ const ApplicationStatus = ({ status }: { status: string }) => (
 export const WorkspaceList = ({ client }: ClientProps) => {
   const [params,setParams] = useSearchParams()
   const search = params.get('q') ?? ''
+  const [searchDraft,setSearchDraft] = useState(search)
+  const [composing,setComposing] = useState(false)
+  const composition = useRef(false)
+  const ownSearch = useRef<string | null>(null)
   const region = params.get('region') ?? ''
   const role = params.get('role') ?? ''
   const status = params.get('status') ?? ''
   const archived = params.get('scope') === 'archived'
   const compare = params.get('compare') === '1'
-  const hasFilters = Boolean(search || region || role || status)
+  const hasFilters = Boolean(searchDraft || region || role || status)
   const updateList = (values: Record<string,string>) => setParams((previous) => {
     const next = new URLSearchParams(previous)
     for (const [key,value] of Object.entries(values)) {
@@ -61,14 +67,43 @@ export const WorkspaceList = ({ client }: ClientProps) => {
     }
     return next
   },{replace:true})
-  const resetFilters = () => updateList({q:'',region:'',role:'',status:''})
+  const commitSearch = (value: string) => {
+    if (value === search) return
+    ownSearch.current = value
+    updateList({q:value})
+  }
+  const commitDebouncedSearch = useEffectEvent(commitSearch)
+  useLayoutEffect(() => {
+    if (ownSearch.current !== search) setSearchDraft(search)
+    ownSearch.current = null
+  },[search])
+  useEffect(() => {
+    if (composing || searchDraft === search) return
+    const timer = window.setTimeout(() => { if (!composition.current) commitDebouncedSearch(searchDraft) },250)
+    return () => window.clearTimeout(timer)
+  },[composing,searchDraft,search])
+  const resetFilters = () => {
+    setSearchDraft('')
+    updateList({q:'',region:'',role:'',status:''})
+  }
+  // Keep the current typed query when leaving before the debounce has elapsed.
+  const listParams = new URLSearchParams(params)
+  if (!composing) {
+    if (searchDraft) listParams.set('q',searchDraft)
+    else listParams.delete('q')
+  }
+  const listSearch = listParams.toString()
   const query = useWorkspaceQuery(client, 'workspace_list', z.array(application), { include_archived: archived })
   const rows = query.data ?? []
   const loading = query.isPending
   const columns = ['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])]
   const options = (values: (string | null)[]) => [...new Set(values.filter((x): x is string => Boolean(x)))].sort()
-  const visible = rows.filter((x) => (!search.trim() || [x.company_name,x.title,x.region,x.role].join(' ').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
-    && (!region || region === x.region) && (!role || role === x.role) && (!status || status === x.status))
+  const index = useMemo(() => new Map(query.data?.map((row) =>
+    [row.id,indexApplicationFields([row.company_name,row.title,row.region,row.role,...row.tags])])),[query.data])
+  const matchesSearch = useMemo(() => compileApplicationSearch(search),[search])
+  const visible = useMemo(() => (query.data ?? []).filter((x) => matchesSearch(index.get(x.id) ?? [])
+    && (!region || region === x.region) && (!role || role === x.role) && (!status || status === x.status)),
+  [query.data,index,matchesSearch,region,role,status])
   const filter = (title: string, selected: string, set: (val: string) => void, values: string[], display: (value: string) => string = (value) => value) => (
     <div className="nr-list-filter">
       <Select aria-label={title} value={selected} onValueChange={set}
@@ -76,8 +111,20 @@ export const WorkspaceList = ({ client }: ClientProps) => {
     </div>)
   const panel = <>
     <div className="nr-list-filters" role="group" aria-label="목록 검색 및 필터">
-      <Input aria-label="공고 검색" leadingIcon={<Icon icon={Search} />} type="search" value={search}
-        onChange={(event) => updateList({q:event.target.value})} placeholder="회사·공고 검색" />
+      <Input aria-label="공고 검색" leadingIcon={<Icon icon={Search} />} type="search" value={searchDraft} maxLength={120}
+        onChange={(event) => setSearchDraft(event.target.value)}
+        onCompositionStart={() => { composition.current = true; setComposing(true) }}
+        onCompositionEnd={(event) => {
+          composition.current = false
+          setSearchDraft(event.currentTarget.value)
+          setComposing(false)
+        }}
+        onKeyDown={(event) => {
+          if (event.key==='Enter' && !composition.current && !event.nativeEvent.isComposing && event.keyCode!==229) {
+            event.preventDefault()
+            commitSearch(searchDraft)
+          }
+        }} placeholder="회사·공고·직군·초성 검색" />
       {filter('지역', region, (value) => updateList({region:value}), options(rows.map((x) => x.region)))}
       {filter('직군', role, (value) => updateList({role:value}), options(rows.map((x) => x.role)))}
       {filter('상태', status, (value) => updateList({status:value}), options(rows.map((x) => x.status)), statusLabel)}
@@ -105,7 +152,7 @@ export const WorkspaceList = ({ client }: ClientProps) => {
             {columns.slice(1).map((name) => <td key={name}><Placeholder className="h-3 w-10" /></td>)}
             <td className="nr-row-chevron" />
           </tr>) : visible.map((row) => <tr key={row.id} className="nr-application-row">
-            <th scope="row" className="min-w-36"><Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch:params.toString()}}>{row.company_name}</Link>
+            <th scope="row" className="min-w-36"><Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch}}>{row.company_name}</Link>
               {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
             <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><ApplicationStatus status={row.status} /></td>
             <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
@@ -121,7 +168,7 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </>
 
   return <section className="nr-application-list space-y-4">
-    <PageHeading title="공고" action={<div className="flex flex-wrap gap-2"><Link className="nr-secondary-link" to="/applications/import" state={{listSearch:params.toString()}}>일괄 가져오기</Link><AddApplicationLink /></div>} />
+    <PageHeading title="공고" action={<div className="flex flex-wrap gap-2"><Link className="nr-secondary-link" to="/applications/import" state={{listSearch}}>일괄 가져오기</Link><AddApplicationLink listSearch={listSearch} /></div>} />
     <Tabs value={archived ? 'archived' : 'active'} onValueChange={(value) => updateList({scope:value === 'archived' ? 'archived' : '',region:'',role:'',status:''})}>
       <div className="nr-application-toolbar">
         <TabsList aria-label="공고 범위">
@@ -138,15 +185,15 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </section>
 }
 
-const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle, labels, initialField }: ClientProps & {
-  row: Detail; labels: Record<string,string>; initialField: string; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
+const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle, labels, orders, initialField }: ClientProps & {
+  row: Detail; labels: Record<string,string>; orders: ChecklistOrders; initialField: string; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
 }) => {
   const [draftBase] = useState(row)
   const mutation = useWorkspaceMutation(({ fields, date }: { fields: Payload; date: string | null }) => {
     const edits = Object.entries(labels).map(([id,label]) => ({id,label:label.trim()}))
     if (edits.some(({label}) => !label)) throw new Error('체크리스트 이름을 입력하세요.')
     if (draftBase.submitted_on && !date) throw new Error('지원일을 입력하세요.')
-    return editApplication(client,draftBase,fields,date===draftBase.submitted_on ? null : date,edits)
+    return editApplication(client,draftBase,fields,date===draftBase.submitted_on ? null : date,edits,Object.values(orders))
   })
   return <SaveForm pending={mutation.isPending} showSubmit={false} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
@@ -195,16 +242,45 @@ const FinalOutcome = ({ row, client }: ClientProps & { row: Detail }) => {
   </SaveForm>
 }
 
-type ChecklistEditor = { labels: Record<string,string>; pending: boolean; setLabel: (item: Checklist, value: string) => void }
+type ChecklistOrders = Record<string,string[]>
+type ChecklistEditor = {
+  labels: Record<string,string>
+  orders: ChecklistOrders
+  pending: boolean
+  setLabel: (item: Checklist, value: string) => void
+  setOrder: (group: string, initial: string[], next: string[]) => void
+}
 
-const FitInput = ({ value: initialValue, defaultValue, className = '', ...props }: ComponentProps<typeof Input>) => {
+const FitInput = ({ value: controlledValue, defaultValue, className = '', onValueChange, ...props }: ComponentProps<typeof Input> & {
+  onValueChange?: (value: string) => void
+}) => {
   const [value,setValue] = useState(String(defaultValue ?? ''))
-  const display = String(initialValue ?? value)
+  const [compositionValue,setCompositionValue] = useState<string | null>(null)
+  const composing = useRef(false)
+  const display = String(controlledValue ?? value)
+  const commit = (text: string) => {
+    if (controlledValue===undefined) setValue(text)
+    onValueChange?.(text)
+  }
   return <span className={`nr-fit-input ${className}`} data-content={display || props.placeholder || ' '}>
-    <Input {...props} value={display} onChange={(event) => {
-      if (initialValue===undefined) setValue(event.target.value)
-      props.onChange?.(event)
-    }} />
+    <Input {...props} defaultValue={defaultValue} value={controlledValue===undefined ? undefined : compositionValue ?? controlledValue}
+      onCompositionStart={(event) => {
+        composing.current = true
+        if (controlledValue!==undefined) setCompositionValue(event.currentTarget.value)
+      }}
+      onCompositionEnd={(event) => {
+        composing.current = false
+        setCompositionValue(null)
+        commit(event.currentTarget.value)
+      }}
+      onChange={(event) => {
+        const text = event.currentTarget.value
+        if (composing.current) {
+          if (controlledValue!==undefined) setCompositionValue(text)
+          return
+        }
+        commit(text)
+      }} />
   </span>
 }
 
@@ -213,20 +289,52 @@ const ChecklistPanel = ({ client,row,items,stageId,section,editor }: ClientProps
 }) => {
   const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
   const save = (payload: Payload) => mutation.mutateAsync({ op:'save_checklist',payload })
+  const group = `${section}:${stageId ?? 'application'}`
+  const draftOrder = editor?.orders[group]
+  const byId = new Map(items.map((item) => [item.id,item]))
+  const ordered = draftOrder?.length===items.length && draftOrder.every((id) => byId.has(id))
+    ? draftOrder.flatMap((id) => byId.get(id) ?? []) : items
+  const [announcement,setAnnouncement] = useState('')
+  const movedButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (movedButton.current) {
+      movedButton.current.focus({preventScroll:true})
+      movedButton.current = null
+    }
+  },[draftOrder])
+  const move = (index: number, direction: -1 | 1, button: HTMLButtonElement) => {
+    const target = index+direction
+    if (!editor || editor.pending || target<0 || target>=ordered.length) return
+    const next = ordered.map((item) => item.id)
+    const moving = ordered[index]
+    next[index] = next[target]
+    next[target] = moving.id
+    movedButton.current = button
+    editor.setOrder(group,items.map((item) => item.id),next)
+    setAnnouncement(`${editor.labels[moving.id]?.trim() || moving.label} · ${ordered.length}개 중 ${target+1}번째`)
+  }
   return <div className="space-y-3">
-    {items.length > 0 && <ul className="m-0 list-none space-y-2 p-0">
-      {items.map((item) => <li className="nr-checklist-row" key={item.id}>
+    {editor && <span className="sr-only" aria-live="polite">{announcement}</span>}
+    {items.length > 0 && <ol className="m-0 list-none space-y-2 p-0">
+      {ordered.map((item,index) => <li className="nr-checklist-row" key={item.id}>
         {editor ? <div className="nr-checklist-label">
           <Checkbox aria-label={item.label} checked={item.checked} disabled />
           <FitInput aria-label={`${item.label} 이름`} value={editor.labels[item.id] ?? item.label}
-            required maxLength={160} disabled={editor.pending} onChange={(event) => editor.setLabel(item,event.target.value)} />
+            required maxLength={160} disabled={editor.pending} onValueChange={(value) => editor.setLabel(item,value)} />
         </div> : <label className="nr-checklist-label"><Checkbox checked={item.checked} disabled={mutation.isPending}
           onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>}
-        <div className="nr-checklist-actions"><ConfirmDelete label="삭제" title="체크리스트 항목을 삭제할까요?"
-          detail={item.label} disabled={mutation.isPending || Boolean(editor)}
-          onConfirm={() => mutation.mutate({op:'remove_checklist',payload:{id:item.id}})} /></div>
+        <div className="nr-checklist-actions">{editor ? items.length>1 && <>
+          <IconButton className="nr-checklist-move" type="button" size="sm" variant="ghost" disabled={editor.pending}
+            aria-label={`${editor.labels[item.id]?.trim() || item.label} 위로 이동`} aria-disabled={index===0}
+            onClick={(event) => move(index,-1,event.currentTarget)}><Icon icon={ArrowUp} /></IconButton>
+          <IconButton className="nr-checklist-move" type="button" size="sm" variant="ghost" disabled={editor.pending}
+            aria-label={`${editor.labels[item.id]?.trim() || item.label} 아래로 이동`} aria-disabled={index===ordered.length-1}
+            onClick={(event) => move(index,1,event.currentTarget)}><Icon icon={ArrowDown} /></IconButton>
+        </> : <ConfirmDelete label="삭제" title="체크리스트 항목을 삭제할까요?"
+          detail={item.label} disabled={mutation.isPending}
+          onConfirm={() => mutation.mutate({op:'remove_checklist',payload:{id:item.id}})} />}</div>
       </li>)}
-    </ul>}
+    </ol>}
     {!editor && <Fold title="체크리스트 항목 추가">
       <SaveForm pending={mutation.isPending} error={mutation.error} text="항목 추가" onSubmit={(form) => {
         return save({ label:readText(form,'label'),stage_id:stageId,section })
@@ -366,7 +474,9 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
     const form=element.closest('form')
     if (form) setDraft(new FormData(form))
   }
-  return <div id={summaryId} className="nr-application-summary" onChange={editing ? (event) => updateDraft(event.currentTarget) : undefined}>
+  return <div id={summaryId} className="nr-application-summary"
+    onChange={editing ? (event) => { if (!(event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)) updateDraft(event.currentTarget) } : undefined}
+    onCompositionEnd={editing ? (event) => updateDraft(event.currentTarget) : undefined}>
     <header className="nr-application-header">
       <div className="nr-application-titlebar">
         <div className="nr-application-title">
@@ -487,9 +597,17 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
   const [editing,setEditing] = useState(false)
   const [initialField,setInitialField] = useState('공고명')
   const [labels,setLabels] = useState<Record<string,string>>({})
+  const [orders,setOrders] = useState<ChecklistOrders>({})
   const pending = useIsMutating() > 0
-  useDraftGuard(editing && Object.keys(labels).length > 0)
-  const checklistEditor = editing ? {labels,pending,setLabel:(item: Checklist,value: string) => setLabels((previous) => {
+  useDraftGuard(editing && (Object.keys(labels).length > 0 || Object.keys(orders).length > 0))
+  const checklistEditor: ChecklistEditor | undefined = editing ? {labels,orders,pending,setOrder:(group,initial,next) => {
+    setOrders((previous) => {
+      const draft = {...previous}
+      if (initial.every((id,index) => id===next[index])) delete draft[group]
+      else draft[group] = next
+      return draft
+    })
+  },setLabel:(item: Checklist,value: string) => setLabels((previous) => {
     const next = {...previous}
     if (value===item.label) delete next[item.id]
     else next[item.id] = value
@@ -526,14 +644,15 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
     restoreFocus.current = true
     setEditing(false)
     setLabels({})
+    setOrders({})
     setSaved(didSave)
   }
   return <article className="nr-detail nr-application-document" data-editing={editing || undefined}>
     <ApplicationBreadcrumb current={row.company_name} />
     {editing ? <section className="nr-application-editor" aria-label="공고 편집">
-      <Edit key={editorVersion} row={row} client={client} labels={labels} initialField={initialField} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
+      <Edit key={editorVersion} row={row} client={client} labels={labels} orders={orders} initialField={initialField} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
         const result = await refresh()
-        if (result.isSuccess) { setLabels({}); setEditorVersion((version) => version + 1) }
+        if (result.isSuccess) { setLabels({}); setOrders({}); setEditorVersion((version) => version + 1) }
       }} />
     </section> : <ApplicationSummary row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen}
       dateAction={<Button ref={dateButton} size="sm" variant="secondary" disabled={pending} onClick={() => beginEdit('지원일')}>지원일 입력</Button>}

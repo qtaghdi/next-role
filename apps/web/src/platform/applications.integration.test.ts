@@ -42,6 +42,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214020000_workspace_edit_application.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214030000_workspace_application_import.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214031000_workspace_notion_archive_import.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214032000_workspace_checklist_order.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -96,6 +97,64 @@ describe('application SQL and RLS', () => {
       await expectRejected(() => write(after.revision,item.id),'42501')
       await asActor('anon')
       await expectRejected(() => write(after.revision,item.id),'42501')
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
+  it('stores exact checklist permutations together with label and date changes', async () => {
+    await db.exec('begin')
+    try {
+      const expectRejected = async (run: () => Promise<unknown>, code: string) => {
+        await db.exec('savepoint expected_error')
+        try { await expect(run()).rejects.toMatchObject({code}) }
+        finally { await db.exec('rollback to savepoint expected_error; release savepoint expected_error') }
+      }
+      await asActor('authenticated',owner)
+      const {rows:[{id}]} = await create('d7f7f7f3-25ff-43b5-82a9-f96b65739a0f','합성 순서 회사')
+      const otherApp = await create('b4948f77-977b-4d02-a953-5cee630baa6d','합성 다른 공고')
+      type Row = {title:string|null;submitted_on:string|null;revision:number;checklist:{id:string;stage_id:string|null;section:string;label:string;checked:boolean}[]}
+      const read = async (appId: string) => (await db.query<{row:Row}>(
+        'select public.workspace_detail($1) row',[appId],
+      )).rows[0].row
+      const before = await read(id)
+      const first = before.checklist[0].id
+      await db.query("select public.workspace_change('save_checklist',$1,$2,$3)",[id,before.revision,{id:first,checked:true}])
+      const checked = await read(id)
+      const original = checked.checklist.map((item) => item.id)
+      const foreign = (await read(otherApp.rows[0].id)).checklist[0].id
+      const write = (rev: number, orders: string[][]) => db.query(
+        'select public.workspace_edit_application($1,$2,$3,$4,$5,$6)',
+        [id,rev,{company_name:'합성 순서 회사',title:'새 공고명'},'2026-12-14',JSON.stringify([{id:first,label:'이름도 변경'}]),JSON.stringify(orders)],
+      )
+      await expectRejected(() => write(checked.revision,[[...original.slice(0,2),foreign]]),'22023')
+      await expectRejected(() => write(checked.revision,[[original[0],original[0],original[2]]]),'22023')
+      await expectRejected(() => write(checked.revision,[original.slice(0,2)]),'22023')
+      expect(await read(id)).toEqual(checked)
+
+      const reversed = [...original].reverse()
+      await write(checked.revision,[reversed])
+      const saved = await read(id)
+      expect(saved).toMatchObject({title:'새 공고명',submitted_on:'2026-12-14'})
+      expect(saved.checklist.map((item) => item.id)).toEqual(reversed)
+      expect(saved.checklist.at(-1)).toMatchObject({id:first,label:'이름도 변경',checked:true})
+      await expectRejected(() => write(checked.revision,[original]),'40001')
+
+      await db.query("select public.workspace_change('save_stage',$1,$2,$3)",[id,saved.revision,{kind:'interview_1'}])
+      const withStage = await read(id)
+      const prepare = withStage.checklist.filter((item) => item.section==='prepare').map((item) => item.id)
+      const reflect = withStage.checklist.find((item) => item.section==='reflect')!.id
+      await expectRejected(() => write(withStage.revision,[[prepare[0],reflect]]),'22023')
+      await asActor('authenticated',other)
+      await expectRejected(() => write(withStage.revision,[prepare]),'42501')
+      await asActor('anon')
+      await expectRejected(() => write(withStage.revision,[prepare]),'42501')
+      await asActor('authenticated',owner)
+      await write(withStage.revision,[original,[...prepare].reverse()])
+      const both = await read(id)
+      expect(both.checklist.filter((item) => item.section==='prepare').map((item) => item.id)).toEqual([...prepare].reverse())
+      expect(both.checklist.filter((item) => item.section==='reflect').map((item) => item.id)).toEqual([reflect])
+      expect(both.checklist.filter((item) => item.section==='application').map((item) => item.id)).toEqual(original)
     } finally {
       await db.exec('rollback')
     }
