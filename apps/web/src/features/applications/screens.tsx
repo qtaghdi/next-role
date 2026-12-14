@@ -6,6 +6,7 @@ import { useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router'
 import { z } from 'zod'
+import { applicationPageLabel, usePageTitle } from '../../app/page-title'
 import { useDraftGuard } from '../../app/leave-guard'
 import { applicationFormSchema } from './model'
 import type { ApplicationForm, ApplicationGateway } from './model'
@@ -109,6 +110,7 @@ export const ApplicationDetails = ({ gateway }: GatewayProps) => {
     queryKey: [...listKey, id],
     queryFn: () => parsed.success ? gateway.get(parsed.data) : Promise.resolve(null),
   })
+  usePageTitle(applicationPageLabel(result.data?.company_name,result.data?.title))
   if (result.isPending) return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current="공고 상세" />
     <LoadingRegion label="공고를 불러오는 중이에요.">

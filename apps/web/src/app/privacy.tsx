@@ -1,8 +1,12 @@
 import { Link } from 'react-router'
+import { PageTitle } from './page-title'
+
+const privacyTitle = '개인정보 처리 안내'
 
 export const PrivacyPage = () => <main className="mx-auto max-w-2xl space-y-6 px-5 py-12">
+  <PageTitle title={privacyTitle} />
   <Link to="/" className="text-sm text-accent underline">Next Role 홈</Link>
-  <h1 className="text-3xl font-semibold">개인정보 처리 안내</h1>
+  <h1 className="text-3xl font-semibold">{privacyTitle}</h1>
   <p>Next Role은 채용 공고, 지원 일정, 전형 기록과 제출 자료를 정리하는 개인용 앱입니다. 이 안내는 앱 로그인과 선택형 Google 캘린더 연결에서 사용하는 데이터를 설명합니다.</p>
   <section className="space-y-2">
     <h2 className="text-lg font-semibold">로그인과 지원 기록</h2>
