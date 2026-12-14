@@ -45,8 +45,8 @@ export const StableButtonLabel = ({ pending, text, pendingText = '저장 중…'
 const formSnapshot = (data: FormData) => JSON.stringify(Array.from(data,([name,value]) =>
   [name,typeof value === 'string' ? value : value.name ? [value.name,value.size,value.type,value.lastModified] : null]))
 
-export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', after }: {
-  children: ReactNode; pending: boolean; error?: unknown; onSubmit: (form: FormData) => Promise<unknown>; text?: string; after?: ReactNode
+export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', after, showSubmit = true }: {
+  children: ReactNode; pending: boolean; error?: unknown; onSubmit: (form: FormData) => Promise<unknown>; text?: string; after?: ReactNode; showSubmit?: boolean
 }) => {
   const form = useRef<HTMLFormElement>(null)
   const baseline = useRef<string | null>(null)
@@ -64,13 +64,16 @@ export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', 
       void onSubmit(data).then(() => setDirty(false)).catch(() => { /* The mutation renders the error. */ })
     }}>
   <fieldset disabled={pending} className="min-w-0 space-y-3 border-0 p-0">{children}</fieldset>
-  <div className="flex flex-wrap items-center gap-3"><Button type="submit" disabled={pending}><StableButtonLabel pending={pending} text={text} /></Button>{after}</div>
+  {(showSubmit || after) && <div className="flex flex-wrap items-center gap-3">{showSubmit && <Button type="submit" disabled={pending}><StableButtonLabel pending={pending} text={text} /></Button>}{after}</div>}
   <ErrorMessage error={error} />
 </form>
 }
 
-export const Fold = ({ title, children }: { title: string; children: ReactNode }) =>
-  <Accordion className="nr-fold" data-om-motion="none"
+export const Fold = ({ title, children, open, onToggle }: {
+  title: string; children: ReactNode; open?: boolean; onToggle?: (open: boolean) => void
+}) =>
+  <Accordion className="nr-fold" data-om-motion="none" open={open}
+    onToggle={onToggle ? (event) => onToggle(event.currentTarget.open) : undefined}
     summary={<><ChevronRight aria-hidden="true" className="nr-fold-icon" /><span>{title}</span></>}>
     {children}
   </Accordion>

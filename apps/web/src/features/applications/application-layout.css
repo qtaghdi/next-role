@@ -23,7 +23,15 @@
   .nr-application-title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
   .nr-application-name { flex: 1; min-inline-size: 0; max-inline-size: 32rem; overflow-wrap: anywhere; }
   .nr-application-editor > form > fieldset { margin: 0; }
-  .nr-application-editor .nr-application-name { display: grid; gap: .25rem; }
+  .nr-inline-field { min-inline-size: 0; }
+  .nr-inline-display { display: flex; align-items: center; gap: .375rem; }
+  .nr-inline-edit-button {
+    display: inline-grid; place-items: center; flex: none; inline-size: 1.5rem; block-size: 1.5rem;
+    border: 0; border-radius: .25rem; padding: 0; color: var(--nr-muted); background: transparent; cursor: pointer;
+  }
+  .nr-inline-edit-button:is(:hover, :focus-visible) { background: var(--nr-soft); color: var(--nr-ink); }
+  .nr-inline-edit-button:focus-visible { outline: 2px solid var(--nr-accent); outline-offset: 2px; }
+  .nr-application-property dd > .nr-inline-field:has(.nr-inline-input:not([hidden])) { inline-size: 100%; }
   .nr-application-summary { display: grid; gap: 1.25rem; min-inline-size: 0; }
   .nr-application-deadline-fields { display: grid; gap: .375rem; inline-size: 100%; min-inline-size: 0; }
   .nr-application-comparison { display: grid; gap: .75rem; }

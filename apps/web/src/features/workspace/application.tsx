@@ -12,7 +12,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { applicationPageLabel, usePageTitle } from '../../app/page-title'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -133,16 +133,13 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </section>
 }
 
-const Edit = ({ row, client, titleInput, refresh, close, summaryId }: ClientProps & {
-  row: Detail; summaryId: string; titleInput: RefObject<HTMLInputElement | null>; refresh: () => Promise<void>; close: (saved: boolean) => void
+const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle }: ClientProps & {
+  row: Detail; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
 }) => {
   const [draftBase] = useState(row)
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,draftBase,'edit',payload))
-  useLayoutEffect(() => { titleInput.current?.focus() },[titleInput])
-  return <SaveForm pending={mutation.isPending} error={mutation.error} text="변경 저장" after={<>
-    <Button type="button" variant="secondary" disabled={mutation.isPending} onClick={() => close(false)}>취소</Button>
-    {mutation.error && <Button type="button" variant="ghost" onClick={() => void refresh()}>입력을 버리고 최신 기록 불러오기</Button>}
-  </>} onSubmit={async (form) => {
+  return <SaveForm pending={mutation.isPending} error={mutation.error} showSubmit={false} after={mutation.error &&
+    <Button type="button" variant="ghost" onClick={() => void refresh()}>입력을 버리고 최신 기록 불러오기</Button>} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
     await mutation.mutateAsync({
       company_name: readText(form,'company_name'), title: readNullable(form,'title'), posting_url: readNullable(form,'posting_url'),
@@ -154,8 +151,10 @@ const Edit = ({ row, client, titleInput, refresh, close, summaryId }: ClientProp
     })
     close(true)
   }}>
-    <ApplicationSummary row={draftBase} client={client} summaryId={summaryId} editing titleInput={titleInput}
-      actions={<span className="text-sm text-muted">공고 편집 중</span>} />
+    <ApplicationSummary row={draftBase} client={client} summaryId={summaryId} editing comparisonOpen={comparisonOpen} onComparisonToggle={onComparisonToggle} actions={<>
+      <Button type="submit" size="sm" disabled={mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
+      <Button type="button" variant="secondary" size="sm" disabled={mutation.isPending} onClick={() => close(false)}>취소</Button>
+    </>} />
   </SaveForm>
 }
 
@@ -291,83 +290,119 @@ const ApplicationProperty = ({ icon, title, children }: { icon: LucideIcon; titl
   </div>
 )
 
-const ApplicationSummary = ({ client,row,summaryId,editing=false,titleInput,actions }: ClientProps & {
-  row: Detail; summaryId: string; editing?: boolean; titleInput?: RefObject<HTMLInputElement | null>; actions: ReactNode
+const InlineField = ({ label, active, activate, display, children }: {
+  label: string; active: boolean; activate: () => void; display: ReactNode; children: ReactNode
+}) => {
+  const inputGroup=useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (active) inputGroup.current?.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, [role="combobox"]')?.focus()
+  },[active])
+  return <div className="nr-inline-field">
+    {!active && <div className="nr-inline-display">
+      <div className="min-w-0">{display}</div>
+      <button type="button" className="nr-inline-edit-button" aria-label={`${label} 수정`} onClick={activate}>
+        <Icon icon={Pencil} />
+      </button>
+    </div>}
+    <div className="nr-inline-input" ref={inputGroup} hidden={!active} onInvalid={(event) => {
+      if (event.target instanceof HTMLElement) {
+        const details=event.target.closest('details')
+        if (details) details.open=true
+      }
+      activate()
+    }}>{children}</div>
+  </div>
+}
+
+const ApplicationSummary = ({ client,row,summaryId,editing=false,actions,comparisonOpen,onComparisonToggle }: ClientProps & {
+  row: Detail; summaryId: string; editing?: boolean; actions: ReactNode; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void
 }) => {
   const deadlineHelp = useId()
+  const [activeField,setActiveField] = useState('공고명')
+  const [draft,setDraft] = useState<FormData>()
   const blank = <span className="text-muted">미기록</span>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
-  return <div id={summaryId} className="nr-application-summary">
+  const textValue = (name: string, original?: string | null) => draft ? readNullable(draft,name) : original ?? null
+  const numberValue = (name: string, original: number | null) => draft ? readNumber(draft,name) : original
+  const field = (label: string, display: ReactNode, input: ReactNode) => editing
+    ? <InlineField label={label} active={activeField===label} activate={() => setActiveField(label)} display={display}>{input}</InlineField>
+    : display
+  const companyName=textValue('company_name',row.company_name)
+  const title=textValue('title',row.title)
+  const deadlineOn=textValue('deadline_on',row.deadline_on)
+  const deadlineAt=draft ? toInstant(readText(draft,'deadline_at')) : row.deadline_at
+  const url=textValue('posting_url',row.posting_url)
+  const intent=textValue('intent',row.intent)
+  const updateDraft = (element: HTMLElement) => {
+    const form=element.closest('form')
+    if (form) setDraft(new FormData(form))
+  }
+  return <div id={summaryId} className="nr-application-summary" onChange={editing ? (event) => updateDraft(event.currentTarget) : undefined}>
     <header className="nr-application-header">
       <div className="nr-application-titlebar">
         <div className="nr-application-title">
           <div inert={editing}><CompanyLogo client={client} row={row} /></div>
           <div className="nr-application-name">
-            {editing ? <>
-              <h1 className="sr-only">공고 편집</h1>
-              <Input aria-label="회사명" name="company_name" required maxLength={120} defaultValue={row.company_name} />
-              <Input ref={titleInput} aria-label="공고명" name="title" maxLength={160} defaultValue={row.title ?? ''} placeholder="공고명" />
-            </> : <>
-              <h1>{row.company_name}</h1>
-              <p>{row.title || '공고명 미기록'}</p>
-            </>}
+            {editing && activeField==='회사명' && <h1 className="sr-only">공고 편집</h1>}
+            {field('회사명',<h1>{companyName || '회사명 미기록'}</h1>,
+              <Input aria-label="회사명" name="company_name" required maxLength={120} defaultValue={row.company_name} />)}
+            {field('공고명',<p>{title || '공고명 미기록'}</p>,
+              <Input aria-label="공고명" name="title" maxLength={160} defaultValue={row.title ?? ''} placeholder="공고명" />)}
           </div>
         </div>
         <div className="nr-application-title-actions">{actions}</div>
       </div>
       <dl className="nr-application-properties" aria-label="공고 속성">
         <ApplicationProperty title="상태" icon={CircleDot}>
-          <ApplicationStatus status={row.status} />{row.archived_at && <span className="text-muted">보관됨</span>}
-          {editing && (!submitted
-            ? <Choice name="intent" label="지원 전 상태" defaultValue={row.intent} options={[['reviewing','검토 중'],['planned','지원 예정']]} />
-            : <input type="hidden" name="intent" value={row.intent} />)}
+          {submitted ? <><ApplicationStatus status={row.status} />
+            {editing && <input type="hidden" name="intent" value={row.intent} />}</> : field('지원 전 상태',
+            <ApplicationStatus status={draft ? intent ?? row.status : row.status} />,
+            <Choice name="intent" label="지원 전 상태" defaultValue={row.intent} options={[['reviewing','검토 중'],['planned','지원 예정']]} />)}
+          {row.archived_at && <span className="text-muted">보관됨</span>}
         </ApplicationProperty>
         <ApplicationProperty title="마감" icon={CalendarDays}>
-          {editing ? <div className="nr-application-deadline-fields">
-            <Input name="deadline_on" aria-label="마감일" type="date" defaultValue={row.deadline_on ?? ''} />
-            <Input name="deadline_at" aria-label="마감 일시 (한국 시간)" aria-describedby={deadlineHelp} type="datetime-local" defaultValue={localTime(row.deadline_at)} />
-            <p id={deadlineHelp} className="text-xs text-muted">한국 시간 기준. 일시를 입력하면 마감일 대신 사용해요.</p>
-          </div> : row.deadline_on || row.deadline_at ? displayDate(row.deadline_on,row.deadline_at) : <span className="text-muted">미정</span>}
+          {field('마감',deadlineOn || deadlineAt ? displayDate(deadlineAt ? null : deadlineOn,deadlineAt) : <span className="text-muted">미정</span>,
+            <div className="nr-application-deadline-fields">
+              <Input name="deadline_on" aria-label="마감일" type="date" defaultValue={row.deadline_on ?? ''} />
+              <Input name="deadline_at" aria-label="마감 일시 (한국 시간)" aria-describedby={deadlineHelp} type="datetime-local" defaultValue={localTime(row.deadline_at)} />
+              <p id={deadlineHelp} className="text-xs text-muted">한국 시간 기준. 일시를 입력하면 마감일 대신 사용해요.</p>
+            </div>)}
         </ApplicationProperty>
         <ApplicationProperty title="지원일" icon={Send}>{row.submitted_on ?? blank}</ApplicationProperty>
         <ApplicationProperty title="직군" icon={BriefcaseBusiness}>
-          {editing ? <Input name="role" aria-label="직군" defaultValue={row.role ?? ''} /> : row.role ?? blank}
+          {field('직군',textValue('role',row.role) ?? blank,<Input name="role" aria-label="직군" defaultValue={row.role ?? ''} />)}
         </ApplicationProperty>
         <ApplicationProperty title="지역" icon={MapPin}>
-          {editing ? <Input name="region" aria-label="지역 (시·군)" defaultValue={row.region ?? ''} /> : row.region ?? blank}
+          {field('지역',textValue('region',row.region) ?? blank,<Input name="region" aria-label="지역 (시·군)" defaultValue={row.region ?? ''} />)}
         </ApplicationProperty>
         <ApplicationProperty title="링크" icon={Link2}>
-          {editing ? <Input name="posting_url" aria-label="공고 링크" type="url" defaultValue={row.posting_url ?? ''} />
-            : row.posting_url && /^https?:\/\//i.test(row.posting_url) ? <External url={row.posting_url}>공고 링크 열기</External> : blank}
+          {field('공고 링크',url && /^https?:\/\//i.test(url) ? <External url={url}>공고 링크 열기</External> : blank,
+            <Input name="posting_url" aria-label="공고 링크" type="url" defaultValue={row.posting_url ?? ''} />)}
         </ApplicationProperty>
       </dl>
     </header>
     <section className="nr-reading-section nr-application-overview">
       <SectionHeading title="개요" icon={Files} />
-      {editing ? <Textarea name="notes" aria-label="메모" rows={3} defaultValue={row.notes ?? ''} />
-        : <p className="whitespace-pre-wrap">{row.notes ?? blank}</p>}
-      <div onInvalid={(event) => {
-        if (!(event.target instanceof HTMLElement)) return
-        const details = event.target.closest('details')
-        if (details) details.open = true
-      }}>
-        <Fold title="비교 정보">
-          {editing ? <div className="nr-application-comparison">
-            <Field name="education" label="학력" defaultValue={row.education ?? ''} />
-            <Field name="experience" label="경력" defaultValue={row.experience ?? ''} />
-            <Field name="annual_salary_min_krw" type="number" min={0} label="예상 연봉 하한 (원)" defaultValue={row.annual_salary_min_krw ?? ''} />
-            <Field name="annual_salary_max_krw" type="number" min={0} label="예상 연봉 상한 (원)" defaultValue={row.annual_salary_max_krw ?? ''} />
-            <Field name="rating" type="number" min={1} max={5} label="개인 평점 (1~5)" defaultValue={row.rating ?? ''} />
-            <Field name="tags" label="비고 태그 (쉼표 구분)" defaultValue={row.tags.join(', ')} />
-          </div> : <dl className="nr-application-comparison">
-            <div><dt>학력</dt><dd>{row.education ?? blank}</dd></div>
-            <div><dt>경력</dt><dd>{row.experience ?? blank}</dd></div>
-            <div><dt>예상 연봉</dt><dd>{formatMoney(row.annual_salary_min_krw,row.annual_salary_max_krw)}</dd></div>
-            <div><dt>개인 평점</dt><dd>{row.rating ?? blank}</dd></div>
-            <div><dt>비고 태그</dt><dd>{row.tags.join(', ') || blank}</dd></div>
-          </dl>}
-        </Fold>
-      </div>
+      {field('메모',<p className="whitespace-pre-wrap">{textValue('notes',row.notes) ?? blank}</p>,
+        <Textarea name="notes" aria-label="메모" rows={3} defaultValue={row.notes ?? ''} />)}
+      <Fold title="비교 정보" open={comparisonOpen} onToggle={onComparisonToggle}>
+        <dl className="nr-application-comparison">
+          <div><dt>학력</dt><dd>{field('학력',textValue('education',row.education) ?? blank,
+            <Input name="education" aria-label="학력" defaultValue={row.education ?? ''} />)}</dd></div>
+          <div><dt>경력</dt><dd>{field('경력',textValue('experience',row.experience) ?? blank,
+            <Input name="experience" aria-label="경력" defaultValue={row.experience ?? ''} />)}</dd></div>
+          <div><dt>예상 연봉</dt><dd>{field('예상 연봉',
+            formatMoney(numberValue('annual_salary_min_krw',row.annual_salary_min_krw),numberValue('annual_salary_max_krw',row.annual_salary_max_krw)),
+            <div className="space-y-2">
+              <Field name="annual_salary_min_krw" type="number" min={0} label="예상 연봉 하한 (원)" defaultValue={row.annual_salary_min_krw ?? ''} />
+              <Field name="annual_salary_max_krw" type="number" min={0} label="예상 연봉 상한 (원)" defaultValue={row.annual_salary_max_krw ?? ''} />
+            </div>)}</dd></div>
+          <div><dt>개인 평점</dt><dd>{field('개인 평점',numberValue('rating',row.rating) ?? blank,
+            <Input name="rating" type="number" min={1} max={5} aria-label="개인 평점 (1~5)" defaultValue={row.rating ?? ''} />)}</dd></div>
+          <div><dt>비고 태그</dt><dd>{field('비고 태그',textValue('tags',row.tags.join(', ')) || blank,
+            <Input name="tags" aria-label="비고 태그 (쉼표 구분)" defaultValue={row.tags.join(', ')} />)}</dd></div>
+        </dl>
+      </Fold>
     </section>
   </div>
 }
@@ -408,12 +443,12 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
   archive: { isPending: boolean; error: unknown; mutate: () => void }
   refresh: () => Promise<{ isSuccess: boolean }>
 }) => {
+  const [comparisonOpen,setComparisonOpen] = useState(false)
   const [editing,setEditing] = useState(false)
   const [saved,setSaved] = useState(false)
   const [editorVersion,setEditorVersion] = useState(0)
   const editId = useId()
   const editButton = useRef<HTMLButtonElement>(null)
-  const titleInput = useRef<HTMLInputElement>(null)
   const restoreFocus = useRef(false)
   useLayoutEffect(() => {
     if (!editing && restoreFocus.current) {
@@ -429,11 +464,11 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
   return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current={row.company_name} />
     {editing ? <section className="nr-application-editor" aria-label="공고 편집">
-      <Edit key={editorVersion} row={row} client={client} summaryId={editId} titleInput={titleInput} close={closeEditor} refresh={async () => {
+      <Edit key={editorVersion} row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
         const result = await refresh()
         if (result.isSuccess) setEditorVersion((version) => version + 1)
       }} />
-    </section> : <ApplicationSummary row={row} client={client} summaryId={editId} actions={<>
+    </section> : <ApplicationSummary row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} actions={<>
       <Button ref={editButton} size="sm" variant="secondary" aria-controls={editId} onClick={() => {
         setSaved(false)
         setEditing(true)
