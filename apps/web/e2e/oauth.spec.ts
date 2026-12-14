@@ -7,6 +7,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const calendarDate = new Date().toLocaleDateString('sv-SE', { timeZone:'Asia/Seoul' })
   const started: string[] = []
   let linked = false
+  let savedTitle: string | null = null
   const insightRequests: unknown[] = []
   const attachments: Record<string, unknown>[] = []
   let finishSave!: () => void
@@ -94,7 +95,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
     const application = {
-      id: rowId, company_name: '계정 연결 합성 공고', title: null, posting_url: null, revision: 1, role:'프론트엔드',region:null,
+      id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: null, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
       status:'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
       notes:null,tags:[],intent:'reviewing',submitted_on:null,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
@@ -110,6 +111,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     }
     if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
     if (url.pathname === '/rest/v1/rpc/workspace_change') {
+      const { payload } = request.postDataJSON()
+      if (payload.title === '수정한 합성 공고명' && payload.company_name === application.company_name) {
+        expect(payload.role).toBe('프론트엔드')
+        savedTitle = payload.title
+        return route.fulfill({ headers:cors, json:2 })
+      }
       await saveGate
       return route.fulfill({ status:409, headers:cors, json:{code:'40001'} })
     }
@@ -227,8 +234,29 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
 
   const desktop = page.viewportSize()
   await page.setViewportSize({width:900,height:720})
-  const edit = page.getByText('공고 수정',{exact:true})
+  const edit = page.getByRole('button',{name:'공고 수정',exact:true})
+  const title = page.getByRole('textbox',{name:'공고명',exact:true})
+  const editPanel = page.locator('.nr-application-editor')
+  await expect(edit).toHaveAttribute('aria-expanded','false')
+  await edit.press('Enter')
+  await expect(title).toBeFocused()
+  await expect(edit).toHaveAttribute('aria-expanded','true')
+  await expect(editPanel.getByRole('textbox',{name:'공고 링크'})).toBeHidden()
+  await title.fill('취소할 합성 공고명')
+  await editPanel.getByRole('button',{name:'취소',exact:true}).click()
+  await expect(edit).toBeFocused()
+  await expect(title).toBeHidden()
   await edit.click()
+  await expect(title).toHaveValue('')
+  await title.fill('수정한 합성 공고명')
+  await editPanel.getByRole('button',{name:'변경 저장',exact:true}).click()
+  await expect(edit).toBeFocused()
+  await expect(editPanel).toBeHidden()
+  await expect(page.getByRole('status',{name:''}).filter({hasText:'공고 정보를 저장했어요.'})).toBeVisible()
+  await expect(page.getByText('수정한 합성 공고명',{exact:true})).toBeVisible()
+  await edit.click()
+  await expect(title).toHaveValue('수정한 합성 공고명')
+  await editPanel.getByText('다른 공고 정보 수정',{exact:true}).click()
   const linkField = await page.getByRole('textbox',{name:'공고 링크',exact:true}).boundingBox()
   const statusField = await page.getByRole('combobox',{name:'지원 전 상태',exact:true}).boundingBox()
   expect(linkField).not.toBeNull()
@@ -239,9 +267,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
 
   await page.setViewportSize({width:320,height:720})
   await expect(page.getByRole('textbox',{name:'회사명'})).toBeVisible()
-  await expect(page.locator('details[open]').filter({hasText:'공고 수정'})).toHaveCSS('border-block-end-width','0px')
+  await expect(editPanel).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  const save = page.getByRole('button',{name:'저장',exact:true})
+  const save = editPanel.getByRole('button',{name:'변경 저장',exact:true})
   await save.hover()
   await expect(save).toHaveCSS('animation-name','none')
   if (desktop) await page.setViewportSize(desktop)
