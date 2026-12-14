@@ -14,9 +14,11 @@ import { useDraftGuard } from '../../app/leave-guard'
 export const ErrorMessage = ({ error }: { error: unknown }) => error
   ? <Alert tone="danger" role="alert">{error instanceof Error ? error.message : '작업에 실패했어요.'}</Alert> : null
 
-export const QueryMessage = ({ pending, error, retry }: { pending: boolean; error: unknown; retry: () => void }) => pending
-  ? <InlineLoading label="불러오는 중이에요." />
-  : error ? <div className="space-y-3"><ErrorMessage error={error} /><Button onClick={retry}>다시 시도</Button></div> : null
+export const QueryError = ({ error, retry }: { error: unknown; retry: () => void }) => error
+  ? <div className="space-y-3"><ErrorMessage error={error} /><Button onClick={retry}>다시 시도</Button></div> : null
+
+export const QueryMessage = ({ pending, ...props }: ComponentProps<typeof QueryError> & { pending: boolean }) => pending
+  ? <InlineLoading label="불러오는 중이에요." /> : <QueryError {...props} />
 
 export const Field = ({ label, ...props }: { label: string } & Omit<ComponentProps<typeof Input>, 'id'>) => {
   const id = useId()
