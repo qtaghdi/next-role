@@ -3,18 +3,21 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
+import { usePageTitle } from '../../app/page-title'
 
 export const Icon = ({ icon: Graphic, className = 'size-4' }: { icon: LucideIcon; className?: string }) =>
   <Graphic aria-hidden="true" className={className} strokeWidth={1.75} />
 
-export const PageHeading = ({ title, description, action }: { title: string; description?: string; action?: ReactNode }) =>
-  <header className="nr-page-heading">
+export const PageHeading = ({ title, description, action }: { title: string; description?: string; action?: ReactNode }) => {
+  usePageTitle(title)
+  return <header className="nr-page-heading">
     <div className="space-y-1.5">
       <h1>{title}</h1>
       {description && <p className="text-sm leading-relaxed text-muted">{description}</p>}
     </div>
     {action}
   </header>
+}
 
 export const useApplicationListSearch = () => {
   const location = useLocation()

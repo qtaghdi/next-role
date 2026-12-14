@@ -21,6 +21,7 @@ import { WorkspaceBackup } from '../features/workspace/backup'
 import { CalendarSettings, useCalendarAutoSync } from '../features/workspace/calendar-settings'
 import { desktop,desktopCallback,desktopStorage,openAuthUrl,watchDesktopCallback } from '../platform/desktop'
 import { LeaveGuard, useLeaveGuard } from './leave-guard'
+import { PageTitle } from './page-title'
 import { PrivacyPage } from './privacy'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -163,6 +164,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
   })
   if (isPending) return <WorkspaceLoading text="계정 권한을 확인하는 중이에요." />
   if (isError && data === undefined) return <main className="mx-auto max-w-lg space-y-4 px-5 py-12">
+    <PageTitle title="계정 확인" />
     <p role="alert">계정 권한을 확인하지 못했어요.</p><Button onClick={() => void refetch()}>다시 시도</Button>
   </main>
   const signOut = async () => {
@@ -170,7 +172,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
     if (error) throw error
   }
   if (!data) return <Routes><Route element={<Shell signOut={signOut} />}>
-    <Route path="*" element={<p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p>} />
+    <Route path="*" element={<><PageTitle title="접근 권한 없음" /><p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p></>} />
   </Route></Routes>
   return <><CalendarSync client={client} /><ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
     settings={<section className="nr-document-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} /><WorkspaceBackup client={client} /></section>} /></>
@@ -244,6 +246,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
   }
   return (
     <main className="nr-panel mx-auto my-15 max-w-sm space-y-5 p-6 sm:my-24 sm:p-8">
+      <PageTitle title="로그인" />
       <h1 className="flex items-center gap-2 text-3xl font-semibold"><span aria-hidden="true" className="nr-brand-mark nr-brand-mark-large" />Next Role</h1>
       <p>내 공고와 지원 기록을 한곳에서 확인하세요.</p>
       <div className="flex flex-wrap gap-3">

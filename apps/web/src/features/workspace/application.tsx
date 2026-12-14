@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
 import { Archive, ArchiveRestore, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
+import { applicationPageLabel, usePageTitle } from '../../app/page-title'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
@@ -376,6 +377,7 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
   const valid = z.uuid().safeParse(id)
   const query = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:valid.success ? valid.data : '00000000-0000-0000-0000-000000000000'})
   const row = query.data
+  usePageTitle(applicationPageLabel(row?.company_name,row?.title))
   const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
   if (!row) return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current="공고 상세" />

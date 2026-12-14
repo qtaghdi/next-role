@@ -2,8 +2,10 @@ import { test, expect } from '@playwright/test'
 
 test('validates and reopens a synthetic application after reload', async ({ page }) => {
   await page.goto('/applications')
+  await expect(page).toHaveTitle('공고 | Next Role')
   await expect(page.getByText('첫 공고를 추가해 보세요.')).toBeVisible()
   await page.getByRole('link', { name: '공고 추가' }).click()
+  await expect(page).toHaveTitle('공고 추가 | Next Role')
   await page.getByRole('button', { name: '저장' }).click()
   await expect(page.getByText('회사명을 입력하세요.')).toBeVisible()
   await page.getByLabel('회사명').fill('합성회사')
@@ -15,15 +17,21 @@ test('validates and reopens a synthetic application after reload', async ({ page
   await page.getByLabel('공고 링크').fill('https://example.com/job')
   await page.getByRole('button', { name: '저장' }).click()
   await expect(page.getByRole('heading', { name: '합성회사' })).toBeVisible()
+  await expect(page).toHaveTitle('합성회사 · 프론트엔드 | Next Role')
   await page.reload()
+  await expect(page).toHaveTitle('합성회사 · 프론트엔드 | Next Role')
   await expect(page.getByRole('heading', { name: '지원 체크리스트' })).toBeVisible()
   await expect(page.getByText('공고 요건 확인')).toBeVisible()
   await page.getByRole('link', { name: 'Next Role' }).click()
   await expect(page.getByRole('link', { name: /합성회사/ })).toBeVisible()
+  await expect(page).toHaveTitle('공고 | Next Role')
+  await page.goBack()
+  await expect(page).toHaveTitle('합성회사 · 프론트엔드 | Next Role')
 })
 
 test('shows privacy information without signing in', async ({ page }) => {
   await page.goto('/privacy')
+  await expect(page).toHaveTitle('개인정보 처리 안내 | Next Role')
   await expect(page.getByRole('heading',{name:'개인정보 처리 안내'})).toBeVisible()
   await expect(page.getByRole('heading',{name:'Google 캘린더 연결'})).toBeVisible()
 })
@@ -48,4 +56,10 @@ test('serves the Next Role favicon and keeps the home link named in both themes'
   await page.getByRole('button',{ name:'어두운 테마',exact:true }).click()
   await expect(mark).not.toHaveCSS('background-color',initialColor)
   await expect(brand).toHaveAccessibleName('Next Role')
+})
+
+test('uses a detail fallback for a missing application', async ({ page }) => {
+  await page.goto('/applications/6fcf8161-345d-46f7-8885-62d490a967e1')
+  await expect(page.getByText('공고를 찾을 수 없어요.')).toBeVisible()
+  await expect(page).toHaveTitle('공고 상세 | Next Role')
 })
