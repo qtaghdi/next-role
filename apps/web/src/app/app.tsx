@@ -53,7 +53,7 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
       <header className="nr-header">
         <div className="nr-header-inner">
           <Link className="nr-brand" to={workspace ? '/' : '/applications'}>
-            <span aria-hidden="true" className="nr-brand-mark">N</span>
+            <span aria-hidden="true" className="nr-brand-mark" />
             Next Role
           </Link>
           {items.length > 0 && <nav className="nr-nav" aria-label="주 메뉴">
@@ -228,7 +228,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
   }
   return (
     <main className="nr-panel mx-auto my-15 max-w-sm space-y-5 p-6 sm:my-24 sm:p-8">
-      <h1 className="text-3xl font-semibold">Next Role</h1>
+      <h1 className="flex items-center gap-2 text-3xl font-semibold"><span aria-hidden="true" className="nr-brand-mark nr-brand-mark-large" />Next Role</h1>
       <p>내 공고와 지원 기록을 한곳에서 확인하세요.</p>
       <div className="flex flex-wrap gap-3">
         <Button disabled={authPending !== null} onClick={() => login('google')}><StableButtonLabel pending={authPending === 'google'} text="Google로 계속하기" pendingText="Google로 이동 중…" /></Button>

@@ -79,7 +79,12 @@
   .nr-header-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1rem; }
   .nr-header-actions { grid-area: 1 / 2; display: flex; align-items: center; gap: .25rem; }
   .nr-brand { min-block-size: 3rem; display: inline-flex; align-items: center; justify-self: start; gap: .55rem; text-decoration: none; font-size: .875rem; font-weight: 650; }
-  .nr-brand-mark { display: grid; place-items: center; inline-size: 1.5rem; aspect-ratio: 1; border-radius: .375rem; background: var(--nr-ink); color: var(--nr-inverse); font-size: .75rem; }
+  .nr-brand-mark {
+    display: block; flex: none; inline-size: 1.5rem; aspect-ratio: 1;
+    background-color: currentColor; mask: url('/brand/next-role-mark.svg') center / contain no-repeat;
+    forced-color-adjust: none;
+  }
+  .nr-brand-mark-large { inline-size: 2rem; }
   .nr-nav { grid-column: 1 / -1; grid-row: 2; display: flex; gap: .375rem; }
   .nr-nav-link { position: relative; display: inline-flex; align-items: center; gap: .375rem; padding-inline: .625rem; min-block-size: 2.25rem; flex: none; white-space: nowrap; border-radius: .375rem .375rem 0 0; color: var(--nr-muted); font-size: .8125rem; font-weight: 550; text-decoration: none; }
   .nr-nav-link:hover { color: var(--nr-ink); background: var(--nr-soft); }

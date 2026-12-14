@@ -27,3 +27,25 @@ test('shows privacy information without signing in', async ({ page }) => {
   await expect(page.getByRole('heading',{name:'개인정보 처리 안내'})).toBeVisible()
   await expect(page.getByRole('heading',{name:'Google 캘린더 연결'})).toBeVisible()
 })
+
+test('serves the Next Role favicon and keeps the home link named in both themes', async ({ page, request }) => {
+  await page.goto('/applications')
+  const brand = page.getByRole('link',{ name:'Next Role',exact:true })
+  const mark = brand.locator('.nr-brand-mark')
+  await expect(brand).toBeVisible()
+  await expect(mark).toHaveAttribute('aria-hidden','true')
+  await expect(mark).toHaveCSS('mask-image', /next-role-mark\.svg/)
+  const favicon = page.locator('link[rel="icon"][type="image/svg+xml"]')
+  const raster = page.locator('link[rel="icon"][type="image/png"]')
+  for (const asset of [favicon,raster]) {
+    const path = await asset.getAttribute('href')
+    expect(path).toBeTruthy()
+    const response = await request.get(path!)
+    expect(response.ok()).toBeTruthy()
+    expect(response.headers()['content-type']).toMatch(/^image\/(svg\+xml|png)/)
+  }
+  const initialColor = await mark.evaluate((element) => getComputedStyle(element).backgroundColor)
+  await page.getByRole('button',{ name:'어두운 테마',exact:true }).click()
+  await expect(mark).not.toHaveCSS('background-color',initialColor)
+  await expect(brand).toHaveAccessibleName('Next Role')
+})
