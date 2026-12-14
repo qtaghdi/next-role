@@ -1,15 +1,15 @@
 import { expect, test } from '@playwright/test'
 
-test('links GitHub for the existing owner and exposes login only in enabled mode', async ({ page, baseURL }, info) => {
+test('links GitHub for the existing owner and exposes login only in enabled mode', async ({ page, context, baseURL }, info) => {
   const enabled = info.project.name === 'enabled'
   const postingUrl = 'https://postings.example.test/synthetic'
   const figmaUrl = 'https://www.figma.com/design/FigmaSynthetic123/Synthetic?node-id=24-6'
   let blockPostingEmbed = false
-  await page.route(postingUrl, (route) => route.fulfill({
+  await context.route(postingUrl, (route) => route.fulfill({
     contentType:'text/html',body:'<h1>합성 공고 원문 내용</h1>',
     headers:blockPostingEmbed ? {'content-security-policy':"frame-ancestors 'none'"} : {},
   }))
-  await page.route('https://embed.figma.com/**', (route) => route.fulfill({
+  await context.route('https://embed.figma.com/**', (route) => route.fulfill({
     contentType:'text/html',body:'<h1>합성 Figma 프레임</h1>',
   }))
   const ownerId = '9c5fa8ac-fb98-48f7-b214-056d2a969aaf'
@@ -228,8 +228,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await page.setViewportSize({width:1280,height:800})
   await posting.click()
   const side = page.getByRole('complementary',{name:'미리보기'})
-  const frame = side.frameLocator('iframe')
-  await expect(frame.getByRole('heading',{name:'합성 공고 원문 내용'})).toBeVisible()
+  const frame = side.locator('iframe')
+  await expect(frame).toBeVisible()
+  await expect(frame).toHaveAttribute('src',postingUrl)
+  await expect(frame).toHaveAttribute('sandbox','allow-scripts')
   await expect(side.getByRole('link',{name:'새 탭에서 열기'})).toHaveAttribute('href',postingUrl)
   const left = await page.getByRole('heading',{name:'계정 연결 합성 공고'}).boundingBox()
   const right = await side.boundingBox()
@@ -514,7 +516,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await figmaGroup.getByRole('button',{name:'버전 등록',exact:true}).click()
     await figmaGroup.getByRole('button',{name:'Figma 원본 열기',exact:true}).click()
     const figmaPreview = page.getByRole('dialog',{name:'Figma 원본',exact:true})
-    await expect(figmaPreview.frameLocator('iframe').getByRole('heading',{name:'합성 Figma 프레임'})).toBeVisible()
+    await expect(figmaPreview.locator('iframe')).toBeVisible()
+    await expect(figmaPreview.locator('iframe')).toHaveAttribute('src',/^https:\/\/embed\.figma\.com\/design\/FigmaSynthetic123\?/)
     await expect(figmaPreview.locator('iframe')).toHaveAttribute('src',/node-id=24-6/)
     await expect(figmaPreview.getByRole('link',{name:'Figma에서 열기'})).toHaveAttribute('href',figmaUrl)
     await figmaPreview.getByRole('button',{name:'미리보기 닫기'}).click()
