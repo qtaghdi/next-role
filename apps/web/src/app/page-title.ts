@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'react'
 const productTitle = 'Next Role'
 
 export const usePageTitle = (page: string) => {
-  const title = page ? `${page} | ${productTitle}` : productTitle
+  const title = page || productTitle
   useLayoutEffect(() => {
     document.title = title
     return () => {
