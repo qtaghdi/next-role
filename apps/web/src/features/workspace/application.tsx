@@ -29,6 +29,7 @@ import { Placeholder, LoadingRegion } from './loading'
 import { CompanyLogo, SubmissionPanel } from './documents'
 import { LinkPreviewButton } from './preview'
 import { previewUrl } from './preview-url'
+import { ApplicationOverview,CompanyReviews,parseApplicationOverview } from './application-overview'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
 type ClientProps = { client: SupabaseClient }
@@ -360,6 +361,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
   const deadlineAt=draft ? toInstant(readText(draft,'deadline_at')) : row.deadline_at
   const postingLink = previewUrl(textValue('posting_url',row.posting_url))
   const intent=textValue('intent',row.intent)
+  const overview = parseApplicationOverview(textValue('notes',row.notes),row.checklist.filter((item) => item.section==='application').map((item) => item.label))
   const updateDraft = (element: HTMLElement) => {
     const form=element.closest('form')
     if (form) setDraft(new FormData(form))
@@ -412,10 +414,16 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
         </ApplicationProperty>
       </dl>
     </header>
-    <section className="nr-reading-section nr-application-overview">
+    <section className="nr-reading-section nr-application-overview" aria-label="개요">
       <SectionHeading title="개요" icon={Files} />
-      {field('메모',<p className="whitespace-pre-wrap">{textValue('notes',row.notes) ?? blank}</p>,
-        <Textarea name="notes" aria-label="메모" rows={3} defaultValue={row.notes ?? ''} />)}
+      {field('메모',<ApplicationOverview overview={overview} />,
+        <div className="space-y-2">
+          <Textarea name="notes" aria-label="메모" rows={4} defaultValue={row.notes ?? ''} />
+          <p className="text-xs text-muted">지원 이유나 확인할 점을 적어보세요. 정확한 리뷰 페이지를 연결하려면 새 줄에 기업 리뷰: 다음으로 URL을 붙여 넣으세요.</p>
+        </div>)}
+      {overview.imported && <Fold title="Notion에서 이관한 기록">
+        <pre className="whitespace-pre-wrap break-words font-sans text-sm">{overview.imported}</pre>
+      </Fold>}
       <Fold title="비교 정보" open={comparisonOpen} onToggle={onComparisonToggle}>
         <dl className="nr-application-comparison">
           <div><dt>학력</dt><dd>{field('학력',textValue('education',row.education) ?? blank,
@@ -435,6 +443,7 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
         </dl>
       </Fold>
     </section>
+    {!editing && <CompanyReviews companyName={row.company_name} links={overview.links} />}
   </div>
 }
 
