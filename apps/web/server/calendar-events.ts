@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { kinds } from '../src/features/workspace/stage-kinds'
+import { kinds } from '../src/features/workspace/stage-kinds.js'
 
 const timezone = 'Asia/Seoul'
 const marker = 'next-role-v1'
