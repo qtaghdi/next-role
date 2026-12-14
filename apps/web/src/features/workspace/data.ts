@@ -4,12 +4,11 @@ import type { UseQueryOptions } from '@tanstack/react-query'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { z } from 'zod'
+import { requestCalendarSync } from '../../platform/calendar-sync'
 
-export const kinds = {
-  document: '서류', screening_call: '사전 통화', coding_test: '코딩 테스트', assignment: '온라인 과제',
-  interview_1: '1차 면접', interview_2: '2차 면접', interview_3_plus: '3차 이상 면접', final_interview: '최종 면접',
-  offer_discussion: '처우 협의', other: '기타',
-} as const
+import { kinds } from './stage-kinds'
+export { kinds } from './stage-kinds'
+
 export const formats = { unknown: '미정', video: '화상', onsite: '대면', phone: '전화', online: '온라인 시험·과제' } as const
 export const activities = { planned: '예정', waiting: '결과 대기', completed: '완료', canceled: '취소' } as const
 export const results = { pass: '통과', fail: '탈락', no_show: '미응시', withdrawn: '철회' } as const
@@ -81,8 +80,12 @@ export const useWorkspaceMutation = <T>(work: (input: T) => Promise<unknown>) =>
     await Promise.all([cache.invalidateQueries({ queryKey: ['workspace'] }), cache.invalidateQueries({ queryKey: ['applications'] })])
   } })
 }
-export const change = (client: SupabaseClient, row: Pick<Application,'id'|'revision'>, operation: string, payload: Payload) =>
-  rpc(client, 'workspace_change', positive, { operation, application_id: row.id, expected_revision: row.revision, payload })
+const scheduleOperations = new Set(['edit', 'set_archive', 'record_submission', 'set_outcome', 'cancel_stage', 'save_stage'])
+export const change = async (client: SupabaseClient, row: Pick<Application,'id'|'revision'>, operation: string, payload: Payload) => {
+  const revision = await rpc(client, 'workspace_change', positive, { operation, application_id: row.id, expected_revision: row.revision, payload })
+  if (scheduleOperations.has(operation)) requestCalendarSync(client)
+  return revision
+}
 export const documentChange = (client: SupabaseClient, operation: string, payload: Payload) =>
   rpc(client, 'workspace_document_change', z.object({ id, storage_key: z.string().optional() }), { operation, payload })
 

@@ -19,6 +19,7 @@ beforeAll(async () => {
   await db.exec(`
     create role anon nologin;
     create role authenticated nologin;
+    create role service_role nologin bypassrls;
     create schema auth;
     create table auth.users(id uuid primary key);
     create function auth.uid() returns uuid language sql stable
@@ -35,6 +36,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210010000_workspace.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210020000_documents.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261210030000_schedule_ranges.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214000000_calendar_connection.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -42,6 +44,23 @@ beforeAll(async () => {
 afterAll(async () => { await db.close() })
 
 describe('application SQL and RLS', () => {
+  it('restricts calendar tokens and OAuth state to the service role and serializes sync work', async () => {
+    for (const role of ['authenticated', 'anon'] as const) {
+      await asActor(role, owner)
+      for (const table of ['calendar_connections', 'calendar_oauth_attempts', 'calendar_sync_leases']) {
+        await expect(db.query('select * from public.' + table)).rejects.toMatchObject({ code: '42501' })
+      }
+      await expect(db.query('select public.acquire_calendar_sync_lease($1, $2)', [owner, request])).rejects.toMatchObject({ code: '42501' })
+    }
+    await db.exec('reset role; set role service_role')
+    const lease = (value: string) => db.query('select public.acquire_calendar_sync_lease($1, $2) as locked', [owner, value])
+    expect((await lease(request)).rows).toEqual([{ locked: true }])
+    expect((await lease(other)).rows).toEqual([{ locked: false }])
+    await db.query("update public.calendar_sync_leases set expires_at=now()-interval '1 second' where owner_id=$1", [owner])
+    expect((await lease(other)).rows).toEqual([{ locked: true }])
+    await db.exec('reset role')
+  })
+
   it('creates once, exposes a checklist on relogin, and blocks other actors', async () => {
     await asActor('authenticated', owner)
     const { rows: [created] } = await create(request)
