@@ -11,6 +11,13 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const attachments: Record<string, unknown>[] = []
   let finishSave!: () => void
   const saveGate = new Promise<void>((resolve) => { finishSave = resolve })
+  let finishList!: () => void
+  const listGate = new Promise<void>((resolve) => { finishList = resolve })
+  let finishDetail!: () => void
+  const detailGate = new Promise<void>((resolve) => { finishDetail = resolve })
+  let finishRefresh!: () => void
+  const refreshGate = new Promise<void>((resolve) => { finishRefresh = resolve })
+  let activeListRequests = 0
   const user = () => ({
     id: ownerId,
     aud: 'authenticated',
@@ -91,8 +98,16 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       status:'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
       notes:null,tags:[],intent:'reviewing',submitted_on:null,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
-    if (url.pathname === '/rest/v1/rpc/workspace_list') return route.fulfill({ headers:cors, json:request.postDataJSON().include_archived ? [] : [application] })
-    if (url.pathname === '/rest/v1/rpc/workspace_detail') return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:"합성 체크리스트",checked:false}],questions:[],outcome:null} })
+    if (url.pathname === '/rest/v1/rpc/workspace_list') {
+      if (request.postDataJSON().include_archived) return route.fulfill({ headers:cors, json:[] })
+      activeListRequests += 1
+      await (activeListRequests === 1 ? listGate : refreshGate)
+      return route.fulfill({ headers:cors, json:[application] })
+    }
+    if (url.pathname === '/rest/v1/rpc/workspace_detail') {
+      await detailGate
+      return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:[{id:rowId,stage_id:null,section:"application",label:"합성 체크리스트",checked:false}],questions:[],outcome:null} })
+    }
     if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
     if (url.pathname === '/rest/v1/rpc/workspace_change') {
       await saveGate
@@ -105,7 +120,17 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('button', { name: 'Google로 계속하기' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'GitHub로 계속하기' })).toHaveCount(enabled ? 1 : 0)
   await page.getByRole('button', { name: 'Google로 계속하기' }).click()
+  const tableRegion = page.getByRole('region',{name:'공고 목록',exact:true})
+  await expect(page.getByRole('status').filter({hasText:'공고 목록을 불러오는 중이에요.'})).toHaveCount(1)
+  await expect(tableRegion).toHaveAttribute('aria-busy','true')
+  await expect(tableRegion.getByRole('columnheader',{name:'회사·공고'})).toBeVisible()
+  await expect(tableRegion.locator('tbody tr[aria-hidden="true"]')).toHaveCount(3)
+  await expect(tableRegion.locator('.om-skeleton').first()).toHaveCSS('animation-name','none')
+  const pendingTableTop = (await tableRegion.boundingBox())?.y ?? -1
+  finishList()
   await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+  await expect(tableRegion).toHaveAttribute('aria-busy','false')
+  expect((await tableRegion.boundingBox())?.y).toBeCloseTo(pendingTableTop,0)
   const activeApplications = page.getByRole('tab',{ name:'공고 목록' })
   await expect(activeApplications).toHaveAttribute('aria-selected','true')
   await activeApplications.press('ArrowRight')
@@ -114,6 +139,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByText('표시할 보관 공고가 없어요.')).toBeVisible()
   await archive.press('ArrowLeft')
   const applicationLink = page.getByRole('link', { name: '계정 연결 합성 공고' })
+  await expect.poll(() => activeListRequests).toBeGreaterThan(1)
+  await expect(applicationLink).toBeVisible()
+  await expect(tableRegion).toHaveAttribute('aria-busy','false')
+  finishRefresh()
   await applicationLink.hover()
   await expect(applicationLink).toHaveCSS('text-decoration-line','none')
 
@@ -121,6 +150,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await search.fill('합성')
   await page.getByRole('cell',{ name:'프론트엔드',exact:true }).click({ force:true })
   await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
+  await expect(page.getByRole('status').filter({hasText:'공고 상세를 불러오는 중이에요.'})).toHaveCount(1)
+  await expect(page.locator('.nr-application-header .om-skeleton').first()).toBeVisible()
+  finishDetail()
   const breadcrumb = page.getByRole('navigation',{ name:'현재 위치' })
   await expect(breadcrumb.getByText('계정 연결 합성 공고')).toHaveAttribute('aria-current','page')
   await breadcrumb.getByRole('link',{ name:'공고',exact:true }).click()

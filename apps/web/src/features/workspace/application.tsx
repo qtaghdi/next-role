@@ -3,6 +3,7 @@ import type { BadgeProps } from '@oddmash/ui/badge'
 import { Button } from '@oddmash/ui/button'
 import { EmptyState } from '@oddmash/ui/empty-state'
 import { Input } from '@oddmash/ui/input'
+import { Skeleton } from '@oddmash/ui/skeleton'
 import { Select } from '@oddmash/ui/select'
 import { Table } from '@oddmash/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
@@ -20,7 +21,7 @@ import {
   selection, label, readText, readNullable, readNumber, localTime, toInstant, today,
 } from './data'
 import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
-import { Choice, ConfirmAction, ConfirmDelete, Field, Fold, Note, SaveForm, QueryMessage, ErrorMessage, StableButtonLabel } from './controls'
+import { Choice, ConfirmAction, ConfirmDelete, Field, Fold, Note, SaveForm, QueryError, ErrorMessage, StableButtonLabel } from './controls'
 import { CompanyLogo, SubmissionPanel } from './documents'
 import { AddApplicationLink,ApplicationBreadcrumb,Icon,PageHeading,SectionHeading } from './presentation'
 
@@ -29,6 +30,10 @@ const applicationStatusTones: Record<string, BadgeProps['tone']> = {
   planned:'accent', submitted:'info', in_progress:'active', waiting:'warning', offer_review:'warning',
   accepted:'success', final_fail:'danger', declined:'danger',
 }
+const placeholderRows = ['first','second','third']
+const ApplicationPlaceholder = ({ className }: { className: string }) =>
+  <Skeleton aria-hidden="true" className={`nr-application-placeholder ${className}`} />
+
 const ApplicationStatus = ({ status }: { status: string }) => (
   <Badge className="nr-application-status whitespace-nowrap" tone={status.endsWith('_pass') ? 'success' : applicationStatusTones[status]}>
     {statusLabel(status)}
@@ -55,6 +60,8 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   const resetFilters = () => updateList({q:'',region:'',role:'',status:''})
   const query = useWorkspaceQuery(client, 'workspace_list', z.array(application), { include_archived: archived })
   const rows = query.data ?? []
+  const loading = query.isPending
+  const columns = ['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])]
   const options = (values: (string | null)[]) => [...new Set(values.filter((x): x is string => Boolean(x)))].sort()
   const visible = rows.filter((x) => (!search.trim() || [x.company_name,x.title,x.region,x.role].join(' ').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
     && (!region || region === x.region) && (!role || role === x.role) && (!status || status === x.status))
@@ -72,20 +79,28 @@ export const WorkspaceList = ({ client }: ClientProps) => {
       {filter('상태', status, (value) => updateList({status:value}), options(rows.map((x) => x.status)), statusLabel)}
       <Button className="nr-list-reset" size="sm" variant="ghost" disabled={!hasFilters} onClick={resetFilters}>필터 초기화</Button>
     </div>
-    <QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    {query.isSuccess && visible.length === 0 && <EmptyState className="space-y-2">
+    <p role="status" className="sr-only">{loading ? '공고 목록을 불러오는 중이에요.' : ''}</p>
+    <QueryError error={query.error} retry={() => void query.refetch()} />
+    {query.data && visible.length === 0 && <EmptyState className="space-y-2">
       <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
     </EmptyState>}
-    {visible.length > 0 && <>
+    {(loading || visible.length > 0) && <>
       <p className="nr-table-hint">옆으로 밀어 더 보기</p>
-      <div className="nr-table-wrap" role="region" aria-label="공고 목록" tabIndex={0}>
+      <div className="nr-table-wrap" role="region" aria-label="공고 목록" aria-busy={loading} tabIndex={0}>
         <Table className="nr-table">
           <thead><tr>
-            {['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])].map((name) =>
+            {columns.map((name) =>
               <th key={name} scope="col" className="whitespace-nowrap">{name}</th>)}
             <th scope="col"><span className="sr-only">상세</span></th>
           </tr></thead>
-          <tbody>{visible.map((row) => <tr key={row.id} className="nr-application-row">
+          <tbody>{loading ? placeholderRows.map((key) => <tr key={key} aria-hidden="true" className="nr-application-placeholder-row">
+            <td className="min-w-36">
+              <ApplicationPlaceholder className="h-3 w-24" />
+              <ApplicationPlaceholder className="mt-1.5 h-2.5 w-20" />
+            </td>
+            {columns.slice(1).map((name) => <td key={name}><ApplicationPlaceholder className="h-3 w-10" /></td>)}
+            <td className="nr-row-chevron" />
+          </tr>) : visible.map((row) => <tr key={row.id} className="nr-application-row">
             <th scope="row" className="min-w-36"><Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch:params.toString()}}>{row.company_name}</Link>
               {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
             <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><ApplicationStatus status={row.status} /></td>
@@ -295,8 +310,26 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
   const query = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:valid.success ? valid.data : '00000000-0000-0000-0000-000000000000'})
   const row = query.data
   const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
-  if (!row) return <div className="space-y-4"><ApplicationBreadcrumb current="공고 상세" /><QueryMessage pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-    {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</div>
+  if (!row) return <article className="nr-detail nr-application-document">
+    <ApplicationBreadcrumb current="공고 상세" />
+    <p role="status" className="sr-only">{query.isPending ? '공고 상세를 불러오는 중이에요.' : ''}</p>
+    {query.isPending && <div aria-hidden="true" aria-busy="true" className="nr-application-header">
+      <div className="nr-application-title">
+        <ApplicationPlaceholder className="size-14 shrink-0" />
+        <div className="space-y-2">
+          <ApplicationPlaceholder className="h-7 w-36" />
+          <ApplicationPlaceholder className="h-4 w-24" />
+        </div>
+      </div>
+      <div className="nr-application-properties">
+        {placeholderRows.map((key) => <div key={key} className="nr-application-property items-center">
+          <ApplicationPlaceholder className="h-3 w-10" />
+          <ApplicationPlaceholder className="h-3 w-20" />
+        </div>)}
+      </div>
+    </div>}
+    <QueryError error={query.error} retry={() => void query.refetch()} />
+    {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</article>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
   return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current={row.company_name} />
