@@ -397,7 +397,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(company).toHaveValue('변경 중인 합성 공고')
   await company.fill('계정 연결 합성 공고')
 
-  await page.goBack()
+  await breadcrumb.getByRole('link',{name:'공고',exact:true}).click()
   await expect(search).toHaveValue('합성')
   await page.getByRole('button',{ name:'필터 초기화' }).click()
   await expect(search).toHaveValue('')
