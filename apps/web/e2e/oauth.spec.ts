@@ -372,7 +372,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(editPanel).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   const save = editPanel.getByRole('button',{name:'변경 저장',exact:true})
-  await checklistInput.scrollIntoViewIfNeeded()
+  await page.getByRole('textbox',{name:'수정한 합성 체크리스트 이름',exact:true}).scrollIntoViewIfNeeded()
   await expect(save).toBeInViewport({ratio:1})
   await expect(editPanel.getByRole('button',{name:'취소',exact:true})).toBeInViewport({ratio:1})
   await save.hover()
