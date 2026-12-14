@@ -100,6 +100,14 @@
   .nr-document-page .nr-field :is(.om-select-dropdown, .om-select) { inline-size: 100%; }
   .nr-secondary-link { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; border: 1px solid var(--nr-line); border-radius: .375rem; min-block-size: 2.25rem; padding-inline: .625rem; font-size: .875rem; font-weight: 550; text-decoration: none; }
   .nr-secondary-link:hover { background: var(--nr-soft); }
+  .nr-template-prose {
+    display: grid; gap: .625rem; min-inline-size: 0; overflow-wrap: anywhere;
+    font-size: .875rem; line-height: 1.65;
+  }
+  .nr-template-prose :is(h1,h2,h3,h4) { margin: .25rem 0 0; font-size: 1rem; font-weight: 650; }
+  .nr-template-prose :is(ul,ol) { margin: 0; padding-inline-start: 1.25rem; }
+  .nr-template-prose a { text-decoration: underline; }
+  .nr-template-prose pre { overflow: auto; }
   .nr-document-actions { display: grid; justify-items: stretch; gap: .25rem; max-inline-size: 28rem; }
   .nr-library-document { min-inline-size: 0; display: grid; gap: .375rem; padding-block: .75rem; border-block-start: 1px solid var(--nr-line); }
   .nr-library-document h3 { overflow-wrap: anywhere; }

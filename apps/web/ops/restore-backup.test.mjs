@@ -28,7 +28,7 @@ it('imports once and refuses to overwrite unrelated edits or accept changed file
       create role authenticated nologin; create role service_role nologin bypassrls;
       create schema auth;
       create table auth.users(id uuid primary key);
-      create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       create schema storage;
       create table storage.buckets (id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
       create table storage.objects (bucket_id text,name text,metadata jsonb);
@@ -68,8 +68,12 @@ it('imports once and refuses to overwrite unrelated edits or accept changed file
     await expect(apply()).resolves.toBe('verified')
     expect(bucket.upload).toHaveBeenCalledTimes(1)
     const archive = backup.data.document_versions[0]
-    expect((await db.query('select workspace_documents() as data')).rows[0].data.versions)
-      .toMatchObject([{source_markdown:source.supporting[0].markdown}])
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner])
+    await db.exec('set role authenticated')
+    expect((await db.query('select workspace_documents() as data')).rows[0].data.versions).toEqual([])
+    expect((await db.query('select workspace_templates() as data')).rows[0].data)
+      .toMatchObject([{body:source.supporting[0].markdown}])
+    await db.exec('reset role')
     await expect(db.query('insert into public.submissions(owner_id,application_id,version_id) values ($1,$2,$3)',
       [owner,backup.data.applications[0].id,archive.id])).rejects.toMatchObject({code:'23514'})
     objects.set(`${owner}/${blobId}`,new Blob(['changed']))

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { BriefcaseBusiness, ChartPie, Files, KeyRound, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createBrowserRouter, Link, NavLink, Navigate, Outlet, Route, RouterProvider, Routes, useNavigate } from 'react-router'
 import { ApplicationCreate, ApplicationDetails, ApplicationList } from '../features/applications/screens'
@@ -13,11 +13,10 @@ import { finishOAuth, gitHubMode, hasGitHubIdentity, startOAuth } from '../platf
 import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
-import { ImportNotionArchives } from '../features/workspace/import-notion-archives'
 import { ImportApplications } from '../features/workspace/import-applications'
 import { DocumentsPage } from '../features/workspace/documents'
 import { WorkspacePreview } from '../features/workspace/preview'
-import { LoadingRegion, Placeholder } from '../features/workspace/loading'
+import { LoadingRegion, LoadingRows, Placeholder } from '../features/workspace/loading'
 import { StableButtonLabel } from '../features/workspace/controls'
 import { Icon, PageHeading, SectionHeading } from '../features/workspace/presentation'
 import { WorkspaceBackup } from '../features/workspace/backup'
@@ -27,6 +26,7 @@ import { LeaveGuard, useLeaveGuard } from './leave-guard'
 import { PageTitle } from './page-title'
 import { PrivacyPage } from './privacy'
 
+const TemplatesPage = lazy(() => import('../features/workspace/templates'))
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const config = {
   url: import.meta.env.VITE_SUPABASE_URL,
@@ -100,7 +100,8 @@ const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }
       {workspace && <Route path="/applications/import" element={<ImportApplications client={workspace} />} />}
       <Route path="/applications/new" element={<ApplicationCreate gateway={gateway} />} />
       <Route path="/applications/:id" element={workspace ? <WorkspacePreview><WorkspaceDetails client={workspace} /></WorkspacePreview> : <ApplicationDetails gateway={gateway} />} />
-      {workspace && <Route path="/documents/notion-import" element={<ImportNotionArchives client={workspace} />} />}
+      {workspace && <Route path="/documents/notion-import" element={<Navigate to="/templates" replace />} />}
+      {workspace && <Route path="/templates" element={<Suspense fallback={<section className="nr-document-page"><PageHeading title="템플릿" /><LoadingRows label="템플릿을 불러오는 중이에요." /></section>}><TemplatesPage client={workspace} /></Suspense>} />}
       {workspace && <Route path="/documents" element={<WorkspacePreview><DocumentsPage client={workspace} /></WorkspacePreview>} />}
       {workspace && <Route path="/insights" element={<InsightsPage client={workspace} />} />}
       {settings && <Route path="/settings" element={settings} />}

@@ -43,6 +43,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214030000_workspace_application_import.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214031000_workspace_notion_archive_import.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214032000_workspace_checklist_order.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214033000_workspace_templates.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -397,4 +398,33 @@ it('archives each Notion source once without publishing it as a submission', asy
   await expect(db.query("select public.workspace_document_change('link',$1)",[
     {application_id:app,revision:1,version_id:archive.version_id},
   ])).rejects.toMatchObject({code:'23514'})
+})
+
+
+it('keeps imported text in the template workspace and preserves immutable versions across edits', async () => {
+  await asActor('authenticated',owner)
+  const docId = crypto.randomUUID()
+  const archive = [{document_id:docId,version_id:crypto.randomUUID(),name:'합성 템플릿',markdown:'## 원문'}]
+  const review = (await db.query<{data:{preview:string}}>('select public.workspace_notion_archive_import($1::jsonb) data', [JSON.stringify(archive)])).rows[0].data
+  await db.query('select public.workspace_notion_archive_import($1::jsonb,$2)',[JSON.stringify(archive),review.preview])
+  const listing = async () => (await db.query<{data:{id:string;name:string;version:number;body:string;archive_at:string|null}[]}>('select public.workspace_templates() data')).rows[0].data
+  expect((await listing()).find(x => x.id===docId)).toMatchObject({version:1,body:'## 원문'})
+  const documents = (await db.query<{data:{documents:{id:string}[]}}>('select public.workspace_documents() data')).rows[0].data
+  expect(documents.documents.some(x => x.id===docId)).toBe(false)
+  const change = (action:string,payload:object) => db.query('select public.workspace_template_change($1,$2::jsonb)',[action,JSON.stringify(payload)])
+  await change('edit',{id:docId,version:1,name:'수정 템플릿',body:'- 새 항목'})
+  expect((await listing()).find(x => x.id===docId)).toMatchObject({version:2,body:'- 새 항목',name:'수정 템플릿'})
+  await expect(change('edit',{id:docId,version:1,name:'충돌',body:'덮어쓰기'})).rejects.toThrow('REVISION_CONFLICT')
+  await expect(db.query('select public.workspace_document_change($1,$2::jsonb)',[
+    'add_link',JSON.stringify({document_id:docId,external_url:'https://example.com'}),
+  ])).rejects.toThrow('DOCUMENT_VERSION_KIND_MISMATCH')
+  const history = await db.query<{source_markdown:string}>('select source_markdown from public.document_versions where document_id=$1 order by version_no',[docId])
+  expect(history.rows.map(x => x.source_markdown)).toEqual(['## 원문','- 새 항목'])
+  await change('archive',{id:docId})
+  expect((await listing()).find(x => x.id===docId)?.archive_at).not.toBeNull()
+  await change('restore',{id:docId})
+  expect((await listing()).find(x => x.id===docId)?.archive_at).toBeNull()
+  await asActor('authenticated',other)
+  expect(await listing()).toEqual([])
+  await expect(change('archive',{id:docId})).rejects.toThrow('ACCESS_DENIED')
 })

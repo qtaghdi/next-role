@@ -79,9 +79,6 @@ export const VersionOpen = ({ client,version }: ClientProps & { version: Documen
   const storageKey = version.storage_key
   const filename = version.filename ?? '제출본.pdf'
   return <div className="space-y-1">
-    {version.source_markdown && <Fold title="Notion 원문 보기">
-      <pre className="whitespace-pre-wrap break-words font-sans text-sm">{version.source_markdown}</pre>
-    </Fold>}
     {storageKey && openPreview && <Button size="sm" variant="secondary" onClick={(event) => openPreview({
       kind:'pdf',title:filename,load:() => download(client,storageKey),download:(blob) => saveFile(blob,filename),
     },event.currentTarget)}><Icon icon={PanelRight} />PDF 미리보기</Button>}
@@ -202,7 +199,9 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
   const [search,setSearch] = useState('')
   const data = query.data
+  const textDocuments = new Set(data?.versions.filter(version => version.source_markdown).map(version => version.document_id))
   const matched = data?.documents.filter((doc) => {
+    if (textDocuments.has(doc.id)) return false
     const term = search.trim().toLocaleLowerCase()
     return !term || [doc.name,label(documentKinds,doc.kind), ...data.versions
       .filter((version) => version.document_id === doc.id).flatMap((version) => [version.filename,version.label])]
@@ -210,7 +209,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   })
   const registration = (
     <section className="nr-reading-section">
-      <SectionHeading title="자료 등록" icon={Files} action={<Link className="nr-secondary-link" to="/documents/notion-import">Notion 원문 가져오기</Link>} />
+      <SectionHeading title="자료 등록" icon={Files} />
       <div className="nr-document-actions">
         <Fold title="새 PDF 등록">
           <p className="mb-3 text-sm text-muted">공고에는 자동으로 연결되지 않아요.</p>
@@ -229,9 +228,9 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   )
   return <section className="nr-document-page">
     <div ref={heading} tabIndex={-1}><PageHeading title="제출 자료" description={parsed.success ? "보관함에서 실제로 낸 버전을 선택하세요." : "이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요."}
-      action={<Link className="nr-secondary-link" to={parsed.success ? `/applications/${parsed.data}` : {pathname:'/applications',search:listSearch}} state={{listSearch,returnToSubmission:parsed.success}}>
+      action={<div className="flex flex-wrap gap-2"><Link className="nr-secondary-link" to={parsed.success ? `/applications/${parsed.data}` : {pathname:'/applications',search:listSearch}} state={{listSearch,returnToSubmission:parsed.success}}>
         <Icon icon={ArrowLeft} />{parsed.success ? '공고 상세로 돌아가기' : '공고 목록'}
-      </Link>} /></div>
+      </Link>{!parsed.success && <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>}</div>} /></div>
     {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
       {context.data ? <>
         <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p>
@@ -250,7 +249,6 @@ export const DocumentsPage = ({ client }: ClientProps) => {
       {data && matched?.map((doc) => {
         const versions = data.versions.filter((version) => version.document_id === doc.id).sort((a,b) => b.version_no - a.version_no)
         const [latest,...older] = versions
-        const imported = versions.some((version) => version.source_markdown)
         const renderVersion = (version: DocumentVersion) => <LibraryVersion key={version.id} client={client} version={version}
           submissions={data.submissions.filter((entry) => entry.version_id === version.id)} target={context.data} />
         return <article key={doc.id} className="nr-library-document" aria-label={doc.name}>
@@ -259,13 +257,11 @@ export const DocumentsPage = ({ client }: ClientProps) => {
             <span className="text-xs text-muted">{label(documentKinds,doc.kind)} · {versions.length}개 버전</span>
           </header>
           {latest ? <ul className="nr-version-list">{renderVersion(latest)}</ul> : <p className="text-sm text-muted">아직 버전이 없어요. 아래에서 추가하세요.</p>}
-          {!imported || older.length > 0 ? <Fold title={older.length ? `버전 관리 · 이전 ${older.length}개` : '버전 관리'}>
+          <Fold title={older.length ? `버전 관리 · 이전 ${older.length}개` : '버전 관리'}>
             {older.length > 0 && <ul className="nr-version-list">{older.map(renderVersion)}</ul>}
-            {!imported && <>
               <p className="text-sm text-muted">새 버전을 추가해도 기존 공고에 연결한 버전은 그대로 유지돼요.</p>
               <NewVersion client={client} documentId={doc.id} />
-            </>}
-          </Fold> : null}
+          </Fold>
         </article>
       })}
     </section>

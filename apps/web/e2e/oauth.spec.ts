@@ -22,6 +22,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const olderVersionId = '93d15612-9eff-4dbe-8ae9-22db909d44c6'
   let linkedSubmission = false
   let registeredFigma = false
+  const syntheticTemplate = {id:rowId,name:'합성 Notion 자료',version:1,body:'# 합성 템플릿 본문\n\n- [ ] 항목 확인',archive_at:null}
   let savedNotes: string | undefined
   let savedTitle: string | null = null
   let savedDate: string | null = null
@@ -111,6 +112,14 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname === '/rest/v1/rpc/workspace_attach_pdf') {
       attachments.push(request.postDataJSON().payload)
       return route.fulfill({ headers:cors, json:{id:rowId} })
+    }
+    if (url.pathname.endsWith('/workspace_templates')) return route.fulfill({headers:cors,json:[syntheticTemplate]})
+    if (url.pathname.endsWith('/workspace_template_change')) {
+      const {operation,payload} = request.postDataJSON()
+      expect(operation).toBe('edit')
+      expect(payload).toMatchObject({id:rowId,version:1,name:'합성 템플릿 수정',body:'새로운 합성 내용'})
+      Object.assign(syntheticTemplate,{name:payload.name,body:payload.body,version:2})
+      return route.fulfill({headers:cors,json:{id:rowId}})
     }
     if (url.pathname === '/rest/v1/rpc/workspace_documents') {
       await documentsGate
@@ -575,8 +584,20 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page.getByRole('link',{ name:/달력 합성 회사/ })).toHaveAttribute('href',`/applications/${rowId}`)
     await page.getByRole('link',{ name:'제출 자료',exact:true }).click()
     await expect(page).toHaveTitle('제출 자료')
-    await page.getByText('Notion 원문 보기',{ exact:true }).click()
-    await expect(page.locator('pre')).toContainText('<원문 그대로 표시>')
+    await expect(page.getByText('합성 Notion 자료',{exact:true})).toHaveCount(0)
+    await expect(page.getByText('Notion 원문 가져오기',{exact:true})).toHaveCount(0)
+    await page.getByRole('link',{name:'템플릿 관리',exact:true}).click()
+    await expect(page).toHaveTitle('템플릿')
+    const template = page.getByRole('article',{name:'합성 Notion 자료'})
+    await template.getByText('내용 보기',{exact:true}).click()
+    await expect(template.getByText('☐ 항목 확인',{exact:true})).toBeVisible()
+    await template.getByRole('button',{name:'수정',exact:true}).click()
+    await template.getByLabel('이름',{exact:true}).fill('합성 템플릿 수정')
+    await template.getByLabel('내용',{exact:true}).fill('새로운 합성 내용')
+    await template.getByRole('button',{name:'변경 저장',exact:true}).click()
+    await expect(page.getByRole('article',{name:'합성 템플릿 수정'})).toBeVisible()
+    await page.getByRole('main').getByRole('link',{name:'제출 자료',exact:true}).click()
+    await expect(page).toHaveTitle('제출 자료')
     const figmaGroup = page.getByRole('article',{name:'합성 포트폴리오'})
     await figmaGroup.getByText(/버전 관리/).click()
     const pdfVersion = figmaGroup.getByRole('listitem').filter({hasText:'합성 PDF'})
