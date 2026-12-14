@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { addDays, calendarEvent, planCalendarChanges, scheduleSchema, seoulDay } from '../server/calendar-events'
-import { exchangeGoogleCode, fingerprint, googleCalendar, googleConsent, protectToken, refreshGoogle, revealToken } from '../server/google-calendar'
+import { addDays, calendarEvent, planCalendarChanges, scheduleSchema, seoulDay } from '../server/calendar-events.js'
+import { exchangeGoogleCode, fingerprint, googleCalendar, googleConsent, protectToken, refreshGoogle, revealToken } from '../server/google-calendar.js'
 
 export const maxDuration = 30
 

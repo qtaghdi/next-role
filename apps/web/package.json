@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "pnpm typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json",
     "test": "vitest run src ops server --exclude \"**/*.integration.test.ts\"",
     "test:integration": "vitest run src/platform/applications.integration.test.ts",
     "test:e2e": "playwright test",

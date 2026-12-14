@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { providerEvents, managedEventQuery } from './calendar-events'
+import { providerEvents, managedEventQuery } from './calendar-events.js'
 
 export const calendarScope = 'https://www.googleapis.com/auth/calendar.app.created'
 const googleOrigin = 'https://www.googleapis.com/calendar/v3'
