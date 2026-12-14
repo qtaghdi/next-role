@@ -1,6 +1,5 @@
 import { Button } from '@oddmash/ui/button'
 import { Checkbox } from '@oddmash/ui/checkbox'
-import { Input } from '@oddmash/ui/input'
 import { Textarea } from '@oddmash/ui/textarea'
 import { useMutation } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -9,7 +8,7 @@ import { Link } from 'react-router'
 import { z } from 'zod'
 import { useDraftGuard } from '../../app/leave-guard'
 import { requestCalendarSync } from '../../platform/calendar-sync'
-import { ErrorMessage, Fold, StableButtonLabel } from './controls'
+import { ErrorMessage, FileField, Fold, StableButtonLabel } from './controls'
 import { kinds, rpc, useWorkspaceMutation } from './data'
 import { applied, maxImportSize, parseImport, preview } from './import-schema'
 import type { ImportEntries } from './import-schema'
@@ -92,11 +91,8 @@ export const ImportApplications = ({ client }: { client: SupabaseClient }) => {
         <p className="text-sm text-muted" id="import-help">버전 1 JSON을 붙여 넣거나 파일을 열어 주세요. 한 번에 공고 50개, 최대 1 MiB까지 가능해요.</p>
       </div>
       <div className="grid gap-2">
-        <label htmlFor="import-file" className="text-sm font-medium">JSON 파일 열기</label>
-        <Input id="import-file" type="file" accept=".json,application/json" disabled={pending} className="max-w-full"
-          onChange={async (event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
+        <FileField label="JSON 파일 열기" accept=".json,application/json" disabled={pending}
+          description="파일을 열면 위 입력칸에 내용을 채워요. 불러온 내용은 입력칸에서 수정할 수 있어요." onFileChange={async (file) => {
             if (!file) return
             if (file.size > maxImportSize) { setProblem(new Error('1 MiB 이하의 JSON을 사용하세요.')); return }
             setReading(true)
