@@ -3,6 +3,7 @@
 @import "@oddmash/ui/styles.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "../features/workspace/insights.css";
+@import "../features/workspace/preview.css";
 @import "../features/applications/application-layout.css";
 
 @theme inline {

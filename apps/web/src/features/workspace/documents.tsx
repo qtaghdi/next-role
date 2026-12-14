@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useDraftGuard } from '../../app/leave-guard'
 import { desktop } from '../../platform/desktop'
-import { ArrowLeft, Download, ExternalLink, Files, FolderOpen, ImageOff, Pencil } from 'lucide-react'
+import { ArrowLeft, Download, Files, FolderOpen, ImageOff, PanelRight, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
 import { useEffect,useId,useLayoutEffect,useRef,useState } from 'react'
@@ -14,6 +14,9 @@ import type { DocumentVersion,Detail } from './data'
 import { Choice, ConfirmAction, ErrorMessage, Field, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
 import { LoadingRows, Placeholder } from './loading'
 import { Icon,PageHeading,SectionHeading,useApplicationListSearch } from './presentation'
+
+import { LinkPreviewButton,usePreview } from './preview'
+import { figmaEmbedUrl,previewUrl } from './preview-url'
 
 type ClientProps = { client: SupabaseClient }
 export const fingerprint = async (data: Uint8Array<ArrayBuffer>) => Array.from(
@@ -70,19 +73,27 @@ export const VersionOpen = ({ client,version }: ClientProps & { version: Documen
   const mutation = useWorkspaceMutation(async () => {
     if (version.storage_key) await saveFile(await download(client,version.storage_key), version.filename ?? '제출본.pdf')
   })
-  const link = version.external_url && /^https?:\/\//i.test(version.external_url) ? version.external_url : null
+  const openPreview = usePreview()
+  const link = previewUrl(version.external_url)
+  const figma = link && figmaEmbedUrl(link)
+  const storageKey = version.storage_key
+  const filename = version.filename ?? '제출본.pdf'
   return <div className="space-y-1">
     {version.source_markdown && <Fold title="Notion 원문 보기">
       <pre className="whitespace-pre-wrap break-words font-sans text-sm">{version.source_markdown}</pre>
     </Fold>}
+    {storageKey && openPreview && <Button size="sm" variant="secondary" onClick={(event) => openPreview({
+      kind:'pdf',title:filename,load:() => download(client,storageKey),download:(blob) => saveFile(blob,filename),
+    },event.currentTarget)}><Icon icon={PanelRight} />PDF 미리보기</Button>}
     {version.storage_key && <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => mutation.mutate()}><Icon icon={Download} /><StableButtonLabel pending={mutation.isPending} text="PDF 내려받기" pendingText="내려받는 중…" /></Button>}
-    {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-accent no-underline hover:underline"><Icon icon={ExternalLink} />외부 링크 열기</a>}
-    {link && <p className="text-sm opacity-75">외부 링크 내용은 제출 이후 달라질 수 있어요.</p>}
+    {link && <LinkPreviewButton url={link} title={figma ? 'Figma 원본' : '외부 자료'} label={figma ? 'Figma 원본 열기' : '외부 링크 열기'} />}
+    {link && <p className="text-sm text-muted">{figma ? 'Figma 원본은 수정하면 미리보기에도 반영돼요. 실제로 낸 파일은 PDF 버전으로 보관하세요.' : '외부 링크 내용은 제출 이후 달라질 수 있어요.'}</p>}
     {version.commit_sha && <p className="break-all text-sm">제출 커밋 <code>{version.commit_sha}</code></p>}
     <ErrorMessage error={mutation.error} />
   </div>
 }
 const NewVersion = ({ client,documentId }: ClientProps & { documentId: string }) => {
+  const linkForm = useRef<HTMLDivElement>(null)
   const file = useWorkspaceMutation(async (form: FormData) => {
     const blobId = await upload(client,getFile(form),'pdf')
     await documentChange(client,'finish_pdf',{ document_id:documentId,blob_id:blobId,label:readNullable(form,'label') })
@@ -90,15 +101,17 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
   const link = useWorkspaceMutation(async (form: FormData) => {
     await documentChange(client,'add_link',{ document_id:documentId,label:readNullable(form,'label'),
       external_url:safeUrl(readText(form,'url')),commit_sha:readNullable(form,'sha') })
+    linkForm.current?.querySelector('form')?.reset()
   })
   return <div className="max-w-sm space-y-1">
     <Fold title="PDF 버전 추가"><SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSubmit={(form) => file.mutateAsync(form)}>
       <Field name="file" label="PDF 파일" type="file" accept="application/pdf,.pdf" required /><Field name="label" label="버전 메모" />
     </SaveForm></Fold>
-    <Fold title="링크 버전 추가"><SaveForm pending={link.isPending} error={link.error} text="버전 등록" onSubmit={(form) => link.mutateAsync(form)}>
-      <Field name="url" label="포트폴리오 링크" type="url" required /><Field name="sha" label="공개 커밋 SHA (선택)" />
+    <Fold title="Figma·외부 링크 추가"><div ref={linkForm}><SaveForm pending={link.isPending} error={link.error} text="버전 등록" onSubmit={(form) => link.mutateAsync(form)}>
+      <Field name="url" label="Figma 또는 외부 링크" type="url" required />
+      <p className="text-sm text-muted">Figma에서 공유한 파일·프레임·프로토타입 링크를 붙여 넣으세요. 원본 공유 권한은 바뀌지 않아요.</p><Field name="sha" label="공개 커밋 SHA (선택)" />
       <Field name="label" label="버전 메모" />
-    </SaveForm></Fold>
+    </SaveForm>{link.isSuccess && <p role="status" className="mt-2 text-sm">링크를 등록했어요.</p>}</div></Fold>
   </div>
 }
 const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
@@ -206,7 +219,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
           <PdfAttachment client={client} />
         </Fold>
         <Fold title="자료 묶음 만들기">
-          <p className="mb-3 text-sm text-muted">포트폴리오 링크처럼 파일이 없는 자료는 묶음을 먼저 만들고 버전을 추가하세요.</p>
+          <p className="mb-3 text-sm text-muted">이력서나 포트폴리오 묶음을 만들고, 버전 관리에서 Figma 원본 링크나 PDF를 추가하세요.</p>
           <SaveForm pending={mutation.isPending} error={mutation.error} text="묶음 만들기" onSubmit={(form) => mutation.mutateAsync(form)}>
             <Field name="name" label="자료 이름" required maxLength={160} />
             <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
