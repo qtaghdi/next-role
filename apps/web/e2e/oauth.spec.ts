@@ -102,10 +102,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       expect(operation).toBe('reserve')
       return route.fulfill({ headers:cors, json:{ id:rowId, storage_key:ownerId + '/synthetic.pdf' } })
     }
-    if (url.pathname.startsWith('/storage/v1/object/authenticated/next-role-files/')) return route.fulfill({
-      headers:cors, contentType:'application/pdf', body:'%PDF-1.4\n%%EOF',
-    })
-    if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) return route.fulfill({ headers:cors, json:{} })
+    if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) return request.method() === 'GET'
+      ? route.fulfill({ headers:cors, contentType:'application/pdf', body:'%PDF-1.4\n%%EOF' })
+      : route.fulfill({ headers:cors, json:{} })
     if (url.pathname === '/rest/v1/rpc/workspace_attach_pdf') {
       attachments.push(request.postDataJSON().payload)
       return route.fulfill({ headers:cors, json:{id:rowId} })
