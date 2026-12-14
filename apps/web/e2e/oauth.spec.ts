@@ -232,6 +232,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
   await expect(page.getByRole('status').filter({hasText:'공고 상세를 불러오는 중이에요.'})).toHaveCount(1)
   await expect(page.locator('.nr-application-header .om-skeleton').first()).toBeVisible()
+  await expect(page.locator('.nr-application-properties .nr-application-property')).toHaveCount(6)
+  await expect(page.locator('.nr-application-title-actions .om-skeleton')).toHaveCount(3)
   await expect(page).toHaveTitle('공고 상세')
   finishDetail()
   const overview = page.getByRole('region',{name:'개요',exact:true})

@@ -5,7 +5,7 @@ import { CalendarDays } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { desktop, openAuthUrl } from '../../platform/desktop'
-import { calendarAvailable, calendarRequest, requestCalendarSync, subscribeCalendarSync } from '../../platform/calendar-sync'
+import { calendarAvailable, calendarRequest, requestDailyCalendarSync } from '../../platform/calendar-sync'
 import { ConfirmAction, StableButtonLabel } from './controls'
 import { LoadingRegion, Placeholder } from './loading'
 import { displayDate } from './data'
@@ -24,11 +24,20 @@ export const useCalendarAutoSync = (client: SupabaseClient) => {
   const cache = useQueryClient()
   useEffect(() => {
     if (!calendarAvailable) return
-    const sync = () => { void requestCalendarSync(client) }
-    const stop = subscribeCalendarSync(client, () => { void cache.invalidateQueries({ queryKey: statusKey }) })
+    let active = true
+    const sync = () => { void requestDailyCalendarSync(client).then(result => {
+      if (active && result) void cache.invalidateQueries({queryKey:statusKey})
+    }) }
     sync()
-    window.addEventListener('focus', sync)
-    return () => { window.removeEventListener('focus', sync); stop() }
+    window.addEventListener('focus',sync)
+    document.addEventListener('visibilitychange',sync)
+    const timer = window.setInterval(sync,60_000)
+    return () => {
+      active = false
+      window.removeEventListener('focus',sync)
+      document.removeEventListener('visibilitychange',sync)
+      window.clearInterval(timer)
+    }
   }, [cache, client])
 }
 
@@ -74,18 +83,21 @@ export const CalendarSettings = ({ client }: { client: SupabaseClient }) => {
   const busy = connect.isPending || sync.isPending || disconnect.isPending
   return <section className="space-y-3">
     <SectionHeading title="캘린더 연동" icon={CalendarDays} />
-    <p className="text-sm text-muted">Next Role 로그인과 별개로 Google 계정을 연결해요. 회사명, 일정 이름과 시간만 전용 캘린더에 보내요.</p>
+    <p className="text-sm text-muted">앱을 열면 하루에 한 번 동기화해요.</p>
     <div role="status" className={notice ? 'text-sm' : 'sr-only'}>{notice}</div>
     {status.isPending && <LoadingRegion label="캘린더 연결을 확인하는 중이에요.">
-      <div className="min-h-14 space-y-2"><Placeholder className="h-4 w-40" /><Placeholder className="h-8 w-32" /></div>
+      <div className="space-y-3">
+        <Placeholder className="h-5 w-48 max-w-full" /><Placeholder className="h-5 w-32" />
+        <div className="flex flex-wrap gap-2"><Placeholder className="h-8 w-24" /><Placeholder className="h-8 w-24" /></div>
+      </div>
     </LoadingRegion>}
     {(status.isError || connect.isError || disconnect.isError || sync.isError) && <div className="space-y-2">
-      <p role="alert" className="text-sm">캘린더 요청을 완료하지 못했어요. 잠시 후 다시 시도하세요.</p>
+      <p role="alert" className="text-sm">캘린더 요청에 실패했어요. 다시 시도해 주세요.</p>
       {status.isError && <Button size="sm" variant="secondary" onClick={() => void status.refetch()}>연결 다시 확인</Button>}
     </div>}
     {status.data && (connection ? <>
       <p className="break-all text-sm"><strong>연결된 Google 계정</strong> · {connection.email}</p>
-      <p className="text-sm text-muted">{connection.syncedAt ? '최근 동기화 · ' + displayDate(null, connection.syncedAt) : '아직 동기화하지 않았어요.'}</p>
+      <p className="text-sm text-muted">{connection.syncedAt ? '최근 동기화 · ' + displayDate(null, connection.syncedAt) : '동기화 전'}</p>
       {connection.syncFailed && <p role="alert" className="text-sm">일부 일정을 동기화하지 못했어요. 다시 시도하고 계속 실패하면 계정을 다시 연결하세요.</p>}
       {connection.cleanupFailed && <p role="alert" className="text-sm">이전 계정의 일정을 지우지 못했어요. 이전 Google 계정에서 Next Role 캘린더를 확인하세요.</p>}
       <div className="flex flex-wrap gap-2">

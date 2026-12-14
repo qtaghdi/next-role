@@ -12,7 +12,7 @@ import { bucket, detail, documentChange, documents, documentKinds, label, readTe
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
 import { Choice, ConfirmAction, ErrorMessage, Field, FileField, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
-import { LoadingRows, Placeholder } from './loading'
+import { LoadingRegion, LoadingRows, Placeholder } from './loading'
 import { Icon,PageHeading,SectionHeading,useApplicationListSearch } from './presentation'
 
 import { LinkPreviewButton,usePreview } from './preview'
@@ -176,6 +176,15 @@ const LibraryVersion = ({ client,version,submissions,target }: ClientProps & {
   </li>
 }
 
+const LoadingDocuments = ({label,count = 2}: {label: string; count?: number}) =>
+  <LoadingRegion label={label}>
+    {Array.from({length:count},(_,index) => <div className="nr-library-document" key={index}>
+      <Placeholder className="h-5 w-44 max-w-full" />
+      <Placeholder className="h-4 w-28" />
+      <Placeholder className="h-8 w-28" />
+    </div>)}
+  </LoadingRegion>
+
 export const DocumentsPage = ({ client }: ClientProps) => {
   const [params] = useSearchParams()
   const applicationId = params.get('application')
@@ -204,11 +213,11 @@ export const DocumentsPage = ({ client }: ClientProps) => {
       <SectionHeading title="자료 등록" icon={Files} action={<Link className="nr-secondary-link" to="/documents/notion-import">Notion 원문 가져오기</Link>} />
       <div className="nr-document-actions">
         <Fold title="새 PDF 등록">
-          <p className="mb-3 text-sm text-muted">PDF를 첫 버전으로 보관해요. 등록만으로는 공고에 연결되지 않아요.</p>
+          <p className="mb-3 text-sm text-muted">공고에는 자동으로 연결되지 않아요.</p>
           <PdfAttachment client={client} />
         </Fold>
         <Fold title="자료 묶음 만들기">
-          <p className="mb-3 text-sm text-muted">이력서나 포트폴리오 묶음을 만들고, 버전 관리에서 Figma 원본 링크나 PDF를 추가하세요.</p>
+          <p className="mb-3 text-sm text-muted">묶음을 만든 뒤 PDF나 Figma 링크를 추가하세요.</p>
           <SaveForm pending={mutation.isPending} error={mutation.error} text="묶음 만들기" onSubmit={(form) => mutation.mutateAsync(form)}>
             <Field name="name" label="자료 이름" required maxLength={160} />
             <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
@@ -226,7 +235,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
     {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
       {context.data ? <>
         <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p>
-        <p className="text-sm text-muted">아래에서 실제로 낸 버전을 골라 이 공고에 연결하세요.</p>
+        <p className="text-sm text-muted">제출한 버전을 선택하세요.</p>
       </> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
         context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
           <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
@@ -235,7 +244,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
     <section className="nr-reading-section" aria-label="보관한 자료">
       <SectionHeading title="보관한 자료" icon={FolderOpen} />
       <div className="max-w-sm"><Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-      {query.isPending ? <LoadingRows label="등록한 자료를 불러오는 중이에요." /> :
+      {query.isPending ? <LoadingDocuments label="등록한 자료를 불러오는 중이에요." /> :
         <QueryError error={query.error} retry={() => void query.refetch()} />}
       {matched?.length === 0 && <p className="text-sm text-muted">{search.trim() ? '검색에 맞는 자료가 없어요.' : '아직 등록한 자료가 없어요. 위에서 PDF나 자료 묶음을 등록해 보세요.'}</p>}
       {data && matched?.map((doc) => {
@@ -278,7 +287,7 @@ export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: De
       <Link to={`/documents?application=${row.id}`} state={{listSearch}} className="nr-secondary-link">
         <Icon icon={FolderOpen} />제출 자료 관리
       </Link>} />
-    {query.isPending ? <LoadingRows label="연결한 제출본을 불러오는 중이에요." count={1} /> :
+    {query.isPending ? <LoadingDocuments label="연결한 제출본을 불러오는 중이에요." count={1} /> :
       <QueryError error={query.error} retry={() => void query.refetch()} />}
     {query.isSuccess && !attached.size && <p>연결한 제출본이 없어요.</p>}
     {data?.versions.filter((entry) => attached.has(entry.id)).map((entry) => <div key={entry.id} className="nr-library-document">
@@ -289,10 +298,10 @@ export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: De
         detail={`${describe(entry)} · 자료는 보관함에 남아요.`} confirmLabel="연결 해제"
         disabled={mutate.isPending} onConfirm={() => mutate.mutate({operation:'unlink',versionId:entry.id})} />}
     </div>)}
-    {readOnly ? <p className="text-sm text-muted">제출 자료 연결이나 첨부는 공고 편집을 끝낸 뒤 할 수 있어요.</p> : <>
+    {readOnly ? <p className="text-sm text-muted">편집을 마치면 첨부할 수 있어요.</p> : <>
       <div className="nr-document-actions">
         <Fold title="새 PDF 첨부">
-          <p className="mb-3 text-sm text-muted">새 PDF를 보관하면서 이 공고에도 연결해요.</p>
+          <p className="mb-3 text-sm text-muted">보관함에도 저장돼요.</p>
           <PdfAttachment client={client} row={row} />
         </Fold>
         {available.length > 0 && <Fold title="기존 자료 연결">

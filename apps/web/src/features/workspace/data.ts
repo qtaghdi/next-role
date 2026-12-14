@@ -4,7 +4,6 @@ import type { UseQueryOptions } from '@tanstack/react-query'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { z } from 'zod'
-import { requestCalendarSync } from '../../platform/calendar-sync'
 
 import { kinds } from './stage-kinds'
 export { kinds } from './stage-kinds'
@@ -81,23 +80,16 @@ export const useWorkspaceMutation = <T>(work: (input: T) => Promise<unknown>) =>
     await Promise.all([cache.invalidateQueries({ queryKey: ['workspace'] }), cache.invalidateQueries({ queryKey: ['applications'] })])
   } })
 }
-const scheduleOperations = new Set(['edit', 'set_archive', 'record_submission', 'set_outcome', 'cancel_stage', 'save_stage'])
-export const change = async (client: SupabaseClient, row: Pick<Application,'id'|'revision'>, operation: string, payload: Payload) => {
-  const revision = await rpc(client, 'workspace_change', positive, { operation, application_id: row.id, expected_revision: row.revision, payload })
-  if (scheduleOperations.has(operation)) requestCalendarSync(client)
-  return revision
-}
-export const editApplication = async (
+export const change = (client: SupabaseClient, row: Pick<Application,'id'|'revision'>, operation: string, payload: Payload) =>
+  rpc(client, 'workspace_change', positive, { operation, application_id: row.id, expected_revision: row.revision, payload })
+
+export const editApplication = (
   client: SupabaseClient, row: Pick<Application,'id'|'revision'>, fields: Payload, submissionDate: string | null,
   checklistLabels: { id: string; label: string }[], checklistOrders: string[][],
-) => {
-  const revision = await rpc(client,'workspace_edit_application',positive,{
-    target_id:row.id, expected_revision:row.revision, fields, submission_date:submissionDate, checklist_labels:checklistLabels,
-    ...(checklistOrders.length ? {checklist_orders:checklistOrders} : {}),
-  })
-  requestCalendarSync(client)
-  return revision
-}
+) => rpc(client,'workspace_edit_application',positive,{
+  target_id:row.id, expected_revision:row.revision, fields, submission_date:submissionDate, checklist_labels:checklistLabels,
+  ...(checklistOrders.length ? {checklist_orders:checklistOrders} : {}),
+})
 export const documentChange = (client: SupabaseClient, operation: string, payload: Payload) =>
   rpc(client, 'workspace_document_change', z.object({ id, storage_key: z.string().optional() }), { operation, payload })
 

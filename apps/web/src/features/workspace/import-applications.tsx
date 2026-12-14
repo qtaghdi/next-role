@@ -7,7 +7,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { z } from 'zod'
 import { useDraftGuard } from '../../app/leave-guard'
-import { requestCalendarSync } from '../../platform/calendar-sync'
 import { ErrorMessage, FileField, Fold, StableButtonLabel } from './controls'
 import { kinds, rpc, useWorkspaceMutation } from './data'
 import { applied, maxImportSize, parseImport, preview } from './import-schema'
@@ -53,7 +52,6 @@ export const ImportApplications = ({ client }: { client: SupabaseClient }) => {
     const result = await rpc(client,'workspace_application_import',applied,{
       entries:current.entries,expected_preview:current.preview,selected_ids:selected,
     })
-    requestCalendarSync(client)
     setFinished(result)
     setSelected([])
   })

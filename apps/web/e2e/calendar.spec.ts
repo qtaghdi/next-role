@@ -9,6 +9,7 @@ test('switches and disconnects the calendar account without changing the workspa
   let email: string | null = null
   let synched = false
   let loginCount = 0
+  let automaticRequests = 0
   await page.route('https://next-role-auth.invalid/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -35,6 +36,7 @@ test('switches and disconnects the calendar account without changing the workspa
     expect(route.request().headers().authorization).toBe('Bearer ' + token)
     const { action } = route.request().postDataJSON()
     if (action === 'connect') return route.fulfill({ json: { url: baseURL + '/api/google-calendar?launch=synthetic' } })
+    if (action === 'auto-sync') automaticRequests += 1
     if (action === 'sync') synched = Boolean(email)
     if (action === 'disconnect') email = null
     return route.fulfill({ json: { connection: email
@@ -45,7 +47,16 @@ test('switches and disconnects the calendar account without changing the workspa
   await page.goto('/')
   await page.getByRole('button', { name: 'Google로 계속하기' }).click()
   await page.getByRole('link', { name: '설정', exact: true }).click()
-  await page.getByRole('button', { name: 'Google 캘린더 연결', exact: true }).click()
+  const connect = page.getByRole('button', { name: 'Google 캘린더 연결', exact: true })
+  await expect(connect).toBeVisible()
+  await expect.poll(() => automaticRequests).toBe(1)
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(connect).toBeVisible()
+  expect(automaticRequests).toBe(1)
+  await connect.click()
   await expect(page.getByText('first@example.com')).toBeVisible()
   await page.getByText('아이폰 기본 캘린더에 표시하기').click()
   await expect(page.getByText(/캘린더 계정에서 위와 같은/)).toBeVisible()
