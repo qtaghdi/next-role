@@ -233,7 +233,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(frame).toHaveAttribute('src',postingUrl)
   await expect(frame).toHaveAttribute('sandbox','allow-scripts')
   await expect(side.getByRole('link',{name:'새 탭에서 열기'})).toHaveAttribute('href',postingUrl)
-  const left = await page.getByRole('heading',{name:'계정 연결 합성 공고'}).boundingBox()
+  const left = await page.getByRole('heading',{name:'계정 연결 합성 공고',level:1,exact:true}).boundingBox()
   const right = await side.boundingBox()
   expect(right?.x ?? 0).toBeGreaterThan((left?.x ?? 0)+(left?.width ?? 0))
   await side.getByRole('button',{name:'미리보기 닫기'}).press('Escape')
