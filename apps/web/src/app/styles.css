@@ -29,8 +29,6 @@
     --nr-muted: var(--om-semantic-color-muted);
     --nr-accent: #1764c4;
     --nr-accent-soft: #edf5ff;
-    --nr-ring-rejected: #dedede;
-    --nr-ring-empty: #ededed;
     --nr-inverse: var(--om-semantic-color-on-action);
   }
   :root[data-om-theme="dark"] {
@@ -43,8 +41,6 @@
     --nr-muted: var(--om-semantic-color-muted);
     --nr-accent: #68a7ff;
     --nr-accent-soft: #102542;
-    --nr-ring-rejected: #424242;
-    --nr-ring-empty: #2a2a2a;
     --nr-inverse: var(--om-semantic-color-on-action);
   }
   html { scrollbar-gutter: stable; }
@@ -304,9 +300,4 @@
     .nr-icon-button, .nr-nav-link { min-block-size: 2.75rem; }
     .nr-icon-button { inline-size: 2.75rem; }
   }
-  .nr-ring-pass { stroke: var(--nr-accent); }
-  .nr-ring-rejected { stroke: var(--nr-ring-rejected); }
-  .nr-ring-empty { stroke: var(--nr-ring-empty); }
-  .nr-dot-pass { background: var(--nr-accent); }
-  .nr-dot-rejected { background: var(--nr-ring-rejected); }
 }

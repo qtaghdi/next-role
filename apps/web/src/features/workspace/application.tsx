@@ -487,8 +487,8 @@ const InlineField = ({ label, active, activate, display, children }: {
   </div>
 }
 
-const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='공고명',dateAction,actions,comparisonOpen,onComparisonToggle }: ClientProps & {
-  row: Detail; summaryId: string; editing?: boolean; initialField?: string; dateAction?: ReactNode; actions: ReactNode; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void
+const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='공고명',dateAction,actions,children,comparisonOpen,onComparisonToggle }: ClientProps & {
+  row: Detail; summaryId: string; editing?: boolean; initialField?: string; dateAction?: ReactNode; actions: ReactNode; children?: ReactNode; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void
 }) => {
   const deadlineHelp = useId()
   const [activeField,setActiveField] = useState(initialField)
@@ -513,6 +513,15 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
     const form=element.closest('form')
     if (form) setDraft(new FormData(form))
   }
+  const requirements = <section className="nr-reading-section" aria-label="지원 조건">
+    <SectionHeading title="지원 조건" icon={ClipboardCheck} />
+    <dl className="nr-application-comparison">
+      <div><dt>학력</dt><dd>{field('학력',textValue('education',row.education) ?? blank,
+        <Input name="education" aria-label="학력" defaultValue={row.education ?? ''} />)}</dd></div>
+      <div><dt>경력</dt><dd>{field('경력',textValue('experience',row.experience) ?? blank,
+        <Input name="experience" aria-label="경력" defaultValue={row.experience ?? ''} />)}</dd></div>
+    </dl>
+  </section>
   return <div id={summaryId} className="nr-application-summary"
     onChange={editing ? (event) => { if (!(event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)) updateDraft(event.currentTarget) } : undefined}
     onCompositionEnd={editing ? (event) => updateDraft(event.currentTarget) : undefined}>
@@ -563,6 +572,9 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
         </ApplicationProperty>
       </dl>
     </header>
+    {(!submitted || editing) && requirements}
+    {children}
+    {submitted && !editing && requirements}
     <section className="nr-reading-section nr-application-overview" aria-label="개요">
       <SectionHeading title="개요" icon={Files} />
       {field('메모',<ApplicationOverview overview={overview} />,
@@ -570,12 +582,8 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
       {overview.imported && <Fold title="Notion에서 이관한 기록">
         <pre className="whitespace-pre-wrap break-words font-sans text-sm">{overview.imported}</pre>
       </Fold>}
-      <Fold title="비교 정보" open={comparisonOpen} onToggle={onComparisonToggle}>
+      <Fold title="연봉과 평가" open={comparisonOpen} onToggle={onComparisonToggle}>
         <dl className="nr-application-comparison">
-          <div><dt>학력</dt><dd>{field('학력',textValue('education',row.education) ?? blank,
-            <Input name="education" aria-label="학력" defaultValue={row.education ?? ''} />)}</dd></div>
-          <div><dt>경력</dt><dd>{field('경력',textValue('experience',row.experience) ?? blank,
-            <Input name="experience" aria-label="경력" defaultValue={row.experience ?? ''} />)}</dd></div>
           <div><dt>예상 연봉</dt><dd>{field('예상 연봉',
             formatMoney(numberValue('annual_salary_min_krw',row.annual_salary_min_krw),numberValue('annual_salary_max_krw',row.annual_salary_max_krw)),
             <div className="space-y-2">
@@ -588,7 +596,9 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
             <Input name="tags" aria-label="비고 태그 (쉼표 구분)" defaultValue={row.tags.join(', ')} />)}</dd></div>
         </dl>
       </Fold>
-      {editing ? <CompanyReviewFields reviews={initialReviews} /> : <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />}
+      {editing ? <CompanyReviewFields reviews={initialReviews} /> : <Fold title="회사 리뷰 보기">
+        <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />
+      </Fold>}
     </section>
   </div>
 }
@@ -702,6 +712,28 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
     setDeletions([])
     setSaved(didSave)
   }
+  const checklist = <section className="nr-reading-section" aria-label="지원 체크리스트">
+    <ChecklistPanel client={client} row={row} items={row.checklist.filter((item) => item.section === 'application')}
+      stageId={null} section="application" editor={checklistEditor} />
+  </section>
+  const submissions = <SubmissionPanel client={client} row={row} readOnly={editing} />
+  const stages = (submitted || row.stages.length > 0) && <section className="nr-reading-section" aria-label="전형과 면접">
+    <SectionHeading title="전형과 면접" icon={NotebookPen} action={submitted && !editing &&
+      <div className="flex flex-wrap gap-2">
+        <FormAction label="전형 추가" addIcon success="전형을 추가했어요.">
+          {(onSaved) => <StageForm client={client} row={row} onSaved={onSaved} />}
+        </FormAction>
+        <FormAction label="최종 결과 기록" success="최종 결과를 저장했어요.">
+          {(onSaved) => <FinalOutcome client={client} row={row} onSaved={onSaved} />}
+        </FormAction>
+      </div>} />
+    {row.next_stage && <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+      <strong>다음 전형</strong><span>{row.next_stage.label ?? kinds[row.next_stage.kind]}</span>
+      <span className="tabular-nums text-muted">{displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}</span>
+    </p>}
+    {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} editor={checklistEditor} />)}
+  </section>
+  const workSections = submitted ? <>{stages}{submissions}{checklist}</> : <>{checklist}{submissions}{stages}</>
   return <article className="nr-detail nr-application-document" data-editing={editing || undefined}>
     <ApplicationBreadcrumb current={row.company_name} />
     {editing ? <section className="nr-application-editor" aria-label="공고 편집">
@@ -719,25 +751,9 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
       <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>
         <Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" />
       </Button>
-    </>} />}
+    </>}>{workSections}</ApplicationSummary>}
     <p role="status" className={saved ? 'text-sm text-muted' : 'sr-only'}>{saved ? '공고 정보를 저장했어요.' : ''}</p>
     <ErrorMessage error={archive.error} />
-    <section className="nr-reading-section" aria-label="지원 체크리스트">
-      <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" editor={checklistEditor} />
-    </section>
-    <section className="nr-reading-section"><SectionHeading title="전형과 면접" icon={NotebookPen} action={submitted && !editing &&
-      <div className="flex flex-wrap gap-2">
-        <FormAction label="전형 추가" addIcon success="전형을 추가했어요.">
-          {(onSaved) => <StageForm client={client} row={row} onSaved={onSaved} />}
-        </FormAction>
-        <FormAction label="최종 결과 기록" success="최종 결과를 저장했어요.">
-          {(onSaved) => <FinalOutcome client={client} row={row} onSaved={onSaved} />}
-        </FormAction>
-      </div>} />
-      {editing && <p className="text-sm text-muted">전형과 결과는 공고 편집을 끝낸 뒤 변경할 수 있어요.</p>}
-      {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
-      {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} editor={checklistEditor} />)}
-    </section>
-    <SubmissionPanel client={client} row={row} readOnly={editing} />
+    {editing && workSections}
   </article>
 }
