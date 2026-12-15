@@ -72,8 +72,14 @@ export const rpc = async <T>(client: SupabaseClient, name: string, schema: z.Zod
   if (!parsed.success) throw new Error('저장소 응답의 형식을 확인할 수 없어요.')
   return parsed.data
 }
-export const useWorkspaceQuery = <T>(client: SupabaseClient, name: string, schema: z.ZodType<T>, args?: object, options?: Pick<UseQueryOptions<T>, 'placeholderData' | 'enabled'>) =>
-  useQuery({ queryKey: ['workspace', name, args], queryFn: () => rpc(client, name, schema, args), ...options })
+export const useWorkspaceQuery = <T>(
+  client: SupabaseClient, name: string, schema: z.ZodType<T>, args?: object,
+  { cacheDate, ...options }: Pick<UseQueryOptions<T>, 'placeholderData' | 'enabled'> & { cacheDate?: string } = {},
+) => useQuery({
+  queryKey: cacheDate ? ['workspace', name, args, cacheDate] : ['workspace', name, args],
+  queryFn: () => rpc(client, name, schema, args),
+  ...options,
+})
 export const useWorkspaceMutation = <T>(work: (input: T) => Promise<unknown>) => {
   const cache = useQueryClient()
   return useMutation({ mutationFn: work, onSuccess: async () => {

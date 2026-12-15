@@ -11,12 +11,13 @@ import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { agenda, displayDate, insights, kinds, seoul, today, useWorkspaceQuery } from './data'
+import { agenda, displayDate, insights, kinds, seoul, useWorkspaceQuery } from './data'
 import type { Counts, ScheduleEvent } from './data'
 import { QueryError } from './controls'
 import { LoadingRegion, LoadingRows, Placeholder } from './loading'
 import { AddApplicationLink,Icon,PageHeading,SectionHeading } from './presentation'
 import { OutcomeRing, decidedOutcome } from './outcome-ring'
+import { useSeoulDate } from './seoul-date'
 
 const scheduleLabels: ScheduleCalendarLabels = {
   day: '일', week: '주', month: '월', agenda: '목록', previous: '이전 달', next: '다음 달',
@@ -44,9 +45,11 @@ const eventTime = (event: ScheduleEvent) => {
 }
 
 export const Dashboard = ({ client }: { client: SupabaseClient }) => {
-  const [date,setDate] = useState(today)
+  const currentDate = useSeoulDate()
+  const [selectedDate,setSelectedDate] = useState<string | null>(null)
+  const date = selectedDate ?? currentDate
   const range = getScheduleRange('month',date)
-  const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{placeholderData:keepPreviousData})
+  const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{placeholderData:keepPreviousData,cacheDate:currentDate})
   const events = query.data?.events ?? []
   const loadingEvents = query.isPending || query.isPlaceholderData
   const rows = new Map(events.map((row) => [row.event_id,row]))
@@ -54,7 +57,8 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
     <PageHeading title="일정" action={<AddApplicationLink />} />
     <div className="nr-calendar">
       <ScheduleCalendar
-        date={date} today={today()} view="month" onDateChange={setDate}
+        date={date} today={currentDate} view="month"
+        onDateChange={next => setSelectedDate(next === currentDate ? null : next)}
         locale="ko-KR" labels={scheduleLabels}
         events={events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name }))}
         status={loadingEvents ? <LoadingRows label="선택한 날짜의 일정을 불러오는 중이에요." />
@@ -116,9 +120,9 @@ const periodOptions = [
   { value:'custom',label:'직접 설정' },
 ]
 
-const presetPeriod = (days: number): Period => {
-  const end = TZDate.tz(seoul)
-  return { from:format(subDays(end,days-1),'yyyy-MM-dd'), to:format(end,'yyyy-MM-dd') }
+const presetPeriod = (currentDate: string, days: number): Period => {
+  const end = new TZDate(currentDate + 'T00:00:00+09:00',seoul)
+  return { from:format(subDays(end,days-1),'yyyy-MM-dd'), to:currentDate }
 }
 
 const periodSummary = ({ from, to }: Period) => {
@@ -168,7 +172,9 @@ const CustomPeriodDialog = ({ open, onOpenChange, initial, onApply, restoreFocus
 const primaryStages = ['document','coding_test','assignment','interview_1','interview_2','interview_3_plus','final_interview']
 
 export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
-  const [{preset,period},setFilter] = useState<Filter>({preset:'all',period:emptyPeriod})
+  const [{preset,period:customPeriod},setFilter] = useState<Filter>({preset:'all',period:emptyPeriod})
+  const currentDate = useSeoulDate()
+  const period = preset === '30' || preset === '90' ? presetPeriod(currentDate,Number(preset)) : customPeriod
   const [editor,setEditor] = useState({open:false,instance:0})
   const trigger = useRef<HTMLButtonElement>(null)
   const scopeId = useId()
@@ -179,7 +185,7 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
     if (value === 'custom') {
       setEditor(current => ({open:true,instance:current.instance+1}))
     } else if (value === 'all' || value === '30' || value === '90') {
-      setFilter({preset:value,period:value === 'all' ? emptyPeriod : presetPeriod(Number(value))})
+      setFilter({preset:value,period:emptyPeriod})
     }
   }
   return <section className="nr-insights">
