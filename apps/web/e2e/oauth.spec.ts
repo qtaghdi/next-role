@@ -272,6 +272,23 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(applicationLink).toHaveCSS('text-decoration-line','none')
 
   const search = page.getByRole('searchbox',{ name:'공고 검색' })
+  const roleFilter = page.getByRole('combobox',{name:'직군',exact:true})
+  await roleFilter.press('Enter')
+  const roleMenu = page.getByRole('listbox')
+  await expect(roleMenu).toBeVisible()
+  await expect(roleMenu).toHaveCSS('scrollbar-gutter','auto')
+  const menuSpacing = await roleMenu.evaluate(menu => {
+    const menuBounds = menu.getBoundingClientRect()
+    const optionBounds = menu.querySelector('[role="option"]')!.getBoundingClientRect()
+    return {
+      overflows:menu.scrollHeight > menu.clientHeight,
+      difference:Math.abs((optionBounds.left - menuBounds.left) - (menuBounds.right - optionBounds.right)),
+    }
+  })
+  expect(menuSpacing).toEqual({overflows:false,difference:0})
+  await roleFilter.press('Escape')
+  await expect(roleMenu).toBeHidden()
+  await expect(roleFilter).toBeFocused()
   const searchRequests = activeListRequests
   await search.dispatchEvent('compositionstart',{data:''})
   await search.fill('ㅎ')
