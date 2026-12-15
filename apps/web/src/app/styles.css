@@ -123,19 +123,28 @@
   .nr-calendar { min-inline-size: 0; border: 1px solid var(--nr-line); border-radius: .625rem; }
   .nr-calendar .om-schedule { border-radius: inherit; }
   .nr-calendar-with-month-picker > .om-schedule > .om-schedule-month-toolbar { display: none; }
-  .nr-calendar-toolbar .nr-calendar-month-button { font-size: .875rem; font-weight: 650; white-space: nowrap; padding-inline: .25rem; }
-  .nr-calendar .om-schedule-month :is(th, .om-schedule-date-number) { font-size: .875rem; }
-  .nr-calendar .om-schedule-month .om-schedule-date-number {
-    font-weight: 500;
-    position: relative;
-    inset-block-start: -2px;
-    transform: none;
+  .nr-calendar-toolbar .nr-calendar-month-button { font-size: .9375rem; font-weight: 650; white-space: nowrap; padding-inline: .25rem; }
+  .nr-calendar .om-schedule-month th { font-size: .875rem; }
+  .nr-calendar .om-schedule-month .om-schedule-date-number { font-size: .9375rem; font-weight: 500; transform: none; }
+  .nr-calendar .om-schedule-date-dot { display: none; }
+  .nr-calendar .om-schedule-month button:not([aria-pressed=true]) time:has(.om-schedule-date-dot) {
+    background: var(--nr-accent-soft);
+    color: var(--nr-accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nr-accent) 32%, transparent);
+  }
+  .nr-calendar .om-schedule-month button[aria-pressed=true] time:has(.om-schedule-date-dot) {
+    box-shadow: inset 0 0 0 2px var(--nr-accent);
+  }
+  @media (forced-colors: active) {
+    .nr-calendar .om-schedule-month time:has(.om-schedule-date-dot) { outline: 1px solid CanvasText; outline-offset: -3px; }
   }
   .nr-calendar-toolbar .nr-calendar-month-button svg { inline-size: .75rem; }
+  .nr-calendar-picker-heading { display: flex; align-items: center; gap: .5rem; min-block-size: 2rem; }
+  .nr-calendar-picker-heading .om-button { flex: none; }
   .nr-calendar-picker-years { display: flex; align-items: center; justify-content: space-between; gap: .375rem; margin-block: .75rem .5rem; }
   .nr-calendar-picker-years p { font-size: .875rem; font-variant-numeric: tabular-nums; }
   .nr-calendar-picker-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .25rem; }
-  .nr-calendar-picker-grid .om-button { font-size: .875rem; padding-inline: .25rem; min-block-size: 2.5rem; }
+  .nr-calendar-picker-grid .om-button { font-size: .9375rem; padding-inline: .25rem; min-block-size: 2.5rem; }
   .nr-calendar .om-schedule-agenda { min-block-size: var(--om-semantic-control-height); }
   .nr-calendar .om-schedule-week h4 { font-size: .8125rem; }
   .nr-calendar .om-schedule-week ul { margin-block-start: .5rem; }

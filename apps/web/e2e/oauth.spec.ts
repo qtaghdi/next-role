@@ -560,7 +560,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     const selectedDate = page.getByRole('button',{name:/일정 1건/})
     await expect(selectedDate).toHaveAttribute('aria-pressed','true')
     await expect(selectedDate.locator('time')).toHaveCSS('text-decoration-line','none')
-    await expect(selectedDate.locator('time .om-schedule-date-dot')).toBeVisible()
+    await expect(selectedDate.locator('time .om-schedule-date-dot')).toBeHidden()
+    await expect(selectedDate.locator('time')).not.toHaveCSS('box-shadow','none')
+    await expect(selectedDate.locator('.om-schedule-date-number')).toHaveCSS('font-size','15px')
     await expect(page.locator('html')).toHaveCSS('scrollbar-gutter','stable')
     const geometry = () => page.locator('.nr-calendar').evaluate((calendar) => {
       const rect = (selector: string) => {
@@ -703,6 +705,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await yearPicker.getByRole('button',{name:'2028년',exact:true}).click()
     const monthPicker = page.getByRole('dialog',{name:'2028년 월 선택',exact:true})
     await expect(monthPicker.getByRole('group',{name:'월',exact:true}).getByRole('button')).toHaveCount(12)
+    await monthPicker.getByRole('button',{name:'연도 다시 선택',exact:true}).click()
+    await expect(yearPicker.getByRole('button',{name:'2028년',exact:true})).toBeFocused()
+    await yearPicker.getByRole('button',{name:'2028년',exact:true}).press('Enter')
     await monthPicker.getByRole('button',{name:'3월',exact:true}).click()
     const newMonth = page.getByRole('button',{name:'2028년 3월',exact:true})
     await expect(newMonth).toBeFocused()

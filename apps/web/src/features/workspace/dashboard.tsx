@@ -98,7 +98,11 @@ const CalendarMonthToolbar = ({ date, today, titleId, onDateChange, onToday }: {
           event.preventDefault()
           selectedChoice.current.focus()
         }}>
-          <DialogTitle>{step === 'year' ? '연도 선택' : chosenYear + '년 월 선택'}</DialogTitle>
+          <div className="nr-calendar-picker-heading">
+            {step === 'month' && <IconButton size="sm" variant="ghost" aria-label="연도 다시 선택"
+              title="연도 다시 선택" onClick={() => setStep('year')}><Icon icon={ChevronLeft} /></IconButton>}
+            <DialogTitle>{step === 'year' ? '연도 선택' : chosenYear + '년 월 선택'}</DialogTitle>
+          </div>
           <DialogDescription className="sr-only">
             {step === 'year' ? '연도를 고르면 월을 선택할 수 있어요.' : '월을 선택하면 해당 달로 이동해요.'}
           </DialogDescription>
@@ -116,16 +120,13 @@ const CalendarMonthToolbar = ({ date, today, titleId, onDateChange, onToday }: {
                   ref={year === chosenYear ? selectedChoice : undefined} disabled={year < 1 || year > 9999}
                   onClick={() => { setChosenYear(year); setStep('month') }}>{year}년</Button>)}
             </div>
-          </> : <>
-            <Button size="sm" variant="ghost" className="mt-2" onClick={() => setStep('year')}>
-              <Icon icon={ChevronLeft} />연도 다시 선택
-            </Button>
-            <div className="nr-calendar-picker-grid mt-2" role="group" aria-label="월">
+          </> :
+            <div className="nr-calendar-picker-grid mt-3" role="group" aria-label="월">
               {Array.from({length:12},(_,index) => index + 1).map(month =>
                 <Button key={month} size="sm" variant={chosenYear === currentYear && month === currentMonth ? 'primary' : 'ghost'}
                   ref={month === currentMonth ? selectedChoice : undefined} onClick={() => chooseMonth(month)}>{month}월</Button>)}
             </div>
-          </>}
+          }
         </DialogContent>
       </Dialog>
       <IconButton size="sm" variant="ghost" aria-label="다음 달" onClick={() => shiftMonth(1)}><Icon icon={ChevronRight} /></IconButton>
