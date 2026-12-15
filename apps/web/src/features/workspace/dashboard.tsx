@@ -5,7 +5,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Select } from '@oddmash/ui/select'
 import { getScheduleRange, ScheduleCalendar } from '@oddmash/ui/schedule-calendar'
 import type { ScheduleCalendarLabels } from '@oddmash/ui/schedule-calendar'
-import { ArrowUpRight, ChartPie, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Phone, Terminal, Timer, Users } from 'lucide-react'
+import { ArrowUpRight, ChartPie, ChevronLeft, ChevronRight, Clock3, FileText, Phone, Terminal, Timer, Users } from 'lucide-react'
 import { addMonths, format, subDays } from 'date-fns'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -90,7 +90,7 @@ const CalendarMonthToolbar = ({ date, today, titleId, onDateChange, onToday }: {
       }}>
         <DialogTrigger asChild>
           <Button id={titleId} className="nr-calendar-month-button" size="sm" variant="ghost">
-            {monthLabel.format(new Date(date + 'T00:00:00Z'))}<Icon icon={ChevronDown} />
+            {monthLabel.format(new Date(date + 'T00:00:00Z'))}
           </Button>
         </DialogTrigger>
         <DialogContent onOpenAutoFocus={event => {
@@ -98,11 +98,10 @@ const CalendarMonthToolbar = ({ date, today, titleId, onDateChange, onToday }: {
           event.preventDefault()
           selectedChoice.current.focus()
         }}>
-          <div className="nr-calendar-picker-heading">
-            {step === 'month' && <IconButton size="sm" variant="ghost" aria-label="연도 다시 선택"
-              title="연도 다시 선택" onClick={() => setStep('year')}><Icon icon={ChevronLeft} /></IconButton>}
-            <DialogTitle>{step === 'year' ? '연도 선택' : chosenYear + '년 월 선택'}</DialogTitle>
-          </div>
+          <DialogTitle className="nr-calendar-picker-heading">
+            {step === 'year' ? '연도 선택' : <><button type="button" className="nr-calendar-picker-year-link"
+              title="연도 다시 선택" onClick={() => setStep('year')}>{chosenYear}년</button>{' 월 선택'}</>}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             {step === 'year' ? '연도를 고르면 월을 선택할 수 있어요.' : '월을 선택하면 해당 달로 이동해요.'}
           </DialogDescription>
