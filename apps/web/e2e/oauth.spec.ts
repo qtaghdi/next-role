@@ -110,6 +110,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) return request.method() === 'GET'
       ? route.fulfill({ headers:cors, contentType:'application/pdf', body:'%PDF-1.4\n%%EOF' })
       : route.fulfill({ headers:cors, json:{} })
+    if (url.pathname === '/rest/v1/rpc/workspace_attach_document_link') {
+      expect(request.postDataJSON().payload).toMatchObject({
+        name:'합성 신규 링크',kind:'portfolio',external_url:'https://example.test/sample',
+      })
+      return route.fulfill({headers:cors,json:{id:versionId}})
+    }
     if (url.pathname === '/rest/v1/rpc/workspace_attach_pdf') {
       attachments.push(request.postDataJSON().payload)
       return route.fulfill({ headers:cors, json:{id:rowId} })
@@ -152,6 +158,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
         overall:{passed:2,failed:3,pending:1,excluded:0}, stages:[
           {kind:'document',passed:0,failed:3,pending:0,excluded:0},
           {kind:'interview_2',passed:0,failed:0,pending:1,excluded:0},
+          {kind:'final_interview',passed:0,failed:0,pending:0,excluded:0},
         ], missing_dates:0,
       } })
     }
@@ -204,12 +211,16 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('status').filter({hasText:'공고 목록을 불러오는 중이에요.'})).toHaveCount(1)
   await expect(tableRegion).toHaveAttribute('aria-busy','true')
   await expect(tableRegion.getByRole('columnheader',{name:'회사·공고'})).toBeVisible()
+  await expect(tableRegion.getByRole('columnheader',{name:'직군',exact:true})).toHaveCount(0)
+  const mobileSummary = tableRegion.locator('tbody .nr-mobile-application-meta').first()
+  await expect(mobileSummary).toBeVisible()
   await expect(tableRegion.locator('tbody tr[aria-hidden="true"]')).toHaveCount(3)
   await expect(tableRegion.locator('.om-skeleton').first()).toHaveCSS('animation-name','none')
   const pendingTableTop = (await tableRegion.boundingBox())?.y ?? -1
   finishList()
   await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
   await expect(tableRegion).toHaveAttribute('aria-busy','false')
+  await expect(mobileSummary.getByText(/마감/)).toBeVisible()
   expect((await tableRegion.boundingBox())?.y).toBeCloseTo(pendingTableTop,0)
   const activeApplications = page.getByRole('tab',{ name:'공고 목록' })
   await expect(activeApplications).toHaveAttribute('aria-selected','true')
@@ -314,6 +325,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await submissionRegion.getByRole('link',{name:'제출 자료 관리'}).click()
   await expect(page).toHaveURL(new RegExp(`/documents\\?application=${rowId}$`))
   await expect(page.getByRole('region',{name:'연결할 공고'})).toContainText('계정 연결 합성 공고')
+  await expect(page.getByText('새 자료 등록하고 연결',{exact:true})).toBeVisible()
   const documentSearch = page.getByRole('searchbox',{name:'자료 검색'})
   await documentSearch.fill('포트폴리오')
   await expect(page.getByRole('article',{name:'합성 Notion 자료'})).toHaveCount(0)
@@ -341,15 +353,18 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
 
   const checklist = page.getByRole('listitem').filter({hasText:'합성 체크리스트'})
   await expect(checklist.getByText('이름 수정',{exact:true})).toHaveCount(0)
-  const removeAction = checklist.getByRole('button',{name:'삭제',exact:true})
+  await expect(checklist.getByRole('button',{name:/삭제/})).toHaveCount(0)
+  await page.getByRole('button',{name:'공고 수정',exact:true}).click()
+  const removeAction = page.getByRole('button',{name:'합성 체크리스트 삭제 예약',exact:true})
   await expect(removeAction).toHaveClass(/nr-destructive/)
   await removeAction.click()
-  const confirmRemove = page.getByRole('alertdialog',{name:'체크리스트 항목을 삭제할까요?'})
-  await expect(confirmRemove.getByRole('button',{name:'삭제',exact:true})).toHaveClass(/om-button--danger/)
-  await expect(confirmRemove.getByRole('button',{name:'취소',exact:true})).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(confirmRemove).toBeHidden()
+  const restoreChecklist = page.getByRole('button',{name:'되돌리기',exact:true})
+  await expect(restoreChecklist).toBeFocused()
+  await expect(page.getByText('삭제 예정',{exact:false})).toBeVisible()
+  await restoreChecklist.click()
   await expect(removeAction).toBeFocused()
+  await page.getByRole('region',{name:'공고 편집'}).getByRole('button',{name:'취소',exact:true}).click()
+  await expect(checklist.getByRole('checkbox')).toBeVisible()
 
   await page.getByText('새 PDF 첨부',{exact:true}).click()
   const synthetic = {name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic')}
@@ -403,11 +418,6 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(logoSave).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(editLogo).toBeFocused()
-  await removeAction.click()
-  const confirm = page.getByRole('alertdialog',{ name:'체크리스트 항목을 삭제할까요?' })
-  await expect(confirm.getByText('합성 체크리스트')).toBeVisible()
-  await confirm.getByRole('button',{ name:'취소' }).click()
-  await expect(page.getByRole('checkbox',{ name:'합성 체크리스트' })).toBeVisible()
   const checklistAdd = page.locator('summary').filter({ hasText:'체크리스트 항목 추가' })
   const checklistField = page.getByRole('textbox',{ name:'새 체크리스트 항목' })
   await expect(checklistField).toBeHidden()
@@ -553,7 +563,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await page.getByRole('button', { name: '로그아웃' }).click()
   const logout = page.getByRole('alertdialog',{ name:'로그아웃할까요?' })
   const cancelLogout = logout.getByRole('button',{name:'취소',exact:true})
-  await expect(cancelLogout).toHaveClass(/om-button--danger/)
+  await expect(cancelLogout).toHaveClass(/om-button--secondary/)
   await logout.evaluate(panel => {
     const title = panel.querySelector('h2')
     if (!title) throw new Error('Missing logout dialog title')
@@ -668,12 +678,17 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(figmaPreview.locator('iframe')).toHaveAttribute('src',/node-id=24-6/)
     await expect(figmaPreview.getByRole('link',{name:'Figma에서 열기'})).toHaveAttribute('href',figmaUrl)
     await figmaPreview.getByRole('button',{name:'미리보기 닫기'}).click()
-    await page.getByText('자료 묶음 만들기',{ exact:true }).click()
-    const documentKind = page.getByRole('combobox',{ name:'자료 종류',exact:true })
+    await page.getByText('자료 추가',{exact:true}).click()
+    await page.getByRole('tab',{name:'Figma·외부 링크',exact:true}).click()
+    const registerLink = page.getByRole('tabpanel',{name:'Figma·외부 링크'})
+    await registerLink.getByLabel('Figma 또는 외부 링크').fill('https://example.test/sample')
+    await registerLink.getByLabel('자료 이름',{exact:true}).fill('합성 신규 링크')
+    const documentKind = registerLink.getByRole('combobox',{name:'자료 종류',exact:true})
     await documentKind.press('ArrowDown')
-    await page.getByRole('option',{ name:'포트폴리오',exact:true }).click()
+    await page.getByRole('option',{name:'포트폴리오',exact:true}).click()
     await expect(documentKind).toContainText('포트폴리오')
-    await expect(documentKind.locator("xpath=ancestor::form").locator('input[type="hidden"][name="kind"]')).toHaveValue('portfolio')
+    await registerLink.getByRole('button',{name:'링크 등록',exact:true}).click()
+    await expect(registerLink.getByText('링크를 등록했어요.',{exact:true})).toBeVisible()
     await page.getByRole('link',{name:'통계'}).click()
     await expect(page).toHaveTitle('통계')
     await expect(page.getByRole('link',{name:'통계'})).toHaveAttribute('aria-current','page')
@@ -686,6 +701,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:/서류: 0.0%/})).toBeVisible()
     await expect(page.getByRole('img',{name:'2차 면접: 집계할 결과 없음'})).toBeVisible()
+    await expect(page.getByRole('heading',{name:'최종 면접',exact:true})).toHaveCount(0)
     await period.click()
     await page.getByRole('option',{name:'최근 30일',exact:true}).click()
     await expect(period).toHaveText('최근 30일')

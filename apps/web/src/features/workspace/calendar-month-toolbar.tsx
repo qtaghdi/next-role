@@ -51,7 +51,7 @@ export const CalendarMonthToolbar = ({ date, today, titleId, onDateChange, onTod
         setOpen(next)
       }}>
         <DialogTrigger asChild>
-          <Button id={titleId} className="nr-calendar-month-button" size="sm" variant="ghost">
+          <Button id={titleId} title="연도와 월 선택" className="nr-calendar-month-button" size="sm" variant="ghost">
             {monthLabel.format(new Date(date + 'T00:00:00Z'))}
           </Button>
         </DialogTrigger>

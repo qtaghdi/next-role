@@ -7,7 +7,7 @@ import { Textarea } from '@oddmash/ui/textarea'
 import { Select } from '@oddmash/ui/select'
 import { Table } from '@oddmash/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send, Trash2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { useIsMutating } from '@tanstack/react-query'
@@ -136,9 +136,9 @@ export const WorkspaceList = ({ client }: ClientProps) => {
       <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
     </EmptyState>}
     {(loading || visible.length > 0) && <>
-      <p className="nr-table-hint">옆으로 밀어 더 보기</p>
+      {compare && <p className="nr-table-hint">옆으로 밀어 비교 열 보기</p>}
       <div className="nr-table-wrap" role="region" aria-label="공고 목록" aria-busy={loading} tabIndex={0}>
-        <Table className="nr-table">
+        <Table className="nr-table" data-compare={compare || undefined}>
           <thead><tr>
             {columns.map((name) =>
               <th key={name} scope="col" className="whitespace-nowrap">{name}</th>)}
@@ -148,12 +148,18 @@ export const WorkspaceList = ({ client }: ClientProps) => {
             <td className="min-w-36">
               <Placeholder className="h-3 w-24" />
               <Placeholder className="mt-1.5 h-2.5 w-20" />
+              <Placeholder className="nr-mobile-application-meta mt-1.5 h-3 w-28" />
             </td>
             {columns.slice(1).map((name) => <td key={name}><Placeholder className="h-3 w-10" /></td>)}
             <td className="nr-row-chevron" />
           </tr>) : visible.map((row) => <tr key={row.id} className="nr-application-row">
             <th scope="row" className="min-w-36"><Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch}}>{row.company_name}</Link>
-              {row.title && <span className="block font-normal opacity-80">{row.title}</span>}</th>
+              {row.title && <span className="block font-medium text-muted">{row.title}</span>}
+              <span className="nr-mobile-application-meta">
+                <ApplicationStatus status={row.status} />
+                <span className="text-muted">마감 {displayDate(row.deadline_on,row.deadline_at)}</span>
+              </span>
+            </th>
             <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><ApplicationStatus status={row.status} /></td>
             <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
             <td className="px-2">{row.next_stage ? `${row.next_stage.label ?? kinds[row.next_stage.kind]} · ${displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}` : '—'}</td>
@@ -185,15 +191,15 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </section>
 }
 
-const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle, labels, orders, initialField }: ClientProps & {
-  row: Detail; labels: Record<string,string>; orders: ChecklistOrders; initialField: string; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
+const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onComparisonToggle, labels, orders, deletions, initialField }: ClientProps & {
+  row: Detail; labels: Record<string,string>; orders: ChecklistOrders; deletions: string[]; initialField: string; summaryId: string; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void; refresh: () => Promise<void>; close: (saved: boolean) => void
 }) => {
   const [draftBase] = useState(row)
   const mutation = useWorkspaceMutation(({ fields, date, form }: { fields: Payload; date: string | null; form: FormData }) => {
-    const edits = Object.entries(labels).map(([id,label]) => ({id,label:label.trim()}))
+    const edits = Object.entries(labels).filter(([id]) => !deletions.includes(id)).map(([id,label]) => ({id,label:label.trim()}))
     if (edits.some(({label}) => !label)) throw new Error('체크리스트 이름을 입력하세요.')
     if (draftBase.submitted_on && !date) throw new Error('지원일을 입력하세요.')
-    return editApplication(client,draftBase,{...fields,notes:saveCompanyReviewLinks(readNullable(form,'notes'),form)},date===draftBase.submitted_on ? null : date,edits,Object.values(orders))
+    return editApplication(client,draftBase,{...fields,notes:saveCompanyReviewLinks(readNullable(form,'notes'),form)},date===draftBase.submitted_on ? null : date,edits,Object.values(orders),deletions)
   })
   return <SaveForm pending={mutation.isPending} showSubmit={false} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
@@ -246,6 +252,8 @@ type ChecklistOrders = Record<string,string[]>
 type ChecklistEditor = {
   labels: Record<string,string>
   orders: ChecklistOrders
+  deletions: string[]
+  toggleDeletion: (id: string) => void
   pending: boolean
   setLabel: (item: Checklist, value: string) => void
   setOrder: (group: string, initial: string[], next: string[]) => void
@@ -296,6 +304,13 @@ const ChecklistPanel = ({ client,row,items,stageId,section,editor }: ClientProps
     ? draftOrder.flatMap((id) => byId.get(id) ?? []) : items
   const [announcement,setAnnouncement] = useState('')
   const movedButton = useRef<HTMLButtonElement>(null)
+  const deletionFocus = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (deletionFocus.current) {
+      document.getElementById(deletionFocus.current)?.focus({preventScroll:true})
+      deletionFocus.current = null
+    }
+  },[editor?.deletions])
   useLayoutEffect(() => {
     if (movedButton.current) {
       movedButton.current.focus({preventScroll:true})
@@ -316,23 +331,37 @@ const ChecklistPanel = ({ client,row,items,stageId,section,editor }: ClientProps
   return <div className="space-y-3">
     {editor && <span className="sr-only" aria-live="polite">{announcement}</span>}
     {items.length > 0 && <ol className="m-0 list-none space-y-2 p-0">
-      {ordered.map((item,index) => <li className="nr-checklist-row" key={item.id}>
+      {ordered.map((item,index) => editor?.deletions.includes(item.id) ?
+        <li className="nr-checklist-row" key={item.id}>
+          <span className="text-sm text-muted"><s>{editor.labels[item.id] ?? item.label}</s> · 삭제 예정</span>
+          <Button type="button" size="sm" variant="ghost" disabled={editor.pending}
+            id={`checklist-delete-${item.id}`} onClick={() => {
+              deletionFocus.current = `checklist-delete-${item.id}`
+              editor.toggleDeletion(item.id)
+            }}>되돌리기</Button>
+        </li> : <li className="nr-checklist-row" key={item.id}>
         {editor ? <div className="nr-checklist-label">
           <Checkbox aria-label={item.label} checked={item.checked} disabled />
           <FitInput aria-label={`${item.label} 이름`} value={editor.labels[item.id] ?? item.label}
             required maxLength={160} disabled={editor.pending} onValueChange={(value) => editor.setLabel(item,value)} />
         </div> : <label className="nr-checklist-label"><Checkbox checked={item.checked} disabled={mutation.isPending}
           onChange={(event) => void save({ id:item.id,checked:event.target.checked }).catch(() => undefined)} /><span>{item.label}</span></label>}
-        <div className="nr-checklist-actions">{editor ? items.length>1 && <>
+        {editor && <div className="nr-checklist-actions">{items.length>1 && <>
           <IconButton className="nr-checklist-move" type="button" size="sm" variant="ghost" disabled={editor.pending}
             aria-label={`${editor.labels[item.id]?.trim() || item.label} 위로 이동`} aria-disabled={index===0}
             onClick={(event) => move(index,-1,event.currentTarget)}><Icon icon={ArrowUp} /></IconButton>
           <IconButton className="nr-checklist-move" type="button" size="sm" variant="ghost" disabled={editor.pending}
             aria-label={`${editor.labels[item.id]?.trim() || item.label} 아래로 이동`} aria-disabled={index===ordered.length-1}
             onClick={(event) => move(index,1,event.currentTarget)}><Icon icon={ArrowDown} /></IconButton>
-        </> : <ConfirmDelete label="삭제" title="체크리스트 항목을 삭제할까요?"
-          detail={item.label} disabled={mutation.isPending}
-          onConfirm={() => mutation.mutate({op:'remove_checklist',payload:{id:item.id}})} />}</div>
+        </>}
+          <IconButton className="nr-checklist-move nr-destructive" type="button" size="sm" variant="ghost"
+            id={`checklist-delete-${item.id}`} disabled={editor.pending} aria-label={`${editor.labels[item.id]?.trim() || item.label} 삭제 예약`}
+            onClick={() => {
+              deletionFocus.current = `checklist-delete-${item.id}`
+              editor.toggleDeletion(item.id)
+              setAnnouncement(`${item.label} · 저장하면 삭제돼요.`)
+            }}><Icon icon={Trash2} /></IconButton>
+        </div>}
       </li>)}
     </ol>}
     {!editor && <Fold title="체크리스트 항목 추가">
@@ -551,8 +580,8 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
             <Input name="tags" aria-label="비고 태그 (쉼표 구분)" defaultValue={row.tags.join(', ')} />)}</dd></div>
         </dl>
       </Fold>
+      {editing ? <CompanyReviewFields reviews={initialReviews} /> : <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />}
     </section>
-    {editing ? <CompanyReviewFields reviews={initialReviews} /> : <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />}
   </div>
 }
 
@@ -611,9 +640,12 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
   const [initialField,setInitialField] = useState('공고명')
   const [labels,setLabels] = useState<Record<string,string>>({})
   const [orders,setOrders] = useState<ChecklistOrders>({})
+  const [deletions,setDeletions] = useState<string[]>([])
   const pending = useIsMutating() > 0
-  useDraftGuard(editing && (Object.keys(labels).length > 0 || Object.keys(orders).length > 0))
-  const checklistEditor: ChecklistEditor | undefined = editing ? {labels,orders,pending,setOrder:(group,initial,next) => {
+  useDraftGuard(editing && (Object.keys(labels).length > 0 || Object.keys(orders).length > 0 || deletions.length > 0))
+  const checklistEditor: ChecklistEditor | undefined = editing ? {labels,orders,deletions,pending,toggleDeletion:(id) => {
+    setDeletions(previous => previous.includes(id) ? previous.filter(item => item!==id) : [...previous,id])
+  },setOrder:(group,initial,next) => {
     setOrders((previous) => {
       const draft = {...previous}
       if (initial.every((id,index) => id===next[index])) delete draft[group]
@@ -659,14 +691,15 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
     setEditing(false)
     setLabels({})
     setOrders({})
+    setDeletions([])
     setSaved(didSave)
   }
   return <article className="nr-detail nr-application-document" data-editing={editing || undefined}>
     <ApplicationBreadcrumb current={row.company_name} />
     {editing ? <section className="nr-application-editor" aria-label="공고 편집">
-      <Edit key={editorVersion} row={row} client={client} labels={labels} orders={orders} initialField={initialField} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
+      <Edit key={editorVersion} row={row} client={client} labels={labels} orders={orders} deletions={deletions} initialField={initialField} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen} close={closeEditor} refresh={async () => {
         const result = await refresh()
-        if (result.isSuccess) { setLabels({}); setOrders({}); setEditorVersion((version) => version + 1) }
+        if (result.isSuccess) { setLabels({}); setOrders({}); setDeletions([]); setEditorVersion((version) => version + 1) }
       }} />
     </section> : <ApplicationSummary row={row} client={client} summaryId={editId} comparisonOpen={comparisonOpen} onComparisonToggle={setComparisonOpen}
       dateAction={<Button ref={dateButton} size="sm" variant="secondary" disabled={pending} onClick={() => beginEdit('지원일')}>지원일 입력</Button>}

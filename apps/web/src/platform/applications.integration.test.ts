@@ -11,6 +11,11 @@ const asActor = async (role: 'authenticated' | 'anon', id = '') => {
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id])
   await db.exec(role === 'anon' ? 'set role anon' : 'set role authenticated')
 }
+const expectRolledBack = async (run: () => Promise<unknown>, code: string) => {
+  await db.exec('savepoint expected_error')
+  try { await expect(run()).rejects.toMatchObject({code}) }
+  finally { await db.exec('rollback to savepoint expected_error; release savepoint expected_error') }
+}
 const create = (requestId: string, company = '합성회사', url = 'https://example.com/job') =>
   db.query<{ id: string }>('select public.application_create($1,$2,null,$3) as id', [requestId, company, url])
 
@@ -44,6 +49,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214031000_workspace_notion_archive_import.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214032000_workspace_checklist_order.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214033000_workspace_templates.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215000000_workspace_task_flows.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -159,6 +165,52 @@ describe('application SQL and RLS', () => {
     } finally {
       await db.exec('rollback')
     }
+  })
+
+  it('deletes selected checklist items only as part of a valid application edit', async () => {
+    await db.exec('begin')
+    try {
+      await asActor('authenticated',owner)
+      const {rows:[{id}]} = await create('85dfacb9-e591-4b60-ac31-a2d75909536b','합성 체크리스트 편집')
+      const read = () => db.query<{value:{revision:number;title:string|null;checklist:{id:string}[]}}>(
+        'select public.workspace_detail($1) as value',[id]).then(result => result.rows[0]!.value)
+      const before = await read()
+      const [first, second, third] = before.checklist.map(item => item.id)
+      const write = (ids: string[]) => db.query(
+        'select public.workspace_edit_application($1,$2,$3,null,$4,$5,$6)',
+        [id,before.revision,{company_name:'합성 체크리스트 편집',title:'합성 변경'},'[]',
+          JSON.stringify([[third,second,first]]),JSON.stringify(ids)])
+      await expectRolledBack(() => write([first,request]),'22023')
+      expect(await read()).toMatchObject(before)
+      await write([second])
+      const after = await read()
+      expect(after).toMatchObject({revision:before.revision+1,title:'합성 변경'})
+      expect(after.checklist.map(item => item.id)).toEqual([third,first])
+      await expectRolledBack(() => write([first]),'40001')
+    } finally { await db.exec('rollback; reset role') }
+  })
+
+  it('registers and links a first external version atomically and reuses a retried request', async () => {
+    await db.exec('begin')
+    try {
+      await asActor('authenticated',owner)
+      const {rows:[{id}]} = await create('5b142097-42db-4f5c-92e7-4d1f3af8978b','합성 제출 링크')
+      const docId = '6843109a-da08-4edc-b424-529217c1301c'
+      const payload = {document_id:docId,name:'합성 링크 자료',kind:'portfolio',external_url:'https://example.org/portfolio',application_id:id}
+      const register = (data: object) => db.query<{value:{id:string}}>('select public.workspace_attach_document_link($1) value',[data])
+      const count = async () => (await db.query('select id from public.documents where id=$1',[docId])).rows.length
+      await expectRolledBack(() => register({...payload,revision:0}),'40001')
+      expect(await count()).toBe(0)
+      const result = await register({...payload,revision:1})
+      expect((await register({...payload,revision:1})).rows).toEqual(result.rows)
+      expect(await count()).toBe(1)
+      expect(await db.query('select version_id from public.submissions where application_id=$1',[id])).toMatchObject({
+        rows:[{version_id:result.rows[0]!.value.id}],
+      })
+      await expectRolledBack(() => register({...payload,external_url:'https://example.org/another',revision:2}),'22023')
+      await asActor('authenticated',other)
+      await expect(register({...payload,revision:2})).rejects.toMatchObject({code:'42501'})
+    } finally { await db.exec('rollback; reset role') }
   })
 
   it('creates once, exposes a checklist on relogin, and blocks other actors', async () => {

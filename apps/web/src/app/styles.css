@@ -79,6 +79,7 @@
     font-size: .875rem; font-weight: 600; background: var(--nr-ink); color: var(--nr-inverse);
   }
   .nr-primary:hover { opacity: .84; }
+  .nr-review-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; }
   .nr-review-link {
     display: inline-flex; align-items: center; gap: .375rem; min-block-size: 2.25rem;
     font-size: .9375rem; font-weight: 600; text-decoration: none;
@@ -148,6 +149,12 @@
   .nr-calendar .om-schedule { border-radius: inherit; }
   .nr-calendar-with-month-picker > .om-schedule > .om-schedule-month-toolbar { display: none; }
   .nr-calendar-toolbar .nr-calendar-month-button { font-size: .9375rem; font-weight: 650; white-space: nowrap; padding-inline: .25rem; }
+  .nr-calendar-toolbar .nr-calendar-month-button {
+    text-decoration: underline;
+    text-decoration-color: var(--nr-line);
+    text-underline-offset: .2em;
+  }
+  .nr-calendar-toolbar .nr-calendar-month-button:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
   .nr-calendar .om-schedule-month th { font-size: .875rem; }
   .nr-calendar .om-schedule-month .om-schedule-date-number { font-size: .9375rem; font-weight: 500; transform: none; }
   .nr-calendar .om-schedule-date-dot { display: none; }
@@ -198,14 +205,6 @@
   .nr-checklist-move.om-button { inline-size: 2rem; padding: 0; }
   .nr-checklist-move[aria-disabled="true"] { opacity: .45; cursor: default; }
   .nr-checklist-actions .om-button { min-block-size: var(--om-semantic-dimension-px-32); white-space: nowrap; }
-  .nr-alert-dismiss-danger .om-alert-dialog-actions > .om-button--secondary {
-    color: var(--om-semantic-color-on-danger);
-    background: var(--om-semantic-color-danger);
-    border-color: var(--om-semantic-color-danger);
-  }
-  @media (hover: hover) {
-    .nr-alert-dismiss-danger .om-alert-dialog-actions > .om-button--secondary:hover { filter: brightness(.92); }
-  }
   .nr-destructive.om-button { color: var(--om-semantic-color-danger); }
   .nr-destructive.om-button:not(:disabled):hover {
     background-color: color-mix(in srgb, var(--om-semantic-color-danger) 12%, transparent);
@@ -239,6 +238,14 @@
   .nr-company-link:focus-visible::after { outline: 2px solid var(--om-semantic-color-focus); outline-offset: -2px; }
   @media (prefers-reduced-motion: reduce) { .nr-application-row { transition: none; } }
   .nr-row-chevron { inline-size: 2rem; color: var(--nr-muted); }
+  .nr-mobile-application-meta { display: none; }
+  @media (max-width: 47.999rem) {
+    .nr-table:not([data-compare]) { min-inline-size: 0; }
+    .nr-table:not([data-compare]) :is(th, td):nth-child(n+2):not(:last-child) { display: none; }
+    .nr-table:not([data-compare]) th[scope=row] { overflow-wrap: anywhere; }
+    .nr-table:not([data-compare]) .nr-mobile-application-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin-block-start: .25rem; font-weight: 500; }
+    .nr-table:not([data-compare]) .nr-mobile-application-meta.om-skeleton { display: block; }
+  }
   .nr-table-hint { color: var(--nr-muted); font-size: .8125rem; }
   @media (min-width: 48rem) { .nr-table-hint { display: none; } }
 

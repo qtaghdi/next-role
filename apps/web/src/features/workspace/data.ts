@@ -64,6 +64,7 @@ export const rpc = async <T>(client: SupabaseClient, name: string, schema: z.Zod
   if (error?.code === '42501') throw new Error('이 계정에는 작업 권한이 없어요.')
   if (error?.code === 'P0002') throw new Error('대상 기록을 찾을 수 없어요.')
   if (error?.message === 'SUBMISSION_REQUIRED') throw new Error('실제 지원일을 먼저 기록하세요.')
+  if (error?.message === 'INVALID_CHECKLIST_DELETIONS') throw new Error('삭제할 체크리스트 항목이 달라졌어요. 최신 기록을 불러온 뒤 다시 확인하세요.')
   if (error?.message === 'INVALID_CHECKLIST_ORDER') throw new Error('체크리스트 항목이 달라졌어요. 최신 기록을 불러온 뒤 순서를 다시 바꿔 주세요.')
   if (error?.message === 'STAGE_ALREADY_DECIDED') throw new Error('결과가 기록된 전형은 바로 취소할 수 없어요. 전형 수정에서 정정하세요.')
   if (error?.code?.startsWith('22') || error?.code?.startsWith('23')) throw new Error('입력값이나 첨부 파일을 확인하고 다시 시도하세요.')
@@ -91,10 +92,11 @@ export const change = (client: SupabaseClient, row: Pick<Application,'id'|'revis
 
 export const editApplication = (
   client: SupabaseClient, row: Pick<Application,'id'|'revision'>, fields: Payload, submissionDate: string | null,
-  checklistLabels: { id: string; label: string }[], checklistOrders: string[][],
+  checklistLabels: { id: string; label: string }[], checklistOrders: string[][], checklistDeletions: string[] = [],
 ) => rpc(client,'workspace_edit_application',positive,{
   target_id:row.id, expected_revision:row.revision, fields, submission_date:submissionDate, checklist_labels:checklistLabels,
-  ...(checklistOrders.length ? {checklist_orders:checklistOrders} : {}),
+  ...(checklistOrders.length || checklistDeletions.length ? {checklist_orders:checklistOrders} : {}),
+  ...(checklistDeletions.length ? {checklist_deletions:checklistDeletions} : {}),
 })
 export const documentChange = (client: SupabaseClient, operation: string, payload: Payload) =>
   rpc(client, 'workspace_document_change', z.object({ id, storage_key: z.string().optional() }), { operation, payload })

@@ -1,7 +1,7 @@
 import { ExternalLink, Star } from 'lucide-react'
 import { useState } from 'react'
 import { Field, Fold } from './controls'
-import { Icon, SectionHeading } from './presentation'
+import { Icon } from './presentation'
 
 const reviewSites = [
   {name:'잡플래닛',field:'jobplanet_review_url',host:'www.jobplanet.co.kr',scope:'jobplanet.co.kr/companies',isReview:(path: string) => /^\/companies\/\d+\/(?:reviews|overview|interviews)(?:\/|$)/.test(path)},
@@ -135,8 +135,8 @@ export const ApplicationOverview = ({ overview }: { overview: Overview }) => {
 }
 
 export const CompanyReviews = ({ companyName,reviews }: { companyName: string; reviews: ReadonlyMap<string,Review> }) =>
-  <section className="nr-reading-section" aria-label="회사 리뷰">
-    <SectionHeading title="회사 리뷰" icon={Star} />
+  <section className="nr-review-links" aria-label="회사 리뷰">
+    <span className="flex items-center gap-2 text-sm font-semibold"><Icon icon={Star} className="size-3.5" />회사 리뷰</span>
     <ul className="nr-version-list flex flex-wrap gap-x-5 gap-y-1">
       {reviewSites.map((site) => {
         const saved = reviews.get(site.name)

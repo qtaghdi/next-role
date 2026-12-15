@@ -25,6 +25,15 @@ const readableMarkdown = (body: string) => body
   .replace(/<b>([^<>\n]+)<\/b>/gi,'**$1**')
   .replace(/<code>([^<>`\n]+)<\/code>/gi,'`$1`')
 
+const templateExcerpt = (item: Template) => {
+  const line = readableMarkdown(item.body).split('\n')
+    .map(value => value.trim().replace(/^(?:#{1,6}|[-*+]|\d+\.)\s+/, '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/[*_`]/g,''))
+    .find(value => value && value !== item.name)
+  const chars = Array.from(line ?? '')
+  return chars.length > 110 ? chars.slice(0,110).join('') + '…' : line
+}
+
 const TemplateEditor = ({client,item,onSave,onCancel}: {client:SupabaseClient;item?:Template;onSave:()=>void;onCancel:()=>void}) => {
   const editor = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -43,7 +52,11 @@ const TemplateItem = ({client,item,editing,edit,close,save}: {
   client: SupabaseClient; item: Template; editing: boolean; edit: (button: HTMLButtonElement) => void; close: () => void; save: () => void
 }) => {
   const { showToast } = useToast()
-  const toggleArchive = useWorkspaceMutation(() => changeTemplate(client,item.archive_at ? 'restore' : 'archive',{id:item.id}))
+  const toggleArchive = useWorkspaceMutation(async () => {
+    await changeTemplate(client,item.archive_at ? 'restore' : 'archive',{id:item.id})
+    showToast({title:item.archive_at ? '템플릿을 복원했어요.' : '템플릿을 보관했어요.',tone:'success',dedupeKey:'template-archive'})
+  })
+  const excerpt = templateExcerpt(item)
   return <article aria-label={item.name} className="nr-reading-section">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="min-w-0 break-words font-semibold">{item.name}</h2>
@@ -55,6 +68,7 @@ const TemplateItem = ({client,item,editing,edit,close,save}: {
         </Button>}
       </div>
     </header>
+    {!editing && excerpt && <p className="min-w-0 break-words text-sm text-muted">{excerpt}</p>}
     {editing ? <TemplateEditor client={client} item={item} onSave={save} onCancel={close} /> :
       <Fold title="내용 보기"><div className="nr-template-prose">
         <Markdown skipHtml components={{

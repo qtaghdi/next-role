@@ -112,7 +112,7 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
         <DialogTitle>{displayedCopy.title}</DialogTitle>
         <DialogDescription>{displayedCopy.description}</DialogDescription>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="danger" onClick={dismiss}>{displayedCopy.confirmLabel ? '취소' : '확인'}</Button>
+          <Button variant={displayedCopy.confirmLabel ? 'secondary' : 'danger'} onClick={dismiss}>{displayedCopy.confirmLabel ? '취소' : '확인'}</Button>
           {displayedCopy.confirmLabel && <Button onClick={confirm}>{displayedCopy.confirmLabel}</Button>}
         </div>
       </DialogContent>
