@@ -3,6 +3,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import oauth from '../api/ai-oauth'
 import mcp from '../api/mcp'
 
+vi.mock('./ai-event-webhook', { spy:true })
+import { postWebhook } from './ai-event-webhook'
+
 const origin = 'https://next-role.example'
 const endpoint = origin + '/api/ai-oauth'
 const resource = origin + '/api/mcp'
@@ -23,8 +26,11 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
   for (const [key, value] of Object.entries({
     NEXT_ROLE_MCP_ORIGIN: origin, NEXT_ROLE_MCP_CLIENT_ID: clientId,
     NEXT_ROLE_MCP_REDIRECT_URL: redirect, NEXT_ROLE_MCP_SERVICE_KEY: 'service-key',
+    NEXT_ROLE_MCP_EVENT_KEY: Buffer.alloc(32,2).toString('base64'), CRON_SECRET: 'synthetic-cron',
     VITE_SUPABASE_URL: 'https://db.example', VITE_SUPABASE_PUBLISHABLE_KEY: 'app-key',
   })) vi.stubEnv(key, value)
+  vi.mocked(postWebhook).mockImplementation(async (_url,_subscription,_id,_secret,data) => JSON.stringify(data))
+  let subscribed = false
   const credentials = new Map<string, { digest: string; connection_id: string; kind: string; challenge: string | null }>()
   const fetchMock = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -59,7 +65,19 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
         ...entry, ai_connections: { client_id: clientId }, expires_at: new Date(Date.now() + 60_000).toISOString(),
       } : null)
     }
+    if (route === 'ai_deadline_subscriptions') {
+      if (request.method === 'DELETE') {
+        subscribed = false
+        return new Response(null,{status:204})
+      }
+      return Response.json(null)
+    }
     const args = await request.json()
+    if (route === 'ai_save_deadline_subscription') {
+      expect(args.endpoint).toBe('https://webhook.example/deadline')
+      subscribed = true
+      return Response.json(null)
+    }
     expect(args.connection).toBe(connection)
     if (route === 'ai_application_summaries') return Response.json([])
     if (route === 'ai_schedule') return Response.json({ events: [], truncated: false })
@@ -122,7 +140,7 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
   const initialized = await message('initialize', {
     protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'synthetic', version: '1' },
   }, tokens.access_token)
-  expect(await initialized.json()).toMatchObject({ result: { serverInfo: { name: 'next-role' } } })
+  expect(await initialized.json()).toMatchObject({ result: { serverInfo: { name: 'next-role' }, capabilities:{events:{}} } })
   const list = await (await message('tools/list', {}, tokens.access_token)).json()
   expect(list.result.tools.map(({ name }: { name: string }) => name))
     .toEqual(['search_applications', 'list_schedule', 'create_application_draft'])
@@ -135,6 +153,18 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
     const called = await message('tools/call', { name, arguments: args }, tokens.access_token)
     expect(await called.json()).toMatchObject({ result: { structuredContent: expected } })
   }
+  const events = await (await message('events/list',{},tokens.access_token)).json()
+  expect(events.result.events[0].name).toBe('application.deadline_soon')
+  const delivery = { mode:'webhook', url:'https://webhook.example/deadline' }
+  const subscribedReply = await (await message('events/subscribe',{
+    name:'application.deadline_soon',arguments:{},
+    delivery:{...delivery,secret:'whsec_'+Buffer.alloc(32,3).toString('base64')},
+  },tokens.access_token)).json()
+  expect(subscribedReply.result.id).toMatch(/^sub_[a-f0-9]{64}$/)
+  expect(subscribed).toBe(true)
+  expect(postWebhook).toHaveBeenCalledOnce()
+  await message('events/unsubscribe',{name:'application.deadline_soon',delivery},tokens.access_token)
+  expect(subscribed).toBe(false)
   const rotate = () => exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })
   expect((await rotate()).status).toBe(200)
   expect((await rotate()).status).toBe(400)

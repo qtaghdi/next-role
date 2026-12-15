@@ -51,6 +51,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214033000_workspace_templates.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215000000_workspace_task_flows.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215010000_external_ai.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215020000_ai_deadline_events.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -93,6 +94,35 @@ describe('application SQL and RLS', () => {
       await db.exec('reset role; set role service_role')
       expect((await db.query('select count(*)::int as count from public.ai_credentials')).rows).toEqual([{count:0}])
       expect((await db.query("select public.ai_application_summaries($1,'') as data", [id])).rows).toEqual([{data:[]}])
+    } finally {
+      await db.exec('reset role; rollback')
+    }
+  })
+
+  it('claims each AI deadline once and drops subscriptions when the owner disconnects', async () => {
+    const subscription = 'sub_'+'a'.repeat(64)
+    await db.exec('begin')
+    try {
+      await asActor('authenticated',owner)
+      const application = (await create(request)).rows[0].id
+      await db.exec('reset role')
+      await db.query("update public.applications set deadline_at=now()+interval '3 hours' where id=$1",[application])
+      await db.exec('set role service_role')
+      const connection = (await db.query<{id:string}>(
+        "insert into public.ai_connections(owner_id,client_id) values($1,'test-client') returning id",[owner])).rows[0].id
+      const match = await db.query("select public.ai_deadline_candidates($1,current_date+1) as data",[connection])
+      expect(match.rows[0]).toMatchObject({data:[{id:application,company_name:'합성회사'}]})
+      await db.query("select public.ai_save_deadline_subscription($1,$2,'https://callback.example','synthetic',now()+interval '1 day')",
+        [subscription,connection])
+      const claim = () => db.query("select public.ai_claim_deadline_event($1,'evt_synthetic') as claimed",[subscription])
+      expect((await claim()).rows).toEqual([{claimed:true}])
+      expect((await claim()).rows).toEqual([{claimed:false}])
+      await db.query("update public.ai_deadline_deliveries set sent_at=now() where subscription_id=$1 and event_id='evt_synthetic'",[subscription])
+      await asActor('authenticated',owner)
+      await expectRolledBack(() => db.query('select * from public.ai_deadline_subscriptions'),'42501')
+      await db.query('select public.workspace_ai_disconnect()')
+      await db.exec('reset role; set role service_role')
+      expect((await claim()).rows).toEqual([{claimed:false}])
     } finally {
       await db.exec('reset role; rollback')
     }
