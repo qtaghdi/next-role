@@ -55,7 +55,7 @@ test('switches and disconnects the calendar account without changing the workspa
     document.dispatchEvent(new Event('visibilitychange'))
   })
   await expect(connect).toBeVisible()
-  expect(automaticRequests).toBe(1)
+  await expect(page.locator('img[src="/brand/google-calendar.png"]')).toHaveJSProperty('naturalWidth',64)
   await connect.click()
   await expect(page.getByText('first@example.com')).toBeVisible()
   await page.getByText('아이폰 기본 캘린더에 표시하기').click()
@@ -79,4 +79,13 @@ test('switches and disconnects the calendar account without changing the workspa
   await expect(page.getByRole('button', { name: 'Google 캘린더 연결', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible()
   expect(loginCount).toBe(1)
+
+  // Both OAuth redirects reload the workspace and run the server's daily check.
+  await expect.poll(() => automaticRequests).toBe(3)
+  const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)
+  await page.clock.install({ time: new Date(twoDaysAgo + 'T14:59:30Z') })
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+  await expect.poll(() => automaticRequests).toBe(4)
+  await page.clock.fastForward(31_000)
+  await expect.poll(() => automaticRequests).toBe(5)
 })

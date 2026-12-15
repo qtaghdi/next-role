@@ -10,6 +10,10 @@
 - 계정을 바꾸거나 해제할 때 이전 계정의 오늘 이후 앱 생성 일정을 정리한다. Google 권한이 이미 철회되는 등 삭제에 실패하면 UI에서 별도 정리를 안내한다. 이전 캘린더 자체와 기존 Next Role 데이터는 삭제하지 않는다.
 - 한국 시간으로 하루에 한 번 앱을 열거나 활성화했을 때 자동 동기화한다. 성공한 날짜를 서버에서 검사하므로 다른 장치에서도 그날 자동으로 다시 갱신하지 않는다. 앱에서 저장할 때는 동기화하지 않으며, 즉시 반영하려면 **지금 동기화**를 사용한다. Google로 이미 보낸 일정의 알림은 앱을 닫아도 Google/OS가 처리한다. 별도 상시 워커는 없으므로 앱이 완전히 닫힌 동안 다른 경로에서 바꾼 데이터는 다시 열 때 반영한다. Google 쪽에서 수정한 값은 Next Role로 돌아오지 않는다.
 
+설정에서는 Google 캘린더 아이콘 옆에 연결 계정을, 아래에 최근 동기화 시각과 자동 동기화 주기를 표시한다. 앱을 열어 둔 경우 한국 시간 자정에 날짜가 바뀌면 동기화를 확인한다. 숨겨진 탭은 다시 표시될 때 확인한다.
+
+Google 캘린더 아이콘 출처는 [Wikimedia Commons의 Google Calendar Logo 05.2026](https://commons.wikimedia.org/wiki/File:Google_Calendar_Logo_05.2026.png)이다.
+
 ## 운영 설정
 
 1. Google Cloud에서 Calendar API와 웹 OAuth 클라이언트를 준비한다. 기존 Next Role 로그인 자격 증명과 분리한다. 허용 리디렉션은 배포 주소의 `/api/google-calendar` 하나를 정확히 등록한다. Google 권한은 계정 표시용 `openid email`과 전용 캘린더용 `calendar.app.created`만 쓴다.

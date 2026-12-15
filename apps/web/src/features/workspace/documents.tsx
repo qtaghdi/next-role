@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { bucket, detail, documentChange, documents, documentKinds, label, readText, readNullable, rpc, safeUrl, selection,
   useWorkspaceMutation,useWorkspaceQuery } from './data'
 import type { DocumentVersion,Detail } from './data'
-import { Choice, ConfirmAction, ErrorMessage, Field, FileField, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
+import { Choice, ConfirmAction, ErrorMessage, Field, FileField, Fold, FormAction, QueryError, SaveForm, StableButtonLabel } from './controls'
 import { LoadingRegion, LoadingRows, Placeholder } from './loading'
 import { Icon,PageHeading,SectionHeading,useApplicationListSearch,WorkspaceBreadcrumb } from './presentation'
 
@@ -91,7 +91,6 @@ export const VersionOpen = ({ client,version }: ClientProps & { version: Documen
   </div>
 }
 const NewVersion = ({ client,documentId }: ClientProps & { documentId: string }) => {
-  const linkForm = useRef<HTMLDivElement>(null)
   const file = useWorkspaceMutation(async (form: FormData) => {
     const blobId = await upload(client,getFile(form),'pdf')
     await documentChange(client,'finish_pdf',{ document_id:documentId,blob_id:blobId,label:readNullable(form,'label') })
@@ -99,23 +98,26 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
   const link = useWorkspaceMutation(async (form: FormData) => {
     await documentChange(client,'add_link',{ document_id:documentId,label:readNullable(form,'label'),
       external_url:safeUrl(readText(form,'url')),commit_sha:readNullable(form,'sha') })
-    linkForm.current?.querySelector('form')?.reset()
   })
-  return <div className="max-w-sm space-y-1">
-    <Fold title="PDF 버전 추가"><SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSubmit={(form) => file.mutateAsync(form)}>
-      <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
-        description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." /><Field name="label" label="버전 메모" />
-    </SaveForm></Fold>
-    <Fold title="Figma·외부 링크 추가"><div ref={linkForm}><SaveForm pending={link.isPending} error={link.error} text="버전 등록" onSubmit={(form) => link.mutateAsync(form)}>
-      <Field name="url" label="Figma 또는 외부 링크" type="url" required />
-      <p className="text-sm text-muted">Figma에서 공유한 파일·프레임·프로토타입 링크를 붙여 넣으세요. 원본 공유 권한은 바뀌지 않아요.</p><Field name="sha" label="공개 커밋 SHA (선택)" />
-      <Field name="label" label="버전 메모" />
-    </SaveForm>{link.isSuccess && <p role="status" className="mt-2 text-sm">링크를 등록했어요.</p>}</div></Fold>
+  return <div className="flex flex-wrap gap-2">
+    <FormAction label="PDF 버전 추가" addIcon success="PDF 버전을 등록했어요.">
+      {(onSaved) => <SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSaved={onSaved} onSubmit={file.mutateAsync}>
+        <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
+          description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." />
+        <Field name="label" label="버전 메모" />
+      </SaveForm>}
+    </FormAction>
+    <FormAction label="Figma·외부 링크 추가" addIcon success="링크 버전을 등록했어요.">
+      {(onSaved) => <SaveForm pending={link.isPending} error={link.error} text="버전 등록" onSaved={onSaved} onSubmit={link.mutateAsync}>
+        <Field name="url" label="Figma 또는 외부 링크" type="url" required />
+        <Field name="sha" label="공개 커밋 SHA (선택)" />
+        <Field name="label" label="버전 메모" />
+      </SaveForm>}
+    </FormAction>
   </div>
 }
-const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
+const PdfAttachment = ({ client, row, onSaved }: ClientProps & { row?: Detail; onSaved: () => void }) => {
   const uploaded = useRef<{ file: File; blobId: string } | null>(null)
-  const formRef = useRef<HTMLDivElement>(null)
   const mutation = useWorkspaceMutation(async (form: FormData) => {
     const file = getFile(form)
     const blobId = uploaded.current?.file === file ? uploaded.current.blobId : await upload(client,file,'pdf')
@@ -125,21 +127,16 @@ const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
       kind:readText(form,'kind'), ...(row ? {application_id:row.id,revision:row.revision} : {}),
     } })
     uploaded.current = null
-    formRef.current?.querySelector('form')?.reset()
   })
-  return <div ref={formRef} className="max-w-sm space-y-2">
-    <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? 'PDF 첨부' : 'PDF 등록'} onSubmit={form => mutation.mutateAsync(form)}>
-      <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
-        description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." />
-      <Field name="name" label="자료 이름 (선택)" maxLength={160} />
-      <Choice name="kind" label="첨부 자료 종류" options={selection(documentKinds)} />
-    </SaveForm>
-    {mutation.isSuccess && <p role="status">{row ? '공고에 PDF를 첨부했어요.' : 'PDF를 등록했어요.'}</p>}
-  </div>
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? 'PDF 첨부' : 'PDF 등록'} onSaved={onSaved} onSubmit={mutation.mutateAsync}>
+    <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
+      description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." />
+    <Field name="name" label="자료 이름 (선택)" maxLength={160} />
+    <Choice name="kind" label="첨부 자료 종류" options={selection(documentKinds)} />
+  </SaveForm>
 }
-const LinkAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
+const LinkAttachment = ({ client, row, onSaved }: ClientProps & { row?: Detail; onSaved: () => void }) => {
   const request = useRef<{ input: string; id: string } | null>(null)
-  const formRef = useRef<HTMLDivElement>(null)
   const mutation = useWorkspaceMutation(async (form: FormData) => {
     const fields = { name:readText(form,'name'), kind:readText(form,'kind'), external_url:safeUrl(readText(form,'url')) }
     const input = JSON.stringify([fields,row?.id])
@@ -148,33 +145,27 @@ const LinkAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
       ...fields, document_id:request.current.id, ...(row ? {application_id:row.id,revision:row.revision} : {}),
     }})
     request.current = null
-    formRef.current?.querySelector('form')?.reset()
   })
-  return <div ref={formRef} className="max-w-sm space-y-2">
-    <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? '등록하고 공고에 연결' : '링크 등록'} onSubmit={mutation.mutateAsync}>
-      <Field name="url" label="Figma 또는 외부 링크" type="url" required />
-      <Field name="name" label="자료 이름" maxLength={160} required />
-      <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
-    </SaveForm>
-    {mutation.isSuccess && <p role="status">{row ? '자료를 등록하고 공고에 연결했어요.' : '링크를 등록했어요.'}</p>}
-  </div>
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? '등록하고 공고에 연결' : '링크 등록'} onSaved={onSaved} onSubmit={mutation.mutateAsync}>
+    <Field name="url" label="Figma 또는 외부 링크" type="url" required />
+    <Field name="name" label="자료 이름" maxLength={160} required />
+    <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
+  </SaveForm>
 }
 
-const DocumentRegistration = ({ client, row }: ClientProps & { row?: Detail }) => {
+const DocumentRegistration = ({ client, row, onSaved }: ClientProps & { row?: Detail; onSaved: () => void }) => {
   const [format,setFormat] = useState('pdf')
   const { requestDiscard } = useLeaveGuard()
-  return <Fold title={row ? '새 자료 등록하고 연결' : '자료 추가'}>
-    <Tabs value={format} activationMode="manual" onValueChange={value => {
+  return <Tabs value={format} activationMode="manual" onValueChange={value => {
       if (value !== format) requestDiscard(() => setFormat(value))
     }}>
       <TabsList aria-label="등록 형식">
         <TabsTrigger value="pdf">PDF</TabsTrigger>
         <TabsTrigger value="link">Figma·외부 링크</TabsTrigger>
       </TabsList>
-      <TabsContent value="pdf">{format === 'pdf' && <PdfAttachment client={client} row={row} />}</TabsContent>
-      <TabsContent value="link">{format === 'link' && <LinkAttachment client={client} row={row} />}</TabsContent>
-    </Tabs>
-  </Fold>
+      <TabsContent value="pdf">{format === 'pdf' && <PdfAttachment client={client} row={row} onSaved={onSaved} />}</TabsContent>
+      <TabsContent value="link">{format === 'link' && <LinkAttachment client={client} row={row} onSaved={onSaved} />}</TabsContent>
+  </Tabs>
 }
 
 type LibraryData = z.infer<typeof documents>
@@ -287,10 +278,11 @@ export const DocumentsPage = ({ client }: ClientProps) => {
           </div>}
     </section>}
     <section className="nr-reading-section" aria-label="보관한 자료">
-      <SectionHeading title="보관한 자료" icon={FolderOpen} />
-      {(!parsed.success || context.data) && <div className="nr-document-actions">
-        <DocumentRegistration key={context.data?.id ?? applicationId ?? 'library'} client={client} row={context.data ?? undefined} />
-      </div>}
+      <SectionHeading title="보관한 자료" icon={FolderOpen} action={(!parsed.success || context.data) &&
+        <FormAction key={context.data?.id ?? 'library'} label={context.data ? '새 자료 등록하고 연결' : '자료 추가'} addIcon
+          success={context.data ? '자료를 등록하고 공고에 연결했어요.' : '자료를 등록했어요.'}>
+          {(onSaved) => <DocumentRegistration client={client} row={context.data ?? undefined} onSaved={onSaved} />}
+        </FormAction>} />
       {library && library.records.length > 0 && <div className="max-w-sm">
         <Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>}
@@ -306,12 +298,11 @@ export const DocumentsPage = ({ client }: ClientProps) => {
             <h3 className="min-w-0 break-words font-semibold">{doc.name}</h3>
             <span className="text-xs text-muted">{kind} · {versions.length}개 버전</span>
           </header>
-          {latest ? <ul className="nr-version-list">{renderVersion(latest)}</ul> : <p className="text-sm text-muted">아직 버전이 없어요. 아래에서 추가하세요.</p>}
-          <Fold title={older.length ? `버전 관리 · 이전 ${older.length}개` : '버전 관리'}>
-            {older.length > 0 && <ul className="nr-version-list">{older.map(renderVersion)}</ul>}
-              <p className="text-sm text-muted">새 버전을 추가해도 기존 공고에 연결한 버전은 그대로 유지돼요.</p>
-              <NewVersion client={client} documentId={doc.id} />
-          </Fold>
+          <NewVersion client={client} documentId={doc.id} />
+          {latest ? <ul className="nr-version-list">{renderVersion(latest)}</ul> : <p className="text-sm text-muted">등록한 버전 없음</p>}
+          {older.length > 0 && <Fold title={`이전 버전 · ${older.length}개`}>
+            <ul className="nr-version-list">{older.map(renderVersion)}</ul>
+          </Fold>}
         </article>
       })}
     </section>
@@ -329,9 +320,20 @@ export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: De
   const available = data?.versions.filter((entry) => !entry.source_markdown && !attached.has(entry.id)) ?? []
   return <section id="application-submission" tabIndex={-1} className="nr-reading-section" aria-label="제출 자료">
     <SectionHeading title="제출 자료" icon={Files} action={!readOnly &&
-      <Link to={`/documents?application=${row.id}`} state={{listSearch}} className="nr-secondary-link">
-        <Icon icon={FolderOpen} />제출 자료 관리
-      </Link>} />
+      <div className="flex flex-wrap items-center gap-2">
+        <FormAction label="새 PDF 첨부" addIcon success="공고에 PDF를 첨부했어요.">
+          {(onSaved) => <PdfAttachment client={client} row={row} onSaved={onSaved} />}
+        </FormAction>
+        {data && <FormAction label="기존 자료 연결" success="제출본을 연결했어요.">
+          {(onSaved) => available.length > 0 ? <SaveForm pending={mutate.isPending} error={mutate.error} text="제출본 연결" onSaved={onSaved}
+            onSubmit={(form) => mutate.mutateAsync({operation:'link',versionId:readText(form,'version')})}>
+            <Choice name="version" label="기존 자료 버전" options={available.map((v) => [v.id,describe(v)])} />
+          </SaveForm> : <p className="text-sm text-muted">연결할 자료가 없어요.</p>}
+        </FormAction>}
+        <Link to={`/documents?application=${row.id}`} state={{listSearch}} className="nr-secondary-link">
+          <Icon icon={FolderOpen} />제출 자료 관리
+        </Link>
+      </div>} />
     {query.isPending ? <LoadingDocuments label="연결한 제출본을 불러오는 중이에요." count={1} /> :
       <QueryError error={query.error} retry={() => void query.refetch()} />}
     {query.isSuccess && !attached.size && <p>연결한 제출본이 없어요.</p>}
@@ -343,20 +345,8 @@ export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: De
         detail={`${describe(entry)} · 자료는 보관함에 남아요.`} confirmLabel="연결 해제"
         disabled={mutate.isPending} onConfirm={() => mutate.mutate({operation:'unlink',versionId:entry.id})} />}
     </div>)}
-    {readOnly ? <p className="text-sm text-muted">편집을 마치면 첨부할 수 있어요.</p> : <>
-      <div className="nr-document-actions">
-        <Fold title="새 PDF 첨부">
-          <p className="mb-3 text-sm text-muted">보관함에도 저장돼요.</p>
-          <PdfAttachment client={client} row={row} />
-        </Fold>
-        {available.length > 0 && <Fold title="기존 자료 연결">
-          <SaveForm pending={mutate.isPending} text="제출본 연결" onSubmit={(form) => mutate.mutateAsync({operation:'link',versionId:readText(form,'version')})}>
-            <Choice name="version" label="기존 자료 버전" options={available.map((v) => [v.id,describe(v)])} />
-          </SaveForm>
-        </Fold>}
-      </div>
-      <ErrorMessage error={mutate.error} />
-    </>}
+    {readOnly && <p className="text-sm text-muted">편집을 마치면 첨부할 수 있어요.</p>}
+    {mutate.variables?.operation === 'unlink' && <ErrorMessage error={mutate.error} />}
   </section>
 }
 type LogoChange = { kind: 'replace'; file: File } | { kind: 'remove' }

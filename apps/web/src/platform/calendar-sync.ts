@@ -37,9 +37,8 @@ export const calendarRequest = async (client: SupabaseClient, action: CalendarAc
 
 const syncDays = new WeakMap<SupabaseClient, string>()
 
-export const requestDailyCalendarSync = async (client: SupabaseClient) => {
+export const requestDailyCalendarSync = async (client: SupabaseClient, day: string) => {
   if (!calendarAvailable || document.visibilityState !== 'visible') return
-  const day = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
   if (syncDays.get(client) === day) return
   syncDays.set(client, day)
   try {

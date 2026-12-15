@@ -3,7 +3,7 @@ import { today } from './data'
 
 const dayMs = 86_400_000
 
-const subscribe = (onChange: () => void) => {
+export const subscribeSeoulDate = (onChange: () => void) => {
   let timer: number
   const refresh = () => {
     window.clearTimeout(timer)
@@ -24,4 +24,4 @@ const subscribe = (onChange: () => void) => {
   }
 }
 
-export const useSeoulDate = () => useSyncExternalStore(subscribe, today)
+export const useSeoulDate = () => useSyncExternalStore(subscribeSeoulDate, today)

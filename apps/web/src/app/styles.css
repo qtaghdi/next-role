@@ -171,7 +171,6 @@
   .nr-template-prose :is(ul,ol) { margin: 0; padding-inline-start: 1.25rem; }
   .nr-template-prose a { text-decoration: underline; }
   .nr-template-prose pre { overflow: auto; }
-  .nr-document-actions { display: grid; justify-items: stretch; gap: .25rem; max-inline-size: 28rem; }
   .nr-library-document { min-inline-size: 0; display: grid; gap: .375rem; padding-block: .75rem; border-block-start: 1px solid var(--nr-line); }
   .nr-library-document h3 { overflow-wrap: anywhere; }
   .nr-version-list { list-style: none; margin: 0; padding: 0; }
