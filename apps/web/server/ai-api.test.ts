@@ -24,7 +24,7 @@ afterEach(() => {
 
 it('links via PKCE, serves the three tools, and rejects consumed and revoked credentials', async () => {
   for (const [key, value] of Object.entries({
-    NEXT_ROLE_MCP_ORIGIN: origin, NEXT_ROLE_MCP_CLIENT_ID: clientId,
+    NEXT_ROLE_MCP_ORIGIN: origin, NEXT_ROLE_MCP_CLIENT_ID: clientId, NEXT_ROLE_MCP_AUTO_ADD_ENABLED: 'false',
     NEXT_ROLE_MCP_REDIRECT_URL: redirect, NEXT_ROLE_MCP_SERVICE_KEY: 'service-key',
     NEXT_ROLE_MCP_EVENT_KEY: Buffer.alloc(32,2).toString('base64'), CRON_SECRET: 'synthetic-cron',
     VITE_SUPABASE_URL: 'https://db.example', VITE_SUPABASE_PUBLISHABLE_KEY: 'app-key',
@@ -81,6 +81,13 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
     expect(args.connection).toBe(connection)
     if (route === 'ai_application_summaries') return Response.json([])
     if (route === 'ai_schedule') return Response.json({ events: [], truncated: false })
+    if (route === 'ai_add_discovered_application') {
+      expect(args.discovered_fields).toEqual({
+        company_name: '합성 회사', title: '프론트엔드 개발자',
+        posting_url: 'https://example.com/careers?id=7', notes: 'React 주니어 공고',
+      })
+      return Response.json({ status: 'created', application_id: draft })
+    }
     if (route === 'ai_save_draft') {
       expect(args.draft_fields).toEqual({ company_name: '합성 회사', title: '프론트엔드 개발자' })
       return Response.json(draft)
@@ -153,6 +160,16 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
     const called = await message('tools/call', { name, arguments: args }, tokens.access_token)
     expect(await called.json()).toMatchObject({ result: { structuredContent: expected } })
   }
+  vi.stubEnv('NEXT_ROLE_MCP_AUTO_ADD_ENABLED','true')
+  const automatic = await message('tools/call', {
+    name: 'add_discovered_application', arguments: {
+      company_name: '합성 회사', title: '프론트엔드 개발자',
+      posting_url: 'https://example.com/careers?id=7&utm_source=synthetic#details', match_reason: 'React 주니어 공고',
+    },
+  }, tokens.access_token)
+  expect(await automatic.json()).toMatchObject({
+    result: { structuredContent: { status: 'created', url: origin + '/applications/' + draft } },
+  })
   const events = await (await message('events/list',{},tokens.access_token)).json()
   expect(events.result.events[0].name).toBe('application.deadline_soon')
   const delivery = { mode:'webhook', url:'https://webhook.example/deadline' }

@@ -52,6 +52,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215000000_workspace_task_flows.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215010000_external_ai.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215020000_ai_deadline_events.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215030000_ai_job_discovery.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -96,6 +97,37 @@ describe('application SQL and RLS', () => {
       expect((await db.query("select public.ai_application_summaries($1,'') as data", [id])).rows).toEqual([{data:[]}])
     } finally {
       await db.exec('reset role; rollback')
+    }
+  })
+
+  it('adds discovered postings once and never applies updates to existing applications', async () => {
+    await db.exec('begin')
+    const fields = {
+      company_name: '발굴 검증 회사', title: '프론트엔드 개발자',
+      posting_url: 'https://example.com/discovered', notes: 'React 주니어 공고',
+    }
+    const save = (connectionId: string, payload = fields) => db.query<{ result: { status: string; application_id: string } }>(
+      'select public.ai_add_discovered_application($1,$2) as result', [connectionId, payload],
+    )
+    try {
+      await asActor('authenticated', owner)
+      await expectRolledBack(() => save(request), '42501')
+      await db.exec('reset role; set role service_role')
+      await expectRolledBack(() => save(request), '42501')
+      const connection = await db.query<{ id: string }>(
+        "insert into public.ai_connections(owner_id,client_id) values($1,'test-client') returning id", [owner],
+      )
+      const id = connection.rows[0].id
+      const first = (await save(id)).rows[0].result
+      expect(first.status).toBe('created')
+      expect((await save(id, { ...fields, title:'수정하면 안 되는 제목' })).rows[0].result)
+        .toEqual({ status:'skipped_existing', application_id:first.application_id })
+      await expectRolledBack(() => save(id, { ...fields, posting_url:'http://example.com/insecure' }), '22023')
+      await asActor('authenticated', owner)
+      expect((await db.query('select title, notes, intent, submitted_on from public.applications where id=$1',[first.application_id])).rows)
+        .toEqual([{ title:fields.title, notes:fields.notes, intent:'reviewing', submitted_on:null }])
+    } finally {
+      await db.exec('rollback; reset role')
     }
   })
 
