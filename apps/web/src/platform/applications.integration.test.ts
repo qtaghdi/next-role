@@ -127,7 +127,7 @@ describe('application SQL and RLS', () => {
       expect((await db.query('select title, notes, intent, submitted_on from public.applications where id=$1',[first.application_id])).rows)
         .toEqual([{ title:fields.title, notes:fields.notes, intent:'reviewing', submitted_on:null }])
     } finally {
-      await db.exec('reset role; rollback')
+      await db.exec('rollback; reset role')
     }
   })
 
