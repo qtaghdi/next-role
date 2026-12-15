@@ -80,11 +80,12 @@ test('switches and disconnects the calendar account without changing the workspa
   await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible()
   expect(loginCount).toBe(1)
 
+  // Both OAuth redirects reload the workspace and run the server's daily check.
+  await expect.poll(() => automaticRequests).toBe(3)
   const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)
-  await page.clock.install({ time: new Date(twoDaysAgo + 'T14:59:55Z') })
+  await page.clock.install({ time: new Date(twoDaysAgo + 'T14:59:30Z') })
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
-  await expect.poll(() => automaticRequests).toBeGreaterThan(1)
-  const requestsBeforeMidnight = automaticRequests
-  await page.clock.fastForward(6000)
-  await expect.poll(() => automaticRequests).toBe(requestsBeforeMidnight + 1)
+  await expect.poll(() => automaticRequests).toBe(4)
+  await page.clock.fastForward(31_000)
+  await expect.poll(() => automaticRequests).toBe(5)
 })
