@@ -4,14 +4,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
 import { Layers3 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
-import { Link } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { useLeaveGuard } from '../../app/leave-guard'
 import { ErrorMessage, Field, Fold, Note, QueryError, SaveForm } from './controls'
 import { readText, rpc, useWorkspaceMutation, useWorkspaceQuery } from './data'
 import { LoadingRows } from './loading'
-import { Icon, PageHeading } from './presentation'
+import { Icon, PageHeading, WorkspaceBreadcrumb } from './presentation'
 
 const template = z.object({id:z.uuid(),name:z.string(),archive_at:z.string().nullable(),version:z.number().int(),body:z.string()})
 type Template = z.infer<typeof template>
@@ -90,16 +89,18 @@ const TemplatesPage = ({client}: {client:SupabaseClient}) => {
   })
 
   return <section className="nr-document-page">
-    <PageHeading title="템플릿" action={<div className="nr-workspace-actions">
-      <Link to="/documents" className="nr-secondary-link">제출 자료</Link>
-      <Button size="sm" aria-expanded={editor === 'new'} onClick={event => {
-        if (editor === 'new') requestDiscard(closeEditor)
-        else {
-          const button = event.currentTarget
-          requestDiscard(() => { setScope('active'); trigger.current = button; setEditor('new') })
-        }
-      }}><Icon icon={Layers3} />새 템플릿</Button>
-    </div>} />
+    <div className="grid gap-2">
+      <WorkspaceBreadcrumb current="템플릿" parents={[{label:'제출 자료',to:'/documents'}]} />
+      <PageHeading title="템플릿" action={
+        <Button size="sm" aria-expanded={editor === 'new'} onClick={event => {
+          if (editor === 'new') requestDiscard(closeEditor)
+          else {
+            const button = event.currentTarget
+            requestDiscard(() => { setScope('active'); trigger.current = button; setEditor('new') })
+          }
+        }}><Icon icon={Layers3} />새 템플릿</Button>
+      } />
+    </div>
     <Tabs value={scope} activationMode="manual" onValueChange={value => {
       if (value === scope || (value !== 'active' && value !== 'archived')) return
       requestDiscard(() => { setEditor(null); setScope(value) })

@@ -46,8 +46,12 @@
     --nr-ring-empty: #2a2a2a;
     --nr-inverse: var(--om-semantic-color-on-action);
   }
+  html { scrollbar-gutter: stable; }
+  @supports (scrollbar-gutter: stable) {
+    html > body[data-scroll-locked] { margin-right: 0 !important; }
+  }
   @supports not (scrollbar-gutter: stable) {
-    html.om-stable-scrollbar { overflow-y: scroll; }
+    html { overflow-y: scroll; }
   }
   body {
     margin: 0;
@@ -191,9 +195,9 @@
 
   .nr-stage + .nr-stage { border-block-start: 1px solid var(--nr-line); padding-block-start: .875rem; }
   .nr-crumbs { color: var(--nr-muted); font-size: .8125rem; }
-  .nr-crumbs > ol { gap: .5rem; }
+  .nr-crumbs > ol { gap: .375rem .5rem; flex-wrap: wrap; }
   .nr-crumbs > ol > li + li { display: inline-flex; min-inline-size: 0; align-items: center; gap: .5rem; border: 0; padding-inline-start: 0; }
-  .nr-crumbs a { text-decoration: none; }
+  .nr-crumbs a { min-inline-size: 0; overflow-wrap: anywhere; text-decoration: none; }
   .nr-crumbs a:hover { text-decoration: underline; }
   .nr-crumbs [aria-current='page'] { color: var(--nr-ink); font-weight: 600; overflow-wrap: anywhere; }
   .nr-reading-section { display: grid; align-content: start; gap: .875rem; padding-block-start: 1rem; border-block-start: 1px solid var(--nr-line); }

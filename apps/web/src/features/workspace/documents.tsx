@@ -13,7 +13,7 @@ import { bucket, detail, documentChange, documents, documentKinds, label, readTe
 import type { DocumentVersion,Detail } from './data'
 import { Choice, ConfirmAction, ErrorMessage, Field, FileField, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
 import { LoadingRegion, LoadingRows, Placeholder } from './loading'
-import { Icon,PageHeading,SectionHeading,useApplicationListSearch } from './presentation'
+import { Icon,PageHeading,SectionHeading,useApplicationListSearch,WorkspaceBreadcrumb } from './presentation'
 
 import { LinkPreviewButton,usePreview } from './preview'
 import { figmaEmbedUrl,previewUrl } from './preview-url'
@@ -248,10 +248,20 @@ export const DocumentsPage = ({ client }: ClientProps) => {
     </section>
   )
   return <section className="nr-document-page">
-    <div ref={heading} tabIndex={-1}><PageHeading title="제출 자료" description={parsed.success ? "보관함에서 실제로 낸 버전을 선택하세요." : "이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요."}
-      action={<div className="nr-workspace-actions"><Link className="nr-secondary-link" to={parsed.success ? `/applications/${parsed.data}` : {pathname:'/applications',search:listSearch}} state={{listSearch,returnToSubmission:parsed.success}}>
-        <Icon icon={ArrowLeft} />{parsed.success ? '공고 상세로 돌아가기' : '공고 목록'}
-      </Link>{!parsed.success && <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>}</div>} /></div>
+    <div ref={heading} tabIndex={-1} className="grid gap-2">
+      {parsed.success && <WorkspaceBreadcrumb current="제출 자료" parents={[
+        {label:'공고',to:{pathname:'/applications',search:listSearch}},
+        {label:context.data?.company_name ?? '공고 상세',
+          to:`/applications/${parsed.data}`,state:{listSearch,returnToSubmission:true}},
+      ]} />}
+      <PageHeading title="제출 자료" description={parsed.success ? '보관함에서 실제로 낸 버전을 선택하세요.' : '이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요.'}
+        action={!parsed.success && <div className="nr-workspace-actions">
+          <Link className="nr-secondary-link" to={{pathname:'/applications',search:listSearch}}>
+            <Icon icon={ArrowLeft} />공고 목록
+          </Link>
+          <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>
+        </div>} />
+    </div>
     {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
       {context.data ? <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
         context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
