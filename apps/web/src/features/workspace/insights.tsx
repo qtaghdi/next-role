@@ -6,26 +6,30 @@ import { Select } from '@oddmash/ui/select'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { keepPreviousData } from '@tanstack/react-query'
 import { format, subDays } from 'date-fns'
-import { ChartPie } from 'lucide-react'
+import { ChartNoAxesColumn } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { QueryError } from './controls'
 import { insights, kinds, seoul, useWorkspaceQuery } from './data'
 import type { Counts } from './data'
 import { LoadingRegion, Placeholder } from './loading'
-import { OutcomeRing, decidedOutcome } from './outcome-ring'
+import { decidedOutcome } from './outcome-summary'
 import { PageHeading, SectionHeading } from './presentation'
 import { useSeoulDate } from './seoul-date'
 
-const OutcomeLegend = ({ counts, whole = false }: { counts: Counts; whole?: boolean }) => {
-  const { total } = decidedOutcome(counts)
-  return <div className={whole ? 'nr-insights-legend nr-insights-legend--overall' : 'nr-insights-legend'}>
-    <p className="nr-insights-decided">{total > 0 ? `결과 확정 ${total}건` : '집계할 결과 없음'}</p>
-    <dl>
-      <div><span aria-hidden="true" className="nr-dot-pass" /><dt>{whole ? '합격' : '통과'}</dt><dd>{counts.passed}</dd></div>
-      <div><span aria-hidden="true" className="nr-dot-rejected" /><dt>{whole ? '불합격' : '탈락'}</dt><dd>{counts.failed}</dd></div>
-    </dl>
-    {(counts.pending > 0 || counts.excluded > 0) &&
-      <p className="nr-insights-outstanding">{[counts.pending > 0 && `미결정 ${counts.pending}`, counts.excluded > 0 && `제외 ${counts.excluded}`].filter(Boolean).join(' · ')}</p>}
+const OutcomeSummary = ({ counts, whole = false }: { counts: Counts; whole?: boolean }) => {
+  const {total,rate} = decidedOutcome(counts)
+  const passed = whole ? '합격' : '통과'
+  const failed = whole ? '불합격' : '탈락'
+  return <div className="nr-outcome-summary">
+    <p className="nr-outcome-count">
+      {total ? <><strong>{passed} {counts.passed}건</strong><span> / 결과 확정 {total}건</span></> : '집계할 결과 없음'}
+    </p>
+    {(rate !== null || counts.pending > 0 || counts.excluded > 0) &&
+      <p className="nr-outcome-context">{[
+        rate !== null && `${failed} ${counts.failed}건 · ${passed}률 ${rate.toFixed(1)}%`,
+        counts.pending > 0 && `미결정 ${counts.pending}건`,
+        counts.excluded > 0 && `제외 ${counts.excluded}건`,
+      ].filter(Boolean).join(' · ')}</p>}
   </div>
 }
 
@@ -128,23 +132,19 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
     {query.data ? <div className="nr-insights-results" aria-busy={pending}>
       <section className="nr-insights-overview">
         <div className="nr-insights-section-heading">
-          <SectionHeading title="전체 합격률" icon={ChartPie} />
+          <SectionHeading title="전체 지원 결과" icon={ChartNoAxesColumn} />
           <span className="nr-insights-scope" aria-hidden="true">{query.isPlaceholderData
             ? '기간 적용 중 · 이전 집계 표시'
             : preset !== 'all' && periodSummary(period)}</span>
         </div>
-        <div className="nr-insights-overview-body">
-          {decidedOutcome(query.data.overall).total > 0 && <OutcomeRing title="전체 합격률" counts={query.data.overall} large />}
-          <OutcomeLegend counts={query.data.overall} whole />
-        </div>
+        <div className="nr-insights-overview-body"><OutcomeSummary counts={query.data.overall} whole /></div>
         <p className="nr-insights-note">비율은 합격·불합격이 확정된 지원만 집계해요.{query.data.missing_dates > 0 && ` 지원일 미상 ${query.data.missing_dates}건 제외.`}</p>
       </section>
       <section className="nr-insights-stages">
-        <SectionHeading title="전형별 통과율" icon={ChartPie} />
+        <SectionHeading title="전형별 결과" icon={ChartNoAxesColumn} />
         {stages.length ? <ul>
           {stages.map((r) => <li key={r.kind}>
-              <OutcomeRing title={kinds[r.kind]} counts={r} />
-              <div className="nr-insights-stage-info"><h3>{kinds[r.kind]}</h3><OutcomeLegend counts={r} /></div>
+              <h3>{kinds[r.kind]}</h3><OutcomeSummary counts={r} />
             </li>)}
         </ul> : <p className="text-sm text-muted">이 기간에 기록된 전형이 없어요.</p>}
       </section>
@@ -153,11 +153,8 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
         <section className="nr-insights-overview">
           <Placeholder className="h-5 w-28" />
           <div className="nr-insights-overview-body">
-            <Placeholder className="size-28 shrink-0 rounded-full" />
-            <div className="min-w-0 space-y-3">
-              <Placeholder className="h-4 w-24 max-w-full" />
-              <Placeholder className="h-3 w-40 max-w-full" />
-            </div>
+            <Placeholder className="h-6 w-44 max-w-full" />
+            <Placeholder className="h-3 w-40 max-w-full" />
           </div>
           <Placeholder className="h-3 w-56 max-w-full" />
         </section>

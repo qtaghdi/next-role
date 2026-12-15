@@ -6,7 +6,7 @@ import { Link2 } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { rpc } from './data'
-import { ErrorMessage, StableButtonLabel } from './controls'
+import { ConfirmAction, ErrorMessage } from './controls'
 import { PageHeading, SectionHeading } from './presentation'
 
 export const aiEnabled = import.meta.env.VITE_NEXT_ROLE_AI_ENABLED === 'true'
@@ -32,9 +32,9 @@ export const AiSettings = ({ client }: { client: SupabaseClient }) => {
     {connection.data === false && <p className="text-sm text-muted">ChatGPT 플러그인에서 Next Role 연결을 시작하세요.</p>}
     {connection.data && <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm">공고 요약, 일정 조회 및 공고 초안 연결됨</p>
-      <Button variant="danger" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
-        <StableButtonLabel pending={disconnect.isPending} text="연결 해제" pendingText="연결 해제 중…" />
-      </Button>
+      <ConfirmAction label={disconnect.isPending ? '연결 해제 중…' : '연결 해제'}
+        title="외부 AI 연결을 해제할까요?" detail="연결한 AI의 접근 권한과 검토 중인 AI 초안이 삭제돼요."
+        confirmLabel="연결 해제" destructive disabled={disconnect.isPending} onConfirm={() => disconnect.mutate()} />
     </div>}
     <ErrorMessage error={connection.error ?? disconnect.error} />
   </section>
