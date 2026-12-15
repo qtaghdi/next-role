@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { aiConfiguration, aiCredential, aiDatabase, aiJson, aiScope, readLimitedBody } from '../server/ai-config.js'
 import { aiEventsKey, registerDeadlineEvents } from '../server/ai-deadline-events.js'
 import { oauthServer } from '../server/ai-oauth.js'
+import { uploadAiCompanyLogo } from '../server/ai-company-logo.js'
 import { addDays, seoulDay } from '../server/calendar-events.js'
 
 const text = (max: number) => z.string().trim().min(1).max(max)
@@ -113,15 +114,16 @@ export default {
     if (process.env.NEXT_ROLE_MCP_AUTO_ADD_ENABLED === 'true') {
       server.registerTool('add_discovered_application', {
         title: '발굴한 새 공고 등록',
-        description: '접수 중임을 공개 원문에서 확인한 적합한 공고를 검토 중으로 등록합니다. 이미 등록됐거나 중복 여부가 불명확한 공고는 건너뜁니다.',
+        description: '접수 중임을 공개 원문에서 확인한 적합한 공고를 검토 중으로 등록합니다. 이미 등록됐거나 중복 여부가 불명확한 공고는 건너뜁니다. 회사 공식 사이트나 공식 채용 페이지에서 확인한 로고 이미지 URL을 선택적으로 추가할 수 있습니다.',
         inputSchema: {
           company_name: text(120), title: text(160), posting_url: postingUrl.refine(url => url.startsWith('https://')),
-          match_reason: text(500), role: text(120).optional(), region: text(120).optional(),
+          match_reason: text(500), company_logo_url: postingUrl.refine(url => url.startsWith('https://')).optional(),
+          role: text(120).optional(), region: text(120).optional(),
           deadline_on: date.optional(), deadline_at: z.iso.datetime({ offset: true }).optional(),
         },
         _meta: authMeta,
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
-      }, async ({ match_reason, posting_url, ...fields }) => {
+      }, async ({ match_reason, posting_url, company_logo_url, ...fields }) => {
         if (fields.deadline_on && fields.deadline_at) return failure('날짜와 시각 중 하나만 지정해 주세요.')
         if (fields.deadline_on && fields.deadline_on < seoulDay() ||
           fields.deadline_at && Date.parse(fields.deadline_at) <= Date.now()) return failure('이미 마감된 공고예요.')
@@ -138,8 +140,12 @@ export default {
           status: z.enum(['created', 'skipped_existing']), application_id: z.uuid().optional(),
         }).safeParse(data)
         if (error || !saved.success) return failure('공고 자동 등록을 완료하지 못했어요.')
+        const logoStatus = saved.data.status === 'created' && saved.data.application_id && company_logo_url
+          ? await uploadAiCompanyLogo(db, connection, saved.data.application_id, company_logo_url)
+          : undefined
         return result({
           status: saved.data.status,
+          ...(logoStatus && { logo_status: logoStatus }),
           ...(saved.data.application_id && { url: applicationUrl(saved.data.application_id) }),
         })
       })
