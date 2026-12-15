@@ -53,6 +53,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215010000_external_ai.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215020000_ai_deadline_events.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215030000_ai_job_discovery.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215040000_ai_company_logo.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -126,6 +127,40 @@ describe('application SQL and RLS', () => {
       await asActor('authenticated', owner)
       expect((await db.query('select title, notes, intent, submitted_on from public.applications where id=$1',[first.application_id])).rows)
         .toEqual([{ title:fields.title, notes:fields.notes, intent:'reviewing', submitted_on:null }])
+    } finally {
+      await db.exec('rollback; reset role')
+    }
+  })
+
+  it('attaches only a verified logo and never replaces the attached company logo', async () => {
+    await db.exec('begin')
+    try {
+      await asActor('authenticated', owner)
+      const application = (await create(request)).rows[0].id
+      await expectRolledBack(() => db.query('select public.ai_company_logo_owner($1,$2)', [request,application]), '42501')
+      await db.exec('reset role; set role service_role')
+      const connection = (await db.query<{ id: string }>(
+        "insert into public.ai_connections(owner_id,client_id) values($1,'test-client') returning id", [owner],
+      )).rows[0].id
+      const attach = (imageId: string, size = 16) => db.query(
+        "select public.ai_attach_company_logo($1,$2,$3,'image/png',$4,repeat('a',64)) as attached",
+        [connection,application,imageId,size],
+      )
+      const target = () => db.query('select public.ai_company_logo_owner($1,$2) as owner',[connection,application])
+      expect((await target()).rows).toEqual([{owner}])
+      expect((await attach(request)).rows).toEqual([{attached:false}])
+      await db.exec('reset role')
+      for (const id of [request,other]) {
+        await db.query("insert into storage.objects values('next-role-files',$1,$2)",
+          [owner + '/' + id,JSON.stringify({size:16,mimetype:'image/png'})])
+      }
+      await db.exec('set role service_role')
+      expect((await attach(request,20)).rows).toEqual([{attached:false}])
+      expect((await attach(request)).rows).toEqual([{attached:true}])
+      expect((await attach(other)).rows).toEqual([{attached:false}])
+      expect((await target()).rows).toEqual([{owner:null}])
+      await asActor('authenticated', owner)
+      expect((await db.query('select public.workspace_logo($1) as logo',[application])).rows).toEqual([{logo:owner+'/'+request}])
     } finally {
       await db.exec('rollback; reset role')
     }

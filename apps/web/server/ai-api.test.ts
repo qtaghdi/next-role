@@ -6,6 +6,9 @@ import mcp from '../api/mcp'
 vi.mock('./ai-event-webhook', { spy:true })
 import { postWebhook } from './ai-event-webhook'
 
+vi.mock('./public-image')
+import { readPublicImage } from './public-image'
+
 const origin = 'https://next-role.example'
 const endpoint = origin + '/api/ai-oauth'
 const resource = origin + '/api/mcp'
@@ -30,6 +33,8 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
     VITE_SUPABASE_URL: 'https://db.example', VITE_SUPABASE_PUBLISHABLE_KEY: 'app-key',
   })) vi.stubEnv(key, value)
   vi.mocked(postWebhook).mockImplementation(async (_url,_subscription,_id,_secret,data) => JSON.stringify(data))
+  vi.mocked(readPublicImage).mockResolvedValue({ bytes: Buffer.from([137,80,78,71,13,10,26,10]), mime: 'image/png' })
+  let uploadedLogo: string | undefined
   let subscribed = false
   const credentials = new Map<string, { digest: string; connection_id: string; kind: string; challenge: string | null }>()
   const fetchMock = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -72,6 +77,12 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
       }
       return Response.json(null)
     }
+    if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) {
+      expect(request.headers.get('content-type')).toBe('image/png')
+      expect((await request.arrayBuffer()).byteLength).toBe(8)
+      uploadedLogo = route
+      return Response.json({ Key: 'next-role-files/' + owner + '/' + route })
+    }
     const args = await request.json()
     if (route === 'ai_save_deadline_subscription') {
       expect(args.endpoint).toBe('https://webhook.example/deadline')
@@ -81,6 +92,14 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
     expect(args.connection).toBe(connection)
     if (route === 'ai_application_summaries') return Response.json([])
     if (route === 'ai_schedule') return Response.json({ events: [], truncated: false })
+    if (route === 'ai_company_logo_owner') {
+      expect(args.application).toBe(draft)
+      return Response.json(owner)
+    }
+    if (route === 'ai_attach_company_logo') {
+      expect(args).toMatchObject({ application: draft, blob_id: uploadedLogo, image_mime: 'image/png', image_size: 8 })
+      return Response.json(true)
+    }
     if (route === 'ai_add_discovered_application') {
       expect(args.discovered_fields).toEqual({
         company_name: '합성 회사', title: '프론트엔드 개발자',
@@ -165,10 +184,11 @@ it('links via PKCE, serves the three tools, and rejects consumed and revoked cre
     name: 'add_discovered_application', arguments: {
       company_name: '합성 회사', title: '프론트엔드 개발자',
       posting_url: 'https://example.com/careers?id=7&utm_source=synthetic#details', match_reason: 'React 주니어 공고',
+      company_logo_url: 'https://example.com/company-logo.png',
     },
   }, tokens.access_token)
   expect(await automatic.json()).toMatchObject({
-    result: { structuredContent: { status: 'created', url: origin + '/applications/' + draft } },
+    result: { structuredContent: { status: 'created', logo_status: 'attached', url: origin + '/applications/' + draft } },
   })
   const events = await (await message('events/list',{},tokens.access_token)).json()
   expect(events.result.events[0].name).toBe('application.deadline_soon')
