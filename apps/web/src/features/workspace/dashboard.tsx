@@ -1,13 +1,13 @@
 import { TZDate } from '@date-fns/tz'
-import { Button } from '@oddmash/ui/button'
+import { Button, IconButton } from '@oddmash/ui/button'
 import { DateSelect } from '@oddmash/ui/date-select'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@oddmash/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
 import { Select } from '@oddmash/ui/select'
 import { getScheduleRange, ScheduleCalendar } from '@oddmash/ui/schedule-calendar'
 import type { ScheduleCalendarLabels } from '@oddmash/ui/schedule-calendar'
-import { ArrowUpRight, ChartPie, Clock3, FileText, Phone, Terminal, Timer, Users } from 'lucide-react'
-import { format, subDays } from 'date-fns'
-import { useId, useRef, useState } from 'react'
+import { ArrowUpRight, ChartPie, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Phone, Terminal, Timer, Users } from 'lucide-react'
+import { addMonths, format, subDays } from 'date-fns'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -44,10 +44,110 @@ const eventTime = (event: ScheduleEvent) => {
   return `${start.slice(11)}–${start.slice(0,11) === end.slice(0,11) ? end.slice(11) : end}`
 }
 
+const monthLabel = new Intl.DateTimeFormat('ko-KR', { year:'numeric', month:'long', timeZone:'UTC' })
+const yearsPerPage = 12
+const firstYearOnPage = (year: number) => Math.floor(year / yearsPerPage) * yearsPerPage
+
+const CalendarMonthToolbar = ({ date, today, titleId, onDateChange, onToday }: {
+  date: string
+  today: string
+  titleId: string
+  onDateChange: (next: string) => void
+  onToday: () => void
+}) => {
+  const [open,setOpen] = useState(false)
+  const [step,setStep] = useState<'year' | 'month'>('year')
+  const [chosenYear,setChosenYear] = useState(Number(date.slice(0,4)))
+  const [firstYear,setFirstYear] = useState(() => firstYearOnPage(chosenYear))
+  const selectedChoice = useRef<HTMLButtonElement>(null)
+  const currentYear = Number(date.slice(0,4))
+  const currentMonth = Number(date.slice(5,7))
+
+  useLayoutEffect(() => {
+    if (open) selectedChoice.current?.focus()
+  },[open,step])
+
+  const chooseMonth = (month: number) => {
+    const target = String(chosenYear).padStart(4,'0') + '-' + String(month).padStart(2,'0')
+    if (target !== date.slice(0,7)) onDateChange(today.startsWith(target + '-') ? today : target + '-01')
+    setOpen(false)
+  }
+  const shiftMonth = (offset: number) => {
+    const day = new TZDate(date + 'T00:00:00Z','UTC')
+    onDateChange(format(addMonths(day,offset),'yyyy-MM-dd'))
+  }
+
+  return <header className="om-schedule-toolbar om-schedule-month-toolbar nr-calendar-toolbar" data-om-fixed-view>
+    <div className="om-schedule-period">
+      <IconButton size="sm" variant="ghost" aria-label="이전 달" onClick={() => shiftMonth(-1)}><Icon icon={ChevronLeft} /></IconButton>
+      <Dialog open={open} onOpenChange={next => {
+        if (next) {
+          setStep('year')
+          setChosenYear(currentYear)
+          setFirstYear(firstYearOnPage(currentYear))
+        }
+        setOpen(next)
+      }}>
+        <DialogTrigger asChild>
+          <Button id={titleId} className="nr-calendar-month-button" size="sm" variant="ghost">
+            {monthLabel.format(new Date(date + 'T00:00:00Z'))}<Icon icon={ChevronDown} />
+          </Button>
+        </DialogTrigger>
+        <DialogContent onOpenAutoFocus={event => {
+          if (!selectedChoice.current) return
+          event.preventDefault()
+          selectedChoice.current.focus()
+        }}>
+          <DialogTitle>{step === 'year' ? '연도 선택' : chosenYear + '년 월 선택'}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {step === 'year' ? '연도를 고르면 월을 선택할 수 있어요.' : '월을 선택하면 해당 달로 이동해요.'}
+          </DialogDescription>
+          {step === 'year' ? <>
+            <div className="nr-calendar-picker-years">
+              <IconButton size="sm" variant="ghost" aria-label="이전 연도 범위" disabled={firstYear < yearsPerPage}
+                onClick={() => setFirstYear(value => value - yearsPerPage)}><Icon icon={ChevronLeft} /></IconButton>
+              <p aria-live="polite">{firstYear}년–{firstYear + yearsPerPage - 1}년</p>
+              <IconButton size="sm" variant="ghost" aria-label="다음 연도 범위" disabled={firstYear + yearsPerPage > 9999}
+                onClick={() => setFirstYear(value => value + yearsPerPage)}><Icon icon={ChevronRight} /></IconButton>
+            </div>
+            <div className="nr-calendar-picker-grid" role="group" aria-label="연도">
+              {Array.from({length:yearsPerPage},(_,index) => firstYear + index).map(year =>
+                <Button key={year} size="sm" variant={year === chosenYear ? 'primary' : 'ghost'}
+                  ref={year === chosenYear ? selectedChoice : undefined} disabled={year < 1 || year > 9999}
+                  onClick={() => { setChosenYear(year); setStep('month') }}>{year}년</Button>)}
+            </div>
+          </> : <>
+            <Button size="sm" variant="ghost" className="mt-2" onClick={() => setStep('year')}>
+              <Icon icon={ChevronLeft} />연도 다시 선택
+            </Button>
+            <div className="nr-calendar-picker-grid mt-2" role="group" aria-label="월">
+              {Array.from({length:12},(_,index) => index + 1).map(month =>
+                <Button key={month} size="sm" variant={chosenYear === currentYear && month === currentMonth ? 'primary' : 'ghost'}
+                  ref={month === currentMonth ? selectedChoice : undefined} onClick={() => chooseMonth(month)}>{month}월</Button>)}
+            </div>
+          </>}
+        </DialogContent>
+      </Dialog>
+      <IconButton size="sm" variant="ghost" aria-label="다음 달" onClick={() => shiftMonth(1)}><Icon icon={ChevronRight} /></IconButton>
+    </div>
+    <Button size="sm" variant="ghost" className="om-schedule-return" disabled={date === today}
+      data-reserved={date === today || undefined} aria-hidden={date === today || undefined} onClick={onToday}>오늘로</Button>
+  </header>
+}
+
 export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   const currentDate = useSeoulDate()
   const [selectedDate,setSelectedDate] = useState<string | null>(null)
   const date = selectedDate ?? currentDate
+  const calendar = useRef<HTMLDivElement>(null)
+  const focusToday = useRef(false)
+  const monthTitleId = useId()
+  useLayoutEffect(() => {
+    if (!focusToday.current) return
+    focusToday.current = false
+    calendar.current?.querySelector<HTMLButtonElement>('button[aria-current="date"]')?.focus()
+  },[date])
+  const changeDate = (next: string) => setSelectedDate(next === currentDate ? null : next)
   const range = getScheduleRange('month',date)
   const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{placeholderData:keepPreviousData,cacheDate:currentDate})
   const events = query.data?.events ?? []
@@ -55,10 +155,12 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   const rows = new Map(events.map((row) => [row.event_id,row]))
   return <section className="nr-workspace">
     <PageHeading title="일정" action={<AddApplicationLink />} />
-    <div className="nr-calendar">
+    <div className="nr-calendar nr-calendar-with-month-picker" ref={calendar}>
+      <CalendarMonthToolbar date={date} today={currentDate} titleId={monthTitleId} onDateChange={changeDate}
+        onToday={() => { focusToday.current = true; changeDate(currentDate) }} />
       <ScheduleCalendar
-        date={date} today={currentDate} view="month"
-        onDateChange={next => setSelectedDate(next === currentDate ? null : next)}
+        date={date} today={currentDate} view="month" aria-labelledby={monthTitleId}
+        onDateChange={changeDate}
         locale="ko-KR" labels={scheduleLabels}
         events={events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name }))}
         status={loadingEvents ? <LoadingRows label="선택한 날짜의 일정을 불러오는 중이에요." />

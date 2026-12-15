@@ -122,6 +122,13 @@
   .nr-workspace { display: grid; gap: 1.5rem; }
   .nr-calendar { min-inline-size: 0; border: 1px solid var(--nr-line); border-radius: .625rem; }
   .nr-calendar .om-schedule { border-radius: inherit; }
+  .nr-calendar-with-month-picker > .om-schedule > .om-schedule-month-toolbar { display: none; }
+  .nr-calendar-toolbar .nr-calendar-month-button { font-weight: 650; white-space: nowrap; padding-inline: .25rem; }
+  .nr-calendar-toolbar .nr-calendar-month-button svg { inline-size: .75rem; }
+  .nr-calendar-picker-years { display: flex; align-items: center; justify-content: space-between; gap: .375rem; margin-block: .75rem .5rem; }
+  .nr-calendar-picker-years p { font-size: .875rem; font-variant-numeric: tabular-nums; }
+  .nr-calendar-picker-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .25rem; }
+  .nr-calendar-picker-grid .om-button { padding-inline: .25rem; min-block-size: 2.5rem; }
   .nr-calendar .om-schedule-agenda { min-block-size: var(--om-semantic-control-height); }
   .nr-calendar .om-schedule-week h4 { font-size: .8125rem; }
   .nr-calendar .om-schedule-week ul { margin-block-start: .5rem; }

@@ -562,7 +562,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(selectedDate.locator('time')).toHaveCSS('text-decoration-line','none')
     await expect(selectedDate.locator('time .om-schedule-date-dot')).toBeVisible()
     await expect(page.locator('html')).toHaveCSS('scrollbar-gutter','stable')
-    const geometry = () => page.locator('.om-schedule').evaluate((calendar) => {
+    const geometry = () => page.locator('.nr-calendar').evaluate((calendar) => {
       const rect = (selector: string) => {
         const bounds = calendar.querySelector(selector)?.getBoundingClientRect()
         return bounds ? [bounds.x,bounds.width,bounds.height].map(Math.round) : null
@@ -695,6 +695,21 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await page.clock.fastForward(3_000)
     await expect(todayCell.locator('time')).toHaveAttribute('datetime','2027-01-01')
     await expect(todayCell).toHaveAttribute('aria-pressed','true')
+    const monthTitle = page.getByRole('button',{name:'2027년 1월',exact:true})
+    await monthTitle.press('Enter')
+    const yearPicker = page.getByRole('dialog',{name:'연도 선택',exact:true})
+    await expect(yearPicker.getByRole('button',{name:'2027년',exact:true})).toBeFocused()
+    await yearPicker.getByRole('button',{name:'다음 연도 범위',exact:true}).click()
+    await yearPicker.getByRole('button',{name:'2028년',exact:true}).click()
+    const monthPicker = page.getByRole('dialog',{name:'2028년 월 선택',exact:true})
+    await expect(monthPicker.getByRole('group',{name:'월',exact:true}).getByRole('button')).toHaveCount(12)
+    await monthPicker.getByRole('button',{name:'3월',exact:true}).click()
+    const newMonth = page.getByRole('button',{name:'2028년 3월',exact:true})
+    await expect(newMonth).toBeFocused()
+    await newMonth.click()
+    await yearPicker.getByRole('button',{name:'2028년',exact:true}).press('Escape')
+    await expect(newMonth).toBeFocused()
+    await page.getByRole('button',{name:'오늘로',exact:true}).click()
     const pinnedDay = page.locator('.om-schedule button').filter({has:page.locator('time[datetime="2027-01-03"]')})
     await pinnedDay.click()
     await page.clock.setSystemTime(new Date('2027-01-01T15:01:00Z'))
