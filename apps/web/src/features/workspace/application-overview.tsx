@@ -137,18 +137,17 @@ export const ApplicationOverview = ({ overview }: { overview: Overview }) => {
 export const CompanyReviews = ({ companyName,reviews }: { companyName: string; reviews: ReadonlyMap<string,Review> }) =>
   <section className="nr-reading-section" aria-label="회사 리뷰">
     <SectionHeading title="회사 리뷰" icon={Star} />
-    <ul className="nr-version-list divide-y divide-line">
+    <ul className="nr-version-list flex flex-wrap gap-x-5 gap-y-1">
       {reviewSites.map((site) => {
         const saved = reviews.get(site.name)
         const search = new URL('https://www.google.com/search')
         search.searchParams.set('q',`site:${site.scope} ${companyName.trim()} 리뷰`)
-        return <li key={site.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-          <div className="min-w-0 text-sm"><strong>{site.name}</strong>
-            {saved?.score != null && <p className="text-xs text-muted">{`확인한 평점 ${saved.score.toFixed(1)} / 5 · 직접 기록`}</p>}
-          </div>
-          <a className="nr-secondary-link" href={saved?.url ?? search.href} target="_blank" rel="noreferrer">
-            <Icon icon={ExternalLink} />{site.name}{saved ? ' 리뷰 열기' : '에서 리뷰 찾기'}
+        return <li key={site.name} className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <a className="nr-review-link" href={saved?.url ?? search.href} target="_blank" rel="noreferrer">
+            <span>{site.name}{' '}<span className="text-muted">{saved ? '리뷰 열기' : '리뷰 찾기'}</span></span>
+            <Icon icon={ExternalLink} className="size-3.5 shrink-0" />
           </a>
+          {saved?.score != null && <span className="text-sm text-muted">{`평점 ${saved.score.toFixed(1)} / 5 · 직접 기록`}</span>}
         </li>
       })}
     </ul>

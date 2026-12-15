@@ -60,13 +60,24 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
     return () => window.removeEventListener('beforeunload',protect)
   },[dirty,saving])
 
+  const dialogOpen = Boolean(discard || logout || blocker.state === 'blocked')
+  const copy = {
+    title: saving ? '저장 작업이 진행 중이에요' : logout ? '로그아웃할까요?' : discard ? '저장하지 않은 입력을 버리고 편집할까요?' : '이 페이지에서 나갈까요?',
+    description: saving ? '작업이 끝난 뒤 다시 시도해 주세요.' : dirty ? '아직 저장하지 않은 변경 사항이 사라져요.' : '다시 사용하려면 로그인해야 해요.',
+    confirmLabel: saving ? null : logout ? '로그아웃' : discard ? '입력 버리고 편집' : '나가기',
+  }
+  const [closingCopy,setClosingCopy] = useState(copy)
+  const displayedCopy = dialogOpen ? copy : closingCopy
+
   const dismiss = () => {
+    setClosingCopy(copy)
     setLogout(null)
     setDiscard(null)
     if (blocker.state === 'blocked') blocker.reset()
   }
   const confirm = () => {
     if (queryClient.isMutating() > 0) return
+    setClosingCopy(copy)
     trigger.current = null
     if (logout) {
       setLogout(null)
@@ -90,7 +101,7 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
   }
   return <LeaveGuardContext.Provider value={{setDraft,requestDiscard,requestLogout}}>
     {children}
-    <Dialog open={discard !== null || logout !== null || blocker.state === 'blocked'} onOpenChange={(open) => { if (!open) dismiss() }}>
+    <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) dismiss() }}>
       <DialogContent role="alertdialog" className="space-y-4" onCloseAutoFocus={(event) => {
         if (trigger.current?.isConnected) {
           event.preventDefault()
@@ -98,13 +109,11 @@ export const LeaveGuard = ({ children }: { children: ReactNode }) => {
         }
         trigger.current = null
       }}>
-        <DialogTitle>{saving ? '저장 작업이 진행 중이에요' : logout ? '로그아웃할까요?' : discard ? '저장하지 않은 입력을 버리고 편집할까요?' : '이 페이지에서 나갈까요?'}</DialogTitle>
-        <DialogDescription className="text-sm text-muted">
-          {saving ? '작업이 끝난 뒤 다시 시도해 주세요.' : dirty ? '아직 저장하지 않은 변경 사항이 사라져요.' : '다시 사용하려면 로그인해야 해요.'}
-        </DialogDescription>
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={dismiss}>{saving ? '확인' : '취소'}</Button>
-          {!saving && <Button onClick={confirm}>{logout ? '로그아웃' : discard ? '입력 버리고 편집' : '나가기'}</Button>}
+        <DialogTitle>{displayedCopy.title}</DialogTitle>
+        <DialogDescription>{displayedCopy.description}</DialogDescription>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="danger" onClick={dismiss}>{displayedCopy.confirmLabel ? '취소' : '확인'}</Button>
+          {displayedCopy.confirmLabel && <Button onClick={confirm}>{displayedCopy.confirmLabel}</Button>}
         </div>
       </DialogContent>
     </Dialog>

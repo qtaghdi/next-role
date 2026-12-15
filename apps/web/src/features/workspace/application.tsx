@@ -168,7 +168,7 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   </>
 
   return <section className="nr-application-list space-y-4">
-    <PageHeading title="공고" action={<div className="flex flex-wrap gap-2"><Link className="nr-secondary-link" to="/applications/import" state={{listSearch}}>일괄 가져오기</Link><AddApplicationLink listSearch={listSearch} /></div>} />
+    <PageHeading title="공고" action={<div className="nr-workspace-actions"><Link className="nr-secondary-link" to="/applications/import" state={{listSearch}}>일괄 가져오기</Link><AddApplicationLink listSearch={listSearch} /></div>} />
     <Tabs value={archived ? 'archived' : 'active'} onValueChange={(value) => updateList({scope:value === 'archived' ? 'archived' : '',region:'',role:'',status:''})}>
       <div className="nr-application-toolbar">
         <TabsList aria-label="공고 범위">

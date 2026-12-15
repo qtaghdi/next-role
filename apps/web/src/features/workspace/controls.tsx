@@ -62,13 +62,13 @@ export const StableButtonLabel = ({ pending, text, pendingText = '저장 중…'
 const formSnapshot = (data: FormData) => JSON.stringify(Array.from(data,([name,value]) =>
   [name,typeof value === 'string' ? value : value.name ? [value.name,value.size,value.type,value.lastModified] : null]))
 
-export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', after, showSubmit = true }: {
-  children: ReactNode; pending: boolean; error?: unknown; onSubmit: (form: FormData) => Promise<unknown>; text?: string; after?: ReactNode; showSubmit?: boolean
+export const SaveForm = ({ children, pending, error, onSubmit, onSaved, text = '저장', after, showSubmit = true }: {
+  children: ReactNode; pending: boolean; error?: unknown; onSubmit: (form: FormData) => Promise<unknown>; onSaved?: () => void; text?: string; after?: ReactNode; showSubmit?: boolean
 }) => {
   const form = useRef<HTMLFormElement>(null)
   const baseline = useRef<string | null>(null)
   const [dirty,setDirty] = useState(false)
-  useDraftGuard(dirty)
+  const updateDraft = useDraftGuard(dirty)
   const syncDirty = () => {
     if (form.current) setDirty(formSnapshot(new FormData(form.current)) !== baseline.current)
   }
@@ -81,7 +81,11 @@ export const SaveForm = ({ children, pending, error, onSubmit, text = '저장', 
       event.preventDefault()
       if (pending) return
       const data = new FormData(event.currentTarget)
-      void onSubmit(data).then(() => setDirty(false)).catch(() => { /* The mutation renders the error. */ })
+      void onSubmit(data).then(() => {
+        updateDraft(false)
+        setDirty(false)
+        onSaved?.()
+      }).catch(() => { /* The mutation renders the error. */ })
     }}>
   <fieldset disabled={pending} className="min-w-0 space-y-3 border-0 p-0"><FormChangeContext.Provider value={syncDirty}>{children}</FormChangeContext.Provider></fieldset>
   {(showSubmit || after) && <div className="flex flex-wrap items-center gap-3">{showSubmit && <Button type="submit" disabled={pending}><StableButtonLabel pending={pending} text={text} /></Button>}{after}</div>}
@@ -114,6 +118,7 @@ export const ConfirmAction = ({ label, title, detail, confirmLabel, disabled, de
     <Button type="button" size="sm" variant="ghost" className={destructive ? 'nr-destructive' : undefined}
       disabled={disabled} aria-haspopup="dialog" onClick={() => setOpen(true)}>{label}</Button>
     <AlertDialog open={open} title={title} confirmLabel={confirmLabel} cancelLabel="취소"
+      className={destructive ? undefined : 'nr-alert-dismiss-danger'}
       confirmTone={destructive ? 'danger' : 'default'} onCancel={() => setOpen(false)}
       onConfirm={() => { setOpen(false); onConfirm() }}>
       {detail}

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
+import type { LinkProps } from 'react-router'
 import { usePageTitle } from '../../app/page-title'
 
 export const Icon = ({ icon: Graphic, className = 'size-4' }: { icon: LucideIcon; className?: string }) =>
@@ -25,12 +26,20 @@ export const useApplicationListSearch = () => {
   return typeof state?.listSearch === 'string' ? state.listSearch : ''
 }
 
+type BreadcrumbParent = Pick<LinkProps, 'to' | 'state'> & { label: string }
+
+export const WorkspaceBreadcrumb = ({ parents, current }: { parents: readonly BreadcrumbParent[]; current: string }) =>
+  <Breadcrumbs className="nr-crumbs" aria-label="현재 위치">
+    {parents.map(({ label, to, state }, index) => <li key={typeof to === 'string' ? to : to.pathname}>
+      {index > 0 && <Icon icon={ChevronRight} className="size-3 shrink-0" />}
+      <Link to={to} state={state}>{label}</Link>
+    </li>)}
+    <li><Icon icon={ChevronRight} className="size-3 shrink-0" /><span aria-current="page">{current}</span></li>
+  </Breadcrumbs>
+
 export const ApplicationBreadcrumb = ({ current }: { current: string }) => {
   const search = useApplicationListSearch()
-  return <Breadcrumbs className="nr-crumbs" aria-label="현재 위치">
-    <li><Link to={{ pathname:'/applications',search }}>공고</Link></li>
-    <li><Icon icon={ChevronRight} className="size-3" /><span aria-current="page">{current}</span></li>
-  </Breadcrumbs>
+  return <WorkspaceBreadcrumb current={current} parents={[{label:'공고',to:{pathname:'/applications',search}}]} />
 }
 
 export const AddApplicationLink = ({ listSearch }: { listSearch?: string }) => {

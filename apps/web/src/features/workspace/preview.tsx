@@ -100,7 +100,7 @@ const PreviewLayout = ({ children }: { children: ReactNode }) => {
         }} onCloseAutoFocus={(event) => event.preventDefault()}>
           <header className="nr-preview-heading">
             <DialogTitle>{item.title}</DialogTitle>
-            <Button ref={closeButton} size="sm" variant="secondary" onClick={close} aria-label="미리보기 닫기"><Icon icon={X} /></Button>
+            <Button ref={closeButton} size="sm" variant="danger" onClick={close} aria-label="미리보기 닫기"><Icon icon={X} /></Button>
           </header>
           <DialogDescription className="text-sm text-muted">{description(item)}</DialogDescription>
           {body}
@@ -110,7 +110,7 @@ const PreviewLayout = ({ children }: { children: ReactNode }) => {
       }}>
         <header className="nr-preview-heading">
           <h2>{item.title}</h2>
-          <Button ref={closeButton} size="sm" variant="secondary" onClick={close} aria-label="미리보기 닫기"><Icon icon={X} /></Button>
+          <Button ref={closeButton} size="sm" variant="danger" onClick={close} aria-label="미리보기 닫기"><Icon icon={X} /></Button>
         </header>
         <p className="text-sm text-muted">{description(item)}</p>
         {body}

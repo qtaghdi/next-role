@@ -4,7 +4,7 @@ import { desktop } from '../../platform/desktop'
 import { ArrowLeft, Download, Files, FolderOpen, ImageOff, PanelRight, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
-import { useEffect,useLayoutEffect,useRef,useState } from 'react'
+import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -13,7 +13,7 @@ import { bucket, detail, documentChange, documents, documentKinds, label, readTe
 import type { DocumentVersion,Detail } from './data'
 import { Choice, ConfirmAction, ErrorMessage, Field, FileField, Fold, QueryError, SaveForm, StableButtonLabel } from './controls'
 import { LoadingRegion, LoadingRows, Placeholder } from './loading'
-import { Icon,PageHeading,SectionHeading,useApplicationListSearch } from './presentation'
+import { Icon,PageHeading,SectionHeading,useApplicationListSearch,WorkspaceBreadcrumb } from './presentation'
 
 import { LinkPreviewButton,usePreview } from './preview'
 import { figmaEmbedUrl,previewUrl } from './preview-url'
@@ -151,7 +151,7 @@ const LibraryVersion = ({ client,version,submissions,target }: ClientProps & {
   })
   return <li className="nr-version-item">
     <div className="min-w-0">
-      <h3 className="break-words text-sm font-medium">{versionTitle(version)}</h3>
+      <h4 className="m-0 break-words text-sm font-medium">{versionTitle(version)}</h4>
       {version.filename && <p className="break-words text-sm text-muted">{version.filename}</p>}
       <VersionOpen client={client} version={version} />
     </div>
@@ -171,6 +171,32 @@ const LibraryVersion = ({ client,version,submissions,target }: ClientProps & {
       <span role="status" className="sr-only">{linked && mutation.isSuccess ? '공고에 제출본을 연결했어요.' : ''}</span>
     </div>
   </li>
+}
+
+const indexLibrary = (data: LibraryData) => {
+  const versionsByDocument = new Map<string,DocumentVersion[]>()
+  const submissionsByVersion = new Map<string,LibraryData['submissions']>()
+  const templates = new Set<string>()
+  for (const version of data.versions) {
+    if (version.source_markdown) templates.add(version.document_id)
+    const versions = versionsByDocument.get(version.document_id) ?? []
+    versions.push(version)
+    versionsByDocument.set(version.document_id,versions)
+  }
+  for (const submission of data.submissions) {
+    const linked = submissionsByVersion.get(submission.version_id) ?? []
+    linked.push(submission)
+    submissionsByVersion.set(submission.version_id,linked)
+  }
+  const records = data.documents.filter(doc => !templates.has(doc.id)).map(doc => {
+    const kind = label(documentKinds,doc.kind)
+    const versions = versionsByDocument.get(doc.id) ?? []
+    versions.sort((a,b) => b.version_no - a.version_no)
+    const searchTerms = [doc.name,kind,...versions.flatMap(version => [version.filename,version.label])]
+      .map(value => value?.toLocaleLowerCase() ?? '')
+    return { doc,kind,searchTerms,versions }
+  })
+  return {records,submissionsByVersion}
 }
 
 const LoadingDocuments = ({label,count = 2}: {label: string; count?: number}) =>
@@ -199,14 +225,9 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
   const [search,setSearch] = useState('')
   const data = query.data
-  const textDocuments = new Set(data?.versions.filter(version => version.source_markdown).map(version => version.document_id))
-  const matched = data?.documents.filter((doc) => {
-    if (textDocuments.has(doc.id)) return false
-    const term = search.trim().toLocaleLowerCase()
-    return !term || [doc.name,label(documentKinds,doc.kind), ...data.versions
-      .filter((version) => version.document_id === doc.id).flatMap((version) => [version.filename,version.label])]
-      .some((value) => value?.toLocaleLowerCase().includes(term))
-  })
+  const library = useMemo(() => data && indexLibrary(data),[data])
+  const term = search.trim().toLocaleLowerCase()
+  const matched = library?.records.filter(({searchTerms}) => !term || searchTerms.some(value => value.includes(term)))
   const registration = (
     <section className="nr-reading-section">
       <SectionHeading title="자료 등록" icon={Files} />
@@ -227,15 +248,22 @@ export const DocumentsPage = ({ client }: ClientProps) => {
     </section>
   )
   return <section className="nr-document-page">
-    <div ref={heading} tabIndex={-1}><PageHeading title="제출 자료" description={parsed.success ? "보관함에서 실제로 낸 버전을 선택하세요." : "이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요."}
-      action={<div className="flex flex-wrap gap-2"><Link className="nr-secondary-link" to={parsed.success ? `/applications/${parsed.data}` : {pathname:'/applications',search:listSearch}} state={{listSearch,returnToSubmission:parsed.success}}>
-        <Icon icon={ArrowLeft} />{parsed.success ? '공고 상세로 돌아가기' : '공고 목록'}
-      </Link>{!parsed.success && <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>}</div>} /></div>
+    <div ref={heading} tabIndex={-1} className="grid gap-2">
+      {parsed.success && <WorkspaceBreadcrumb current="제출 자료" parents={[
+        {label:'공고',to:{pathname:'/applications',search:listSearch}},
+        {label:context.data?.company_name ?? '공고 상세',
+          to:`/applications/${parsed.data}`,state:{listSearch,returnToSubmission:true}},
+      ]} />}
+      <PageHeading title="제출 자료" description={parsed.success ? '보관함에서 실제로 낸 버전을 선택하세요.' : '이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요.'}
+        action={!parsed.success && <div className="nr-workspace-actions">
+          <Link className="nr-secondary-link" to={{pathname:'/applications',search:listSearch}}>
+            <Icon icon={ArrowLeft} />공고 목록
+          </Link>
+          <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>
+        </div>} />
+    </div>
     {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
-      {context.data ? <>
-        <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p>
-        <p className="text-sm text-muted">제출한 버전을 선택하세요.</p>
-      </> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
+      {context.data ? <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
         context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
           <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
     </section>}
@@ -245,16 +273,15 @@ export const DocumentsPage = ({ client }: ClientProps) => {
       <div className="max-w-sm"><Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       {query.isPending ? <LoadingDocuments label="등록한 자료를 불러오는 중이에요." /> :
         <QueryError error={query.error} retry={() => void query.refetch()} />}
-      {matched?.length === 0 && <p className="text-sm text-muted">{search.trim() ? '검색에 맞는 자료가 없어요.' : '아직 등록한 자료가 없어요. 위에서 PDF나 자료 묶음을 등록해 보세요.'}</p>}
-      {data && matched?.map((doc) => {
-        const versions = data.versions.filter((version) => version.document_id === doc.id).sort((a,b) => b.version_no - a.version_no)
+      {matched?.length === 0 && <p className="text-sm text-muted">{term ? '검색 결과 없음' : '등록한 자료 없음'}</p>}
+      {matched?.map(({doc,kind,versions}) => {
         const [latest,...older] = versions
         const renderVersion = (version: DocumentVersion) => <LibraryVersion key={version.id} client={client} version={version}
-          submissions={data.submissions.filter((entry) => entry.version_id === version.id)} target={context.data} />
+          submissions={library?.submissionsByVersion.get(version.id) ?? []} target={context.data} />
         return <article key={doc.id} className="nr-library-document" aria-label={doc.name}>
           <header className="flex flex-wrap items-baseline justify-between gap-x-3">
             <h3 className="min-w-0 break-words font-semibold">{doc.name}</h3>
-            <span className="text-xs text-muted">{label(documentKinds,doc.kind)} · {versions.length}개 버전</span>
+            <span className="text-xs text-muted">{kind} · {versions.length}개 버전</span>
           </header>
           {latest ? <ul className="nr-version-list">{renderVersion(latest)}</ul> : <p className="text-sm text-muted">아직 버전이 없어요. 아래에서 추가하세요.</p>}
           <Fold title={older.length ? `버전 관리 · 이전 ${older.length}개` : '버전 관리'}>
@@ -443,7 +470,7 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
               setChange(change?.kind === 'remove' ? null : {kind:'remove'})
             }}><StableButtonLabel pending={change?.kind === 'remove'} text="로고 제거" pendingText="제거 취소" /></Button> : <span />}
             <div className="flex flex-wrap gap-2">
-              <DialogClose asChild><Button variant="secondary" disabled={mutation.isPending}>취소</Button></DialogClose>
+              <DialogClose asChild><Button variant="danger" disabled={mutation.isPending}>취소</Button></DialogClose>
               <Button type="submit" disabled={!canSave || mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
             </div>
           </div>
