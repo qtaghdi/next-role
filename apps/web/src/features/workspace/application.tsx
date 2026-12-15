@@ -24,7 +24,7 @@ import {
   selection, label, readText, readNullable, readNumber, localTime, toInstant,
 } from './data'
 import type { Stage, Detail, Outcome, Question, Checklist, Payload } from './data'
-import { Choice, ConfirmAction, ConfirmDelete, Field, Fold, Note, SaveForm, QueryError, ErrorMessage, StableButtonLabel } from './controls'
+import { Choice, ConfirmAction, ConfirmDelete, Field, Fold, FormAction, Note, SaveForm, QueryError, ErrorMessage, StableButtonLabel } from './controls'
 import { Placeholder, LoadingRegion } from './loading'
 import { CompanyLogo, SubmissionPanel } from './documents'
 import { LinkPreviewButton } from './preview'
@@ -232,10 +232,10 @@ const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onCompar
   </SaveForm>
 }
 
-const FinalOutcome = ({ row, client }: ClientProps & { row: Detail }) => {
+const FinalOutcome = ({ row, client, onSaved }: ClientProps & { row: Detail; onSaved: () => void }) => {
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'set_outcome',payload))
   const existing: Outcome | null = row.outcome
-  return <SaveForm pending={mutation.isPending} error={mutation.error} text="결과 저장" onSubmit={(form) => mutation.mutateAsync(Object.fromEntries(
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text="결과 저장" onSaved={onSaved} onSubmit={(form) => mutation.mutateAsync(Object.fromEntries(
     ['decision','decision_on','disposition','disposition_on','note'].map((key) => [key,readNullable(form,key)])
   ))}>
     <div className="grid gap-3 sm:grid-cols-2">
@@ -328,7 +328,15 @@ const ChecklistPanel = ({ client,row,items,stageId,section,editor }: ClientProps
     editor.setOrder(group,items.map((item) => item.id),next)
     setAnnouncement(`${editor.labels[moving.id]?.trim() || moving.label} · ${ordered.length}개 중 ${target+1}번째`)
   }
+  const add = !editor && <FormAction label="항목 추가" title="체크리스트 항목 추가" addIcon success="체크리스트에 추가했어요.">
+    {(onSaved) => <SaveForm pending={mutation.isPending} error={mutation.error} text="항목 추가" onSaved={onSaved}
+      onSubmit={(form) => save({ label:readText(form,'label'),stage_id:stageId,section })}>
+      <Field name="label" label="새 체크리스트 항목" required maxLength={160} />
+    </SaveForm>}
+  </FormAction>
   return <div className="space-y-3">
+    {stageId === null ? <SectionHeading title="지원 체크리스트" icon={ClipboardCheck} action={add} /> :
+      add && <div className="flex justify-end">{add}</div>}
     {editor && <span className="sr-only" aria-live="polite">{announcement}</span>}
     {items.length > 0 && <ol className="m-0 list-none space-y-2 p-0">
       {ordered.map((item,index) => editor?.deletions.includes(item.id) ?
@@ -364,17 +372,12 @@ const ChecklistPanel = ({ client,row,items,stageId,section,editor }: ClientProps
         </div>}
       </li>)}
     </ol>}
-    {!editor && <Fold title="체크리스트 항목 추가">
-      <SaveForm pending={mutation.isPending} error={mutation.error} text="항목 추가" onSubmit={(form) => {
-        return save({ label:readText(form,'label'),stage_id:stageId,section })
-      }}><Field name="label" label="새 체크리스트 항목" required maxLength={160} /></SaveForm>
-    </Fold>}
-    <ErrorMessage error={mutation.error} />
+    {mutation.variables?.payload.id && <ErrorMessage error={mutation.error} />}
   </div>
 }
-const StageForm = ({ client,row,stage }: ClientProps & { row: Detail; stage?: Stage }) => {
+const StageForm = ({ client,row,stage,onSaved }: ClientProps & { row: Detail; stage?: Stage; onSaved: () => void }) => {
   const mutation = useWorkspaceMutation((payload: Payload) => change(client,row,'save_stage',payload))
-  return <SaveForm pending={mutation.isPending} error={mutation.error} text={stage ? '전형 저장' : '전형 추가'} onSubmit={(form) => {
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text={stage ? '전형 저장' : '전형 추가'} onSaved={onSaved} onSubmit={(form) => {
     const start=readText(form,'starts_at')
     return mutation.mutateAsync({
       id:stage?.id ?? null,kind:stage?.kind ?? readText(form,'kind'),label:readNullable(form,'label'),
@@ -398,13 +401,12 @@ const StageForm = ({ client,row,stage }: ClientProps & { row: Detail; stage?: St
       <Field name="decided_on" label="결과 확인일" type="date" defaultValue={stage?.decided_on ?? ''} />
     </div>
     <Note name="notes" label="전형 메모" defaultValue={stage?.notes ?? ''} />
-    {mutation.isSuccess && <p role="status">전형 기록을 저장했어요.</p>}
   </SaveForm>
 }
 
-const QuestionForm = ({ client,row,stage,question }: ClientProps & { row: Detail; stage: Stage; question?: Question }) => {
+const QuestionForm = ({ client,row,stage,question,onSaved }: ClientProps & { row: Detail; stage: Stage; question?: Question; onSaved: () => void }) => {
   const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
-  return <SaveForm pending={mutation.isPending} error={mutation.error} text={question ? '질문 저장' : '질문 추가'} after={question &&
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text={question ? '질문 저장' : '질문 추가'} onSaved={onSaved} after={question &&
     <ConfirmDelete label="질문 삭제" title="면접 질문을 삭제할까요?" detail={question.question} disabled={mutation.isPending}
       onConfirm={() => mutation.mutate({op:'remove_question',payload:{id:question.id}})} />}
     onSubmit={(form) => mutation.mutateAsync({
@@ -426,7 +428,7 @@ const StageCard = ({ stage,row,client,editor }: ClientProps & { stage: Stage; ro
     <p className="text-sm text-muted">{displayDate(stage.planned_on,stage.starts_at)}{stage.ends_at && ` ~ ${displayDate(null,stage.ends_at)}`} · {label(formats,stage.format)} · {label(activities,stage.activity)}{stage.result && ` · ${label(results,stage.result)}`}</p>
     {stage.venue && <p>{stage.venue}</p>}{stage.join_url && <External url={stage.join_url}>접속 링크</External>}
     {stage.notes && <p className="whitespace-pre-wrap">{stage.notes}</p>}
-    {!editor && <Fold title="전형 수정"><StageForm client={client} row={row} stage={stage} /></Fold>}
+    {!editor && <FormAction label="전형 수정" success="전형을 저장했어요.">{(onSaved) => <StageForm client={client} row={row} stage={stage} onSaved={onSaved} />}</FormAction>}
     {stage.activity === 'canceled' ? <Button size="sm" variant="ghost" disabled>전형 취소됨</Button> : !editor && !stage.result &&
       <ConfirmAction label="전형 취소" title="이 전형을 취소할까요?" detail={stage.label ?? kinds[stage.kind]}
         confirmLabel="전형 취소" disabled={cancel.isPending} onConfirm={() => cancel.mutate()} />}
@@ -435,12 +437,17 @@ const StageCard = ({ stage,row,client,editor }: ClientProps & { stage: Stage; ro
       {[['prepare','면접 준비'],['reflect','면접 후']].map(([section,title]) => <Fold key={section} title={title}>
         <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.stage_id===stage.id && x.section===section)} stageId={stage.id} section={section} editor={editor} />
       </Fold>)}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">면접 질문</h4>
+        {!editor && <FormAction label="질문 추가" title="면접 질문 추가" addIcon success="질문을 추가했어요.">
+          {(onSaved) => <QuestionForm client={client} row={row} stage={stage} onSaved={onSaved} />}
+        </FormAction>}
+      </div>
       <ul className="list-none space-y-3 p-0">{row.questions.filter((q) => q.stage_id === stage.id).map((q) => <li key={q.id}>
         <p className="font-semibold">{q.kind === 'expected' ? '예상' : '실제'} · {q.question}</p>
         {q.answer && <p className="whitespace-pre-wrap">{q.answer}</p>}{q.reflection && <p>보완 · {q.reflection}</p>}
-        {!editor && <Fold title="질문 수정"><QuestionForm client={client} row={row} stage={stage} question={q} /></Fold>}
+        {!editor && <FormAction label="질문 수정" success="질문을 저장했어요.">{(onSaved) => <QuestionForm client={client} row={row} stage={stage} question={q} onSaved={onSaved} />}</FormAction>}
       </li>)}</ul>
-      {!editor && <Fold title="면접 질문 추가"><QuestionForm client={client} row={row} stage={stage} /></Fold>}
     </>}
   </article>
 }
@@ -714,15 +721,21 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
     </>} />}
     <p role="status" className={saved ? 'text-sm text-muted' : 'sr-only'}>{saved ? '공고 정보를 저장했어요.' : ''}</p>
     <ErrorMessage error={archive.error} />
-    <section className="nr-reading-section"><SectionHeading title="지원 체크리스트" icon={ClipboardCheck} />
+    <section className="nr-reading-section" aria-label="지원 체크리스트">
       <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" editor={checklistEditor} />
     </section>
-    <section className="nr-reading-section"><SectionHeading title="전형과 면접" icon={NotebookPen} />
+    <section className="nr-reading-section"><SectionHeading title="전형과 면접" icon={NotebookPen} action={submitted && !editing &&
+      <div className="flex flex-wrap gap-2">
+        <FormAction label="전형 추가" addIcon success="전형을 추가했어요.">
+          {(onSaved) => <StageForm client={client} row={row} onSaved={onSaved} />}
+        </FormAction>
+        <FormAction label="최종 결과 기록" success="최종 결과를 저장했어요.">
+          {(onSaved) => <FinalOutcome client={client} row={row} onSaved={onSaved} />}
+        </FormAction>
+      </div>} />
       {editing && <p className="text-sm text-muted">전형과 결과는 공고 편집을 끝낸 뒤 변경할 수 있어요.</p>}
       {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
       {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} editor={checklistEditor} />)}
-      {submitted && !editing && <Fold title="전형 추가"><StageForm client={client} row={row} /></Fold>}
-      {submitted && !editing && <Fold title="최종 결과 기록"><FinalOutcome client={client} row={row} /></Fold>}
     </section>
     <SubmissionPanel client={client} row={row} readOnly={editing} />
   </article>

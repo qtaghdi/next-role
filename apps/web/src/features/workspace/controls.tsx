@@ -1,15 +1,17 @@
 import { Accordion } from '@oddmash/ui/accordion'
 import { Alert, AlertDialog } from '@oddmash/ui/alert'
 import { Button } from '@oddmash/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
+import { useToast } from '@oddmash/ui/toast-provider'
 import { Field as FormField } from '@oddmash/ui/field'
 import { FilePicker } from '@oddmash/ui/file-picker'
 import { Select } from '@oddmash/ui/select'
 import { Input } from '@oddmash/ui/input'
 import { Textarea } from '@oddmash/ui/textarea'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { useDraftGuard } from '../../app/leave-guard'
+import { useDraftGuard, useLeaveGuard } from '../../app/leave-guard'
 
 export const ErrorMessage = ({ error }: { error: unknown }) => error
   ? <Alert tone="danger" role="alert">{error instanceof Error ? error.message : '작업에 실패했어요.'}</Alert> : null
@@ -109,6 +111,34 @@ export const Fold = ({ title, children, open, onToggle }: {
     summary={<><ChevronRight aria-hidden="true" className="nr-fold-icon" /><span>{title}</span></>}>
     {children}
   </Accordion>
+
+export const FormAction = ({ label, title = label, addIcon, success, children }: {
+  label: string; title?: string; addIcon?: boolean; success: string; children: (onSaved: () => void) => ReactNode
+}) => {
+  const [open,setOpen] = useState(false)
+  const { requestDiscard } = useLeaveGuard()
+  const { showToast } = useToast()
+  return <Dialog open={open} onOpenChange={(next) => {
+    if (next) setOpen(true)
+    else requestDiscard(() => setOpen(false))
+  }}>
+    <DialogTrigger asChild>
+      <Button type="button" size="sm" variant="secondary">
+        {addIcon && <Plus aria-hidden="true" className="size-4" />}{label}
+      </Button>
+    </DialogTrigger>
+    <DialogContent aria-describedby={undefined} className="max-h-[85dvh] space-y-4 overflow-y-auto">
+      <DialogTitle>{title}</DialogTitle>
+      {open && children(() => {
+        setOpen(false)
+        showToast({ title:success, tone:'success', dedupeKey:title })
+      })}
+      <div className="flex justify-end">
+        <DialogClose asChild><Button type="button" size="sm" variant="danger">닫기</Button></DialogClose>
+      </div>
+    </DialogContent>
+  </Dialog>
+}
 
 export const ConfirmAction = ({ label, title, detail, confirmLabel, disabled, destructive = false, onConfirm }: {
   label: string; title: string; detail: string; confirmLabel: string; disabled?: boolean; destructive?: boolean; onConfirm: () => void

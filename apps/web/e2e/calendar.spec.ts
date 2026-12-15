@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
 
 test('switches and disconnects the calendar account without changing the workspace login', async ({ page, baseURL }) => {
+  await page.clock.install({ time: new Date('2026-12-14T14:55:00Z') })
   const ownerId = '9c5fa8ac-fb98-48f7-b214-056d2a969aaf'
   const user = { id: ownerId, aud: 'authenticated', app_metadata: {}, user_metadata: {}, identities: [] }
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ownerId, exp: Math.floor(Date.now() / 1000) + 3600 })}.synthetic`
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ownerId, exp: Date.parse('2026-12-15T14:55:00Z') / 1000 })}.synthetic`
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
   let email: string | null = null
   let synched = false
@@ -55,7 +56,11 @@ test('switches and disconnects the calendar account without changing the workspa
     document.dispatchEvent(new Event('visibilitychange'))
   })
   await expect(connect).toBeVisible()
+  await page.clock.fastForward(120_000)
   expect(automaticRequests).toBe(1)
+  await page.clock.fastForward(180_000)
+  await expect.poll(() => automaticRequests).toBe(2)
+  await expect(page.locator('img[src="/brand/google-calendar.png"]')).toHaveJSProperty('naturalWidth',64)
   await connect.click()
   await expect(page.getByText('first@example.com')).toBeVisible()
   await page.getByText('아이폰 기본 캘린더에 표시하기').click()
