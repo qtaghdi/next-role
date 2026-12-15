@@ -110,7 +110,7 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
       setFilter({preset:value,period:emptyPeriod})
     }
   }
-  return <section className="nr-insights">
+  return <section className="nr-workspace-page">
     <PageHeading title="통계" action={
       <Select ref={trigger} className="nr-insights-period-trigger" aria-label="지원 기간"
         aria-describedby={preset !== 'all' ? scopeId : undefined}

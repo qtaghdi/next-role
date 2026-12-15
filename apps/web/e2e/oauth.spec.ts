@@ -689,8 +689,15 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(documentKind).toContainText('포트폴리오')
     await registerLink.getByRole('button',{name:'링크 등록',exact:true}).click()
     await expect(registerLink.getByText('링크를 등록했어요.',{exact:true})).toBeVisible()
+    const layoutBounds = () => page.locator('main .nr-page-heading').evaluate(header => {
+      const {left,right,top} = header.getBoundingClientRect()
+      const mainTop = header.closest('main')!.getBoundingClientRect().top
+      return [left,right,top-mainTop]
+    })
+    const documentHeading = await layoutBounds()
     await page.getByRole('link',{name:'통계'}).click()
     await expect(page).toHaveTitle('통계')
+    expect(await layoutBounds()).toEqual(documentHeading)
     await expect(page.getByRole('link',{name:'통계'})).toHaveAttribute('aria-current','page')
     const period = page.getByRole('combobox',{name:'지원 기간',exact:true})
     await expect(period).toHaveText('전체 기간')
@@ -714,6 +721,14 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     const insightViewport = page.viewportSize()
     await page.setViewportSize({width:320,height:720})
     await period.click()
+    const options = page.getByRole('option')
+    await expect(options).toHaveCount(4)
+    const optionSizes = await options.evaluateAll(elements => elements.map(element => ({
+      height:Math.round(element.getBoundingClientRect().height),
+      fits:element.scrollWidth <= element.clientWidth,
+    })))
+    expect(new Set(optionSizes.map(option => option.height)).size).toBe(1)
+    expect(optionSizes.every(option => option.fits)).toBe(true)
     await page.getByRole('option',{name:'직접 설정',exact:true}).click()
     const dialog = page.getByRole('dialog',{name:'지원 기간 설정',exact:true})
     const startDate = dialog.getByRole('group',{name:'지원 시작일',exact:true})

@@ -114,10 +114,11 @@
   .nr-nav-link[aria-current='page']::after { position: absolute; inset-inline: .625rem; inset-block-end: 0; block-size: 2px; border-radius: 2px 2px 0 0; background: currentColor; content: ''; }
   .nr-nav-link:focus-visible { outline-offset: -2px; }
   .nr-main { padding-block: clamp(1.25rem, 3vw, 2.25rem) 3rem; }
-  .nr-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .625rem 1rem; min-block-size: 2.25rem; }
+  .nr-page-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .625rem 1rem; min-block-size: 2.25rem; }
   .nr-page-heading > :first-child { min-inline-size: 0; }
-  .nr-page-heading h1 { overflow-wrap: anywhere; text-wrap: balance; font-size: clamp(1.5rem, 3vw, 1.875rem); font-weight: 650; letter-spacing: -.025em; line-height: 1.2; }
-  .nr-document-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-inline-size: 51rem; }
+  .nr-page-heading h1 { display: grid; align-content: center; min-block-size: 2.25rem; overflow-wrap: anywhere; text-wrap: balance; font-size: clamp(1.5rem, 3vw, 1.875rem); font-weight: 650; letter-spacing: -.025em; line-height: 1.2; }
+  .nr-workspace-page, .nr-document-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .nr-document-page:not(.nr-workspace-page) { max-inline-size: 51rem; }
   .nr-document-page .nr-field :is(.om-select-dropdown, .om-select) { inline-size: 100%; }
   .nr-secondary-link { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; border: 1px solid var(--nr-line); border-radius: .375rem; min-block-size: 2.25rem; padding-inline: .625rem; font-size: .875rem; font-weight: 550; text-decoration: none; }
   .nr-secondary-link:hover { background: var(--nr-soft); }
@@ -144,7 +145,6 @@
   .nr-version-item a { overflow-wrap: anywhere; }
   .nr-version-links { grid-column: 1 / -1; }
   @media (max-width: 25rem) { .nr-version-item { grid-template-columns: minmax(0, 1fr); } }
-  .nr-workspace { display: grid; gap: 1.5rem; }
   .nr-calendar { min-inline-size: 0; border: 1px solid var(--nr-line); border-radius: .625rem; }
   .nr-calendar .om-schedule { border-radius: inherit; }
   .nr-calendar-with-month-picker > .om-schedule > .om-schedule-month-toolbar { display: none; }

@@ -186,7 +186,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
     <Route path="*" element={<><PageTitle title="접근 권한 없음" /><p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p></>} />
   </Route></Routes>
   return <><CalendarSync client={client} /><ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
-    settings={<section className="nr-document-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} /><WorkspaceBackup client={client} /></section>} /></>
+    settings={<section className="nr-document-page nr-workspace-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} /><WorkspaceBackup client={client} /></section>} /></>
 }
 
 const SignedApp = ({ client }: { client: SupabaseClient }) => {
