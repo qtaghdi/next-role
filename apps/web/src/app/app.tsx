@@ -1,6 +1,6 @@
 import { Button, IconButton } from '@oddmash/ui/button'
 import { ToastProvider } from '@oddmash/ui/toast-provider'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { BriefcaseBusiness, ChartPie, Files, KeyRound, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -40,7 +40,7 @@ const github = gitHubMode(import.meta.env.VITE_GITHUB_AUTH_MODE)
 const demo = import.meta.env.DEV && import.meta.env.MODE === 'demo'
 const demoGateway = demo ? createDemoGateway() : null
 const supabase = !demo && config.url && config.key
-  ? createClient(config.url, config.key, { auth: { flowType: 'pkce', detectSessionInUrl: false, ...(desktop ? {storage:desktopStorage} : {}) } })
+  ? createClient(config.url, config.key, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, autoRefreshToken: true, ...(desktop ? {storage:desktopStorage} : {}) } })
   : null
 
 const primaryNavigation = [
@@ -191,6 +191,8 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
 
 const SignedApp = ({ client }: { client: SupabaseClient }) => {
   const [session, setSession] = useState<Session | null>()
+  const [sessionUnavailable, setSessionUnavailable] = useState(false)
+  const [sessionAttempt, setSessionAttempt] = useState(0)
   const [loginError, setLoginError] = useState(false)
   const [authPending, setAuthPending] = useState<LoginProvider | null>(null)
   const [notice, setNotice] = useState<LinkNotice>(null)
@@ -203,6 +205,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
     let resolvingCallback = isCallback
     let lastCallback: string | null = null
     let stopDesktop: (() => void) | undefined
+    let authEvent = false
     const updateSession = (next: Session | null) => {
       if (!active) return
       const id = next?.user.id ?? null
@@ -211,11 +214,23 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
         previousUser.current = id
         setNotice(null)
       }
+      setSessionUnavailable(false)
       setSession(next)
     }
-    const { data: { subscription } } = client.auth.onAuthStateChange((_, next) => {
-      if (!resolvingCallback) updateSession(next)
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, next) => {
+      if (event === 'INITIAL_SESSION' || resolvingCallback) return
+      authEvent = true
+      updateSession(next)
     })
+    if (!isCallback) {
+      void client.auth.getSession().then(({data,error}) => {
+        if (!active || authEvent || resolvingCallback) return
+        if (isAuthRetryableFetchError(error)) setSessionUnavailable(true)
+        else updateSession(data.session)
+      }).catch(() => {
+        if (active && !authEvent && !resolvingCallback) setSessionUnavailable(true)
+      })
+    }
     const handleCallback = (params: URLSearchParams) => {
       if (!active || params.toString()===lastCallback) return
       lastCallback = params.toString()
@@ -242,7 +257,18 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
       else stop()
     }).catch(() => { if (active) setLoginError(true) })
     return () => { active = false; subscription.unsubscribe(); stopDesktop?.() }
-  }, [client,navigate])
+  }, [client,navigate,sessionAttempt])
+  const retrySession = () => {
+    setSessionUnavailable(false)
+    setSessionAttempt(attempt => attempt + 1)
+  }
+
+  if (sessionUnavailable && session === undefined) return <main className="nr-panel mx-auto my-15 max-w-sm space-y-5 p-6">
+    <PageTitle title="로그인 상태 확인" />
+    <h1 className="text-xl font-semibold">로그인 상태를 확인하지 못했어요.</h1>
+    <p role="alert">연결을 확인한 뒤 다시 시도해 주세요.</p>
+    <Button onClick={retrySession}>다시 시도</Button>
+  </main>
 
   if (session === undefined) return <WorkspaceLoading text="로그인 상태를 확인하는 중이에요." />
   if (session) return <Authorized key={session.user.id} client={client} session={session} notice={notice} />

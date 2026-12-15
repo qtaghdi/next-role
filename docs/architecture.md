@@ -47,7 +47,7 @@ Oddmash UI 공개 subpath와 토큰을 사용한다. Tailwind는 레이아웃과
 - 모든 제품 테이블과 Storage의 서버 측 규칙은 **인증된 대상 UUID + 레코드/경로 소유권**을 검사한다. 미로그인 사용자·연결되지 않은 타 계정·다른 소유자 ID 조작은 전부 거부한다. owner 테이블은 앱 클라이언트에서 쓰거나 조회할 수 없다. 읽기 view는 security_invoker 또는 동등한 RPC를 사용한다.
 - 공고 생성과 체크리스트처럼 여러 변경을 포함하는 작업은 인증된 SQL RPC로 원자적으로 처리한다. 규칙이 있는 필드의 직접 테이블 변경은 허용하지 않는다. 권한 제어가 필요한 쓰기 함수는 전용 최소권한 소유 역할, 고정 search_path, schema-qualified 참조, 명시한 EXECUTE 권한을 쓰고 함수 내부에서 auth.uid()와 대상 소유권을 검증한다. 익명 및 기본 공개 함수 권한을 제거한다. 읽기에는 RLS를 우회하는 뷰나 서비스 키를 쓰지 않는다.
 - 앱에 들어가는 값은 Supabase URL과 publishable key만이다. Google·GitHub OAuth secret은 Supabase 설정, 관리자 키와 DB 접속값은 로컬 운영 환경에만 둔다. Vite/Vercel 공개 환경변수와 Tauri 설치본에 privileged key를 넣지 않는다. 세션·문서명·공고 내용은 로그나 분석 서비스로 보내지 않는다.
-- **웹**은 Supabase OAuth PKCE와 Vercel의 고정 HTTPS /auth/callback을 사용한다. callback 코드를 한 번 교환하고 URL을 비운다. 브라우저 세션 관리와 CSP를 검증한다. 임시 Vercel preview origin은 운영 Auth allowlist에 와일드카드로 넣지 않는다.
+- **웹**은 Supabase OAuth PKCE와 Vercel의 고정 HTTPS /auth/callback을 사용한다. callback 코드를 한 번 교환하고 URL을 비운다. Supabase SDK가 브라우저의 영구 저장소에 세션을 보관하고 유효한 갱신 토큰으로 세션을 자동 갱신한다. 시작할 때 일시적인 네트워크 오류로 세션을 확인하지 못하면 기존 세션을 지우지 않고 재시도 화면을 보여준다. 임시 Vercel preview origin은 운영 Auth allowlist에 와일드카드로 넣지 않는다.
 - **Tauri**는 OAuth 제공자 화면을 시스템 브라우저에서 열고 고정 custom scheme(nextrole://auth/callback)으로 code를 받는다. Supabase redirect 설정에 정확한 경로를 둔다. PKCE verifier는 로그인 시작 설치본과 연결하고, 콜드 스타트·앱 실행 중·중복 callback·취소·만료를 처리한다. query, scheme, host, path 및 진행 중 인증 여부를 확인한 뒤 교환한다. 데스크톱 SDK의 storage adapter는 OS 보안 저장소를 사용한다. 영속화하는 인증 상태와 cold start용 PKCE verifier를 임시 로컬 파일이나 WebView localStorage에 평문으로 쓰지 않는다. 보안 저장 실패 시에는 앱을 다시 열 때 재인증한다. Windows 설치본의 protocol 등록과 single-instance 전달을 실제로 검증한다.
 
 ## 공용 데이터 계약

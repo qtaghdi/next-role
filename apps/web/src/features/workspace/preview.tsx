@@ -18,6 +18,8 @@ const PreviewContext = createContext<((item: Preview, trigger: HTMLElement) => v
 export const usePreview = () => useContext(PreviewContext)
 
 const narrow = '(max-width: 63.99rem)'
+const reducedMotion = '(prefers-reduced-motion: reduce)'
+const previewTransitionMs = 240
 const isNarrow = () => matchMedia(narrow).matches
 const subscribeWidth = (notify: () => void) => {
   const media = matchMedia(narrow)
@@ -72,28 +74,44 @@ const PreviewLink = ({ item }: { item: Extract<Preview,{kind:'link'}> }) => {
 }
 
 const PreviewLayout = ({ children }: { children: ReactNode }) => {
-  const [selection,setSelection] = useState<{item:Preview; revision:number} | null>(null)
+  const [selection,setSelection] = useState<{item:Preview; revision:number; open:boolean} | null>(null)
+  const closingTimer = useRef<number>(undefined)
+  const restoreAnimation = useRef<number>(undefined)
   const trigger = useRef<HTMLElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const mobile = useSyncExternalStore(subscribeWidth,isNarrow)
   const item = selection?.item
+  const desktopOpen = Boolean(selection?.open && !mobile)
   const close = () => {
-    setSelection(null)
-    requestAnimationFrame(() => trigger.current?.isConnected && trigger.current.focus({preventScroll:true}))
+    if (mobile || matchMedia(reducedMotion).matches) setSelection(null)
+    else {
+      setSelection(current => current && {...current,open:false})
+      closingTimer.current = window.setTimeout(() => setSelection(null),previewTransitionMs)
+    }
+    const returnTarget = trigger.current
+    restoreAnimation.current = requestAnimationFrame(() => {
+      if (returnTarget?.isConnected && trigger.current === returnTarget) returnTarget.focus({preventScroll:true})
+    })
   }
+  useEffect(() => () => {
+    window.clearTimeout(closingTimer.current)
+    if (restoreAnimation.current !== undefined) cancelAnimationFrame(restoreAnimation.current)
+  },[])
   useLayoutEffect(() => {
-    if (selection && !mobile) closeButton.current?.focus({preventScroll:true})
-  },[selection,mobile])
+    if (desktopOpen) closeButton.current?.focus({preventScroll:true})
+  },[selection,desktopOpen])
   const body = selection && <div className="nr-preview-body" key={selection.revision}>
     {selection.item.kind === 'pdf' ? <PreviewPdf item={selection.item} /> : <PreviewLink item={selection.item} />}
   </div>
   return <PreviewContext.Provider value={(next,button) => {
+    window.clearTimeout(closingTimer.current)
+    if (restoreAnimation.current !== undefined) cancelAnimationFrame(restoreAnimation.current)
     trigger.current = button
-    setSelection((previous) => ({item:next,revision:(previous?.revision ?? 0)+1}))
+    setSelection((previous) => ({item:next,revision:(previous?.revision ?? 0)+1,open:true}))
   }}>
-    <div className="nr-preview-layout" data-preview={item && !mobile ? true : undefined}>
+    <div className="nr-preview-layout" data-preview={desktopOpen || undefined}>
       <div className="nr-preview-workspace">{children}</div>
-      {item && (mobile ? <Dialog open onOpenChange={(open) => { if (!open) close() }}>
+      {mobile ? item && selection?.open && <Dialog open onOpenChange={(open) => { if (!open) close() }}>
         <DialogContent className="nr-preview-mobile" data-om-motion="none" onOpenAutoFocus={(event) => {
           event.preventDefault()
           closeButton.current?.focus({preventScroll:true})
@@ -105,16 +123,18 @@ const PreviewLayout = ({ children }: { children: ReactNode }) => {
           <DialogDescription className="text-sm text-muted">{description(item)}</DialogDescription>
           {body}
         </DialogContent>
-      </Dialog> : <aside className="nr-preview-desktop" aria-label="미리보기" onKeyDown={(event) => {
-        if (event.key === 'Escape') { event.preventDefault(); close() }
-      }}>
-        <header className="nr-preview-heading">
-          <h2>{item.title}</h2>
-          <Button ref={closeButton} size="sm" variant="danger" onClick={close} aria-label="미리보기 닫기"><Icon icon={X} /></Button>
-        </header>
-        <p className="text-sm text-muted">{description(item)}</p>
-        {body}
-      </aside>)}
+      </Dialog> : <div className="nr-preview-side" inert={!desktopOpen}>
+        {item && <aside className="nr-preview-desktop" aria-label="미리보기" onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.preventDefault(); close() }
+        }}>
+          <header className="nr-preview-heading">
+            <h2>{item.title}</h2>
+            <Button ref={closeButton} size="sm" variant="danger" onClick={close} aria-label="미리보기 닫기"><Icon icon={X} /></Button>
+          </header>
+          <p className="text-sm text-muted">{description(item)}</p>
+          {body}
+        </aside>}
+      </div>}
     </div>
   </PreviewContext.Provider>
 }

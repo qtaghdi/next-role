@@ -17,6 +17,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const calendarDate = new Date().toLocaleDateString('sv-SE', { timeZone:'Asia/Seoul' })
   const started: string[] = []
   let linked = false
+  let sessionRefreshes = 0
   const portfolioId = 'a935fc90-667d-4ed0-b182-4cf7c903eea3'
   const versionId = '0563c5bb-ab86-40b5-a2e0-5811ed83efe0'
   const olderVersionId = '93d15612-9eff-4dbe-8ae9-22db909d44c6'
@@ -77,7 +78,11 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       return route.fulfill({ headers: cors, json: { url: `${baseURL}/auth/callback?code=github-link` } })
     }
     if (url.pathname === '/auth/v1/token') {
-      const { auth_code } = request.postDataJSON()
+      const { auth_code,refresh_token } = request.postDataJSON()
+      if (url.searchParams.get('grant_type') === 'refresh_token') {
+        expect(refresh_token).toBe('synthetic-token')
+        sessionRefreshes++
+      }
       if (auth_code === 'github-link') linked = true
       return route.fulfill({ headers: cors, json: { access_token: token, refresh_token: 'synthetic-token', expires_in: 3600, token_type: 'bearer', user: user() } })
     }
@@ -289,6 +294,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const posting = page.getByRole('button',{name:'공고 링크 열기',exact:true})
   const originalViewport = page.viewportSize()
   await page.setViewportSize({width:1280,height:800})
+  const previewLayout = page.locator('.nr-preview-layout')
+  const beforePreview = await previewLayout.boundingBox()
+  await expect(previewLayout).toHaveCSS('transition-property',/grid-template-columns/)
   await posting.click()
   const side = page.getByRole('complementary',{name:'미리보기'})
   const frame = side.locator('iframe')
@@ -301,6 +309,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   expect(right?.x ?? 0).toBeGreaterThan((left?.x ?? 0)+(left?.width ?? 0))
   await side.getByRole('button',{name:'미리보기 닫기'}).press('Escape')
   await expect(posting).toBeFocused()
+  await expect.poll(() => previewLayout.boundingBox().then(box => box?.x)).toBe(beforePreview?.x)
   blockPostingEmbed = true
   await page.setViewportSize({width:390,height:740})
   await posting.click()
@@ -560,6 +569,18 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('status')).toHaveText('같은 Next Role 계정에 GitHub를 연결했어요.')
   await expect(page).toHaveURL(/\/settings$/)
   await expect(page).toHaveTitle('설정')
+  if (enabled) {
+    await page.evaluate(() => {
+      const key = 'sb-next-role-auth-auth-token'
+      const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+      if (!saved) throw new Error('No persisted session')
+      localStorage.setItem(key,JSON.stringify({...saved,expires_at:1}))
+    })
+    await page.reload()
+    await expect(page.getByRole('heading',{name:'설정',exact:true})).toBeVisible()
+    await expect.poll(() => sessionRefreshes).toBeGreaterThan(0)
+    await expect(page.getByRole('button',{name:'Google로 계속하기'})).toHaveCount(0)
+  }
   await page.getByRole('button', { name: '로그아웃' }).click()
   const logout = page.getByRole('alertdialog',{ name:'로그아웃할까요?' })
   const cancelLogout = logout.getByRole('button',{name:'취소',exact:true})
