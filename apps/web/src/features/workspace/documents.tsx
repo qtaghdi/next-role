@@ -1,8 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
-import { useDraftGuard } from '../../app/leave-guard'
+import { useDraftGuard, useLeaveGuard } from '../../app/leave-guard'
 import { desktop } from '../../platform/desktop'
-import { ArrowLeft, Download, Files, FolderOpen, ImageOff, PanelRight, Pencil } from 'lucide-react'
+import { Download, Files, FolderOpen, ImageOff, PanelRight, Pencil } from 'lucide-react'
 import { Button } from '@oddmash/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -136,6 +137,46 @@ const PdfAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
     {mutation.isSuccess && <p role="status">{row ? '공고에 PDF를 첨부했어요.' : 'PDF를 등록했어요.'}</p>}
   </div>
 }
+const LinkAttachment = ({ client, row }: ClientProps & { row?: Detail }) => {
+  const request = useRef<{ input: string; id: string } | null>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+  const mutation = useWorkspaceMutation(async (form: FormData) => {
+    const fields = { name:readText(form,'name'), kind:readText(form,'kind'), external_url:safeUrl(readText(form,'url')) }
+    const input = JSON.stringify([fields,row?.id])
+    if (request.current?.input !== input) request.current = { input, id:crypto.randomUUID() }
+    await rpc(client,'workspace_attach_document_link',z.object({id:z.uuid()}),{payload:{
+      ...fields, document_id:request.current.id, ...(row ? {application_id:row.id,revision:row.revision} : {}),
+    }})
+    request.current = null
+    formRef.current?.querySelector('form')?.reset()
+  })
+  return <div ref={formRef} className="max-w-sm space-y-2">
+    <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? '등록하고 공고에 연결' : '링크 등록'} onSubmit={mutation.mutateAsync}>
+      <Field name="url" label="Figma 또는 외부 링크" type="url" required />
+      <Field name="name" label="자료 이름" maxLength={160} required />
+      <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
+    </SaveForm>
+    {mutation.isSuccess && <p role="status">{row ? '자료를 등록하고 공고에 연결했어요.' : '링크를 등록했어요.'}</p>}
+  </div>
+}
+
+const DocumentRegistration = ({ client, row }: ClientProps & { row?: Detail }) => {
+  const [format,setFormat] = useState('pdf')
+  const { requestDiscard } = useLeaveGuard()
+  return <Fold title={row ? '새 자료 등록하고 연결' : '자료 추가'}>
+    <Tabs value={format} activationMode="manual" onValueChange={value => {
+      if (value !== format) requestDiscard(() => setFormat(value))
+    }}>
+      <TabsList aria-label="등록 형식">
+        <TabsTrigger value="pdf">PDF</TabsTrigger>
+        <TabsTrigger value="link">Figma·외부 링크</TabsTrigger>
+      </TabsList>
+      <TabsContent value="pdf">{format === 'pdf' && <PdfAttachment client={client} row={row} />}</TabsContent>
+      <TabsContent value="link">{format === 'link' && <LinkAttachment client={client} row={row} />}</TabsContent>
+    </Tabs>
+  </Fold>
+}
+
 type LibraryData = z.infer<typeof documents>
 
 const versionTitle = (version: DocumentVersion) =>
@@ -222,31 +263,11 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   },[applicationId])
   const context = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:parsed.data},{enabled:parsed.success})
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
-  const mutation = useWorkspaceMutation((form: FormData) => documentChange(client,'create_document',{name:readText(form,'name'),kind:readText(form,'kind')}))
   const [search,setSearch] = useState('')
   const data = query.data
   const library = useMemo(() => data && indexLibrary(data),[data])
   const term = search.trim().toLocaleLowerCase()
   const matched = library?.records.filter(({searchTerms}) => !term || searchTerms.some(value => value.includes(term)))
-  const registration = (
-    <section className="nr-reading-section">
-      <SectionHeading title="자료 등록" icon={Files} />
-      <div className="nr-document-actions">
-        <Fold title="새 PDF 등록">
-          <p className="mb-3 text-sm text-muted">공고에는 자동으로 연결되지 않아요.</p>
-          <PdfAttachment client={client} />
-        </Fold>
-        <Fold title="자료 묶음 만들기">
-          <p className="mb-3 text-sm text-muted">묶음을 만든 뒤 PDF나 Figma 링크를 추가하세요.</p>
-          <SaveForm pending={mutation.isPending} error={mutation.error} text="묶음 만들기" onSubmit={(form) => mutation.mutateAsync(form)}>
-            <Field name="name" label="자료 이름" required maxLength={160} />
-            <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
-          </SaveForm>
-          {mutation.isSuccess && <p role="status" className="mt-2 text-sm">묶음을 만들었어요. 아래에서 버전을 추가하세요.</p>}
-        </Fold>
-      </div>
-    </section>
-  )
   return <section className="nr-document-page">
     <div ref={heading} tabIndex={-1} className="grid gap-2">
       {parsed.success && <WorkspaceBreadcrumb current="제출 자료" parents={[
@@ -255,22 +276,24 @@ export const DocumentsPage = ({ client }: ClientProps) => {
           to:`/applications/${parsed.data}`,state:{listSearch,returnToSubmission:true}},
       ]} />}
       <PageHeading title="제출 자료" description={parsed.success ? '보관함에서 실제로 낸 버전을 선택하세요.' : '이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요.'}
-        action={!parsed.success && <div className="nr-workspace-actions">
-          <Link className="nr-secondary-link" to={{pathname:'/applications',search:listSearch}}>
-            <Icon icon={ArrowLeft} />공고 목록
-          </Link>
-          <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>
-        </div>} />
+        action={!parsed.success && <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>} />
     </div>
     {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
       {context.data ? <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
         context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
-          <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
+          <div className="grid justify-items-start gap-2">
+            <p>연결할 공고를 찾을 수 없어요.</p>
+            <Link className="nr-secondary-link" to="/documents">제출 자료 보관함</Link>
+          </div>}
     </section>}
-    {!parsed.success && registration}
     <section className="nr-reading-section" aria-label="보관한 자료">
       <SectionHeading title="보관한 자료" icon={FolderOpen} />
-      <div className="max-w-sm"><Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+      {(!parsed.success || context.data) && <div className="nr-document-actions">
+        <DocumentRegistration key={context.data?.id ?? applicationId ?? 'library'} client={client} row={context.data ?? undefined} />
+      </div>}
+      {library && library.records.length > 0 && <div className="max-w-sm">
+        <Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </div>}
       {query.isPending ? <LoadingDocuments label="등록한 자료를 불러오는 중이에요." /> :
         <QueryError error={query.error} retry={() => void query.refetch()} />}
       {matched?.length === 0 && <p className="text-sm text-muted">{term ? '검색 결과 없음' : '등록한 자료 없음'}</p>}
@@ -292,7 +315,6 @@ export const DocumentsPage = ({ client }: ClientProps) => {
         </article>
       })}
     </section>
-    {parsed.success && registration}
   </section>
 }
 

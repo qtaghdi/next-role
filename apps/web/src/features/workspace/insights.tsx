@@ -91,8 +91,6 @@ const CustomPeriodDialog = ({ open, onOpenChange, initial, onApply, restoreFocus
   </Dialog>
 }
 
-const primaryStages = ['document','coding_test','assignment','interview_1','interview_2','interview_3_plus','final_interview']
-
 export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
   const [{preset,period:customPeriod},setFilter] = useState<Filter>({preset:'all',period:emptyPeriod})
   const currentDate = useSeoulDate()
@@ -103,6 +101,8 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
   const query = useWorkspaceQuery(client,'workspace_insights',insights,
     {from_date:period.from || null,to_date:period.to || null},{placeholderData:keepPreviousData})
   const pending = query.isPending || query.isPlaceholderData
+  const stages = (query.data?.stages ?? []).filter(row => row.passed+row.failed+row.pending+row.excluded > 0)
+    .sort((a,b) => Number(decidedOutcome(b).total > 0) - Number(decidedOutcome(a).total > 0))
   const choosePeriod = (value: string) => {
     if (value === 'custom') {
       setEditor(current => ({open:true,instance:current.instance+1}))
@@ -134,20 +134,19 @@ export const InsightsPage = ({ client }: { client: SupabaseClient }) => {
             : preset !== 'all' && periodSummary(period)}</span>
         </div>
         <div className="nr-insights-overview-body">
-          <OutcomeRing title="전체 합격률" counts={query.data.overall} large />
+          {decidedOutcome(query.data.overall).total > 0 && <OutcomeRing title="전체 합격률" counts={query.data.overall} large />}
           <OutcomeLegend counts={query.data.overall} whole />
         </div>
         <p className="nr-insights-note">비율은 합격·불합격이 확정된 지원만 집계해요.{query.data.missing_dates > 0 && ` 지원일 미상 ${query.data.missing_dates}건 제외.`}</p>
       </section>
       <section className="nr-insights-stages">
         <SectionHeading title="전형별 통과율" icon={ChartPie} />
-        <ul>
-          {query.data.stages.filter((r) => primaryStages.includes(r.kind) || r.passed+r.failed+r.pending+r.excluded>0)
-            .map((r) => <li key={r.kind}>
+        {stages.length ? <ul>
+          {stages.map((r) => <li key={r.kind}>
               <OutcomeRing title={kinds[r.kind]} counts={r} />
               <div className="nr-insights-stage-info"><h3>{kinds[r.kind]}</h3><OutcomeLegend counts={r} /></div>
             </li>)}
-        </ul>
+        </ul> : <p className="text-sm text-muted">이 기간에 기록된 전형이 없어요.</p>}
       </section>
     </div> : pending ? <LoadingRegion label="통계를 불러오는 중이에요.">
       <div className="nr-insights-results">
