@@ -268,7 +268,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
   const library = useMemo(() => data && indexLibrary(data),[data])
   const term = search.trim().toLocaleLowerCase()
   const matched = library?.records.filter(({searchTerms}) => !term || searchTerms.some(value => value.includes(term)))
-  return <section className="nr-document-page">
+  return <section className={parsed.success ? 'nr-document-page' : 'nr-document-page nr-workspace-page'}>
     <div ref={heading} tabIndex={-1} className="grid gap-2">
       {parsed.success && <WorkspaceBreadcrumb current="제출 자료" parents={[
         {label:'공고',to:{pathname:'/applications',search:listSearch}},

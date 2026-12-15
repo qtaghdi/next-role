@@ -56,7 +56,7 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   const events = query.data?.events ?? []
   const loadingEvents = query.isPending || query.isPlaceholderData
   const rows = new Map(events.map((row) => [row.event_id,row]))
-  return <section className="nr-workspace">
+  return <section className="nr-workspace-page">
     <PageHeading title="일정" action={<AddApplicationLink />} />
     <div className="nr-calendar nr-calendar-with-month-picker" ref={calendar}>
       <CalendarMonthToolbar date={date} today={currentDate} titleId={monthTitleId} onDateChange={changeDate}

@@ -1,7 +1,6 @@
 @layer components {
-  .nr-insights { display: grid; gap: 1.5rem; min-inline-size: 0; }
-  .nr-insights > header { align-items: center; padding-block-end: 0; }
-  .nr-insights .nr-insights-period-trigger { min-inline-size: 7.25rem; }
+  .nr-insights-period-trigger { inline-size: 10rem; }
+  .om-select-dropdown:has(> .nr-insights-period-trigger) > [role=listbox] > [role=option] { white-space: nowrap; }
   .nr-insights-results { display: grid; min-inline-size: 0; gap: 1.75rem; }
   .nr-insights-overview, .nr-insights-stages { display: grid; gap: 1rem; }
   .nr-insights-overview { border-block-start: 1px solid var(--nr-line); padding-block-start: 1rem; }
