@@ -113,6 +113,7 @@
   .nr-workspace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   .nr-template-list { display: grid; gap: 1rem; padding-block: .75rem; }
   .nr-template-list[hidden] { display: none; }
+  .nr-template-list > .nr-reading-section:first-child { border-block-start: 0; padding-block-start: 0; }
   .nr-template-prose {
     display: grid; gap: .625rem; min-inline-size: 0; overflow-wrap: anywhere;
     font-size: .875rem; line-height: 1.65;
