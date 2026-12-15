@@ -770,10 +770,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(period).toHaveText('최근 30일')
     const recentStart = new Date(Date.parse(calendarDate) - 29 * 86_400_000).toISOString().slice(0,10)
     await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:recentStart,to_date:calendarDate})
+    const requestCountBeforeReturningToAll = insightRequests.length
     await period.press('ArrowDown')
     await page.getByRole('option',{name:'전체 기간',exact:true}).click()
     await expect(period).toHaveText('전체 기간')
-    await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:null,to_date:null})
+    await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()
+    expect(insightRequests).toHaveLength(requestCountBeforeReturningToAll)
     const insightViewport = page.viewportSize()
     await page.setViewportSize({width:320,height:720})
     await period.click()
