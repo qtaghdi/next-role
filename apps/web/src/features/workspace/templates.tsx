@@ -28,7 +28,7 @@ const readableMarkdown = (body: string) => body
 const templateExcerpt = (item: Template) => {
   const line = readableMarkdown(item.body).split('\n')
     .map(value => value.trim().replace(/^(?:#{1,6}|[-*+]|\d+\.)\s+/, '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/[*_`]/g,''))
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/<[^>]*>/g,'').replace(/[*_`]/g,''))
     .find(value => value && value !== item.name)
   const chars = Array.from(line ?? '')
   return chars.length > 110 ? chars.slice(0,110).join('') + '…' : line

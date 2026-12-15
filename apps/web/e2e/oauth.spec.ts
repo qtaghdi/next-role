@@ -254,7 +254,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   expect(activeListRequests).toBe(searchRequests)
   await search.fill('합성')
   await expect(applicationLink).toBeVisible()
-  await page.getByRole('cell',{ name:'프론트엔드',exact:true }).click({ force:true })
+  await mobileSummary.getByText(/마감/).click({force:true})
   await expect(page).toHaveURL(new RegExp(`/applications/${rowId}$`))
   await expect(page.getByRole('status').filter({hasText:'공고 상세를 불러오는 중이에요.'})).toHaveCount(1)
   await expect(page.locator('.nr-application-header .om-skeleton').first()).toBeVisible()

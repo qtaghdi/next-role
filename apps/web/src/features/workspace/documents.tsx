@@ -281,7 +281,10 @@ export const DocumentsPage = ({ client }: ClientProps) => {
     {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
       {context.data ? <p className="font-medium">연결할 공고 · {context.data.company_name}{context.data.title && ` · ${context.data.title}`}</p> : parsed.success && context.isPending ? <LoadingRows label="연결할 공고를 불러오는 중이에요." count={1} /> :
         context.error ? <QueryError error={context.error} retry={() => void context.refetch()} /> :
-          <p>연결할 공고를 찾을 수 없어요. 자료는 평소처럼 관리할 수 있어요.</p>}
+          <div className="grid justify-items-start gap-2">
+            <p>연결할 공고를 찾을 수 없어요.</p>
+            <Link className="nr-secondary-link" to="/documents">제출 자료 보관함</Link>
+          </div>}
     </section>}
     <section className="nr-reading-section" aria-label="보관한 자료">
       <SectionHeading title="보관한 자료" icon={FolderOpen} />
