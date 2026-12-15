@@ -110,6 +110,40 @@ export default {
       if (error || !id.success) return failure('초안을 만들지 못했어요.')
       return result({ status: 'pending_review', review_url: config.origin + '/applications/import?draft=' + id.data })
     })
+    if (process.env.NEXT_ROLE_MCP_AUTO_ADD_ENABLED === 'true') {
+      server.registerTool('add_discovered_application', {
+        title: '발굴한 새 공고 등록',
+        description: '접수 중임을 공개 원문에서 확인한 적합한 공고를 검토 중으로 등록합니다. 이미 등록됐거나 중복 여부가 불명확한 공고는 건너뜁니다.',
+        inputSchema: {
+          company_name: text(120), title: text(160), posting_url: postingUrl.refine(url => url.startsWith('https://')),
+          match_reason: text(500), role: text(120).optional(), region: text(120).optional(),
+          deadline_on: date.optional(), deadline_at: z.iso.datetime({ offset: true }).optional(),
+        },
+        _meta: authMeta,
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
+      }, async ({ match_reason, posting_url, ...fields }) => {
+        if (fields.deadline_on && fields.deadline_at) return failure('날짜와 시각 중 하나만 지정해 주세요.')
+        if (fields.deadline_on && fields.deadline_on < seoulDay() ||
+          fields.deadline_at && Date.parse(fields.deadline_at) <= Date.now()) return failure('이미 마감된 공고예요.')
+
+        const canonical = new URL(posting_url)
+        canonical.hash = ''
+        for (const parameter of [...canonical.searchParams.keys()]) {
+          if (/^utm_/i.test(parameter) || ['gclid', 'fbclid'].includes(parameter)) canonical.searchParams.delete(parameter)
+        }
+        const { data, error } = await db.rpc('ai_add_discovered_application', {
+          connection, discovered_fields: { ...fields, posting_url: canonical.href, notes: match_reason },
+        })
+        const saved = z.object({
+          status: z.enum(['created', 'skipped_existing']), application_id: z.uuid().optional(),
+        }).safeParse(data)
+        if (error || !saved.success) return failure('공고 자동 등록을 완료하지 못했어요.')
+        return result({
+          status: saved.data.status,
+          ...(saved.data.application_id && { url: applicationUrl(saved.data.application_id) }),
+        })
+      })
+    }
     const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true })
     await server.connect(transport)
     try {
