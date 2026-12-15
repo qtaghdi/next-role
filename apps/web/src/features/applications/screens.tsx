@@ -1,3 +1,4 @@
+import { applicationQueries, invalidateWorkspace } from '../workspace/data'
 import { Button } from '@oddmash/ui/button'
 import { Input } from '@oddmash/ui/input'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -64,6 +65,7 @@ export const ApplicationCreate = ({ gateway }: GatewayProps) => {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: listKey })
+      void invalidateWorkspace(queryClient,applicationQueries)
     },
   })
 

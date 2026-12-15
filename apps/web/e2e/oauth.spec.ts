@@ -67,8 +67,6 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const listGate = new Promise<void>((resolve) => { finishList = resolve })
   let finishDetail!: () => void
   const detailGate = new Promise<void>((resolve) => { finishDetail = resolve })
-  let finishRefresh!: () => void
-  const refreshGate = new Promise<void>((resolve) => { finishRefresh = resolve })
   let finishDocuments!: () => void
   const documentsGate = new Promise<void>((resolve) => { finishDocuments = resolve })
   let finishInsights!: () => void
@@ -199,14 +197,14 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     if (url.pathname.endsWith('/workspace_ai_connected')) return route.fulfill({ headers: cors, json: false })
     const application = {
       id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: postingUrl, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
-      status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
+      status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:'무관',experience:'1년 이상',
       notes:savedNotes ?? '- [ ] 합성 체크리스트\n이관 전 상태: 검토 중\n기업 규모: 기타\n병특: 미확인\n이전 할 일: 합성 지원 조건 확인\n기업 리뷰: https://www.jobplanet.co.kr/companies/123/reviews',
       tags:[],intent:'reviewing',submitted_on:savedDate,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
     if (url.pathname === '/rest/v1/rpc/workspace_list') {
       if (request.postDataJSON().include_archived) return route.fulfill({ headers:cors, json:[] })
       activeListRequests += 1
-      await (activeListRequests === 1 ? listGate : refreshGate)
+      if (activeListRequests === 1) await listGate
       return route.fulfill({ headers:cors, json:[application] })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_detail') {
@@ -253,6 +251,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const pendingTableTop = (await tableRegion.boundingBox())?.y ?? -1
   finishList()
   await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+  await expect(tableRegion.getByRole('columnheader',{name:'지원 조건'})).toBeVisible()
+  await expect(tableRegion.getByText('경력 1년 이상',{exact:false})).toBeVisible()
+  await expect(tableRegion.getByText('학력 무관',{exact:false})).toBeVisible()
   await expect(tableRegion).toHaveAttribute('aria-busy','false')
   await expect(mobileSummary.getByText(/마감/)).toBeVisible()
   expect((await tableRegion.boundingBox())?.y).toBeCloseTo(pendingTableTop,0)
@@ -264,10 +265,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByText('표시할 보관 공고가 없어요.')).toBeVisible()
   await archive.press('ArrowLeft')
   const applicationLink = page.getByRole('link', { name: '계정 연결 합성 공고' })
-  await expect.poll(() => activeListRequests).toBeGreaterThan(1)
+  expect(activeListRequests).toBe(1)
   await expect(applicationLink).toBeVisible()
   await expect(tableRegion).toHaveAttribute('aria-busy','false')
-  finishRefresh()
   await applicationLink.hover()
   await expect(applicationLink).toHaveCSS('text-decoration-line','none')
 

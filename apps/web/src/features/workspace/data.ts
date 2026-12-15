@@ -58,8 +58,34 @@ export type ScheduleEvent = z.infer<typeof agenda>['events'][number]
 export type Payload = Record<string, string | number | boolean | string[] | null>
 
 export const bucket = 'next-role-files'
-export const rpc = async <T>(client: SupabaseClient, name: string, schema: z.ZodType<T>, args?: object): Promise<T> => {
-  const { data, error } = await client.rpc(name, args)
+const calendarSnapshotKey = 'next-role:calendar:v1'
+const calendarSnapshot = z.object({ owner: id, range: z.string(), savedAt: positive, data: agenda })
+
+export const readCalendarSnapshot = (owner: string, range: string) => {
+  try {
+    const saved = calendarSnapshot.safeParse(JSON.parse(sessionStorage.getItem(calendarSnapshotKey) ?? 'null'))
+    if (!saved.success || saved.data.owner !== owner || saved.data.savedAt > Date.now() ||
+      Date.now() - saved.data.savedAt >= 30 * 60_000) {
+      clearCalendarSnapshot()
+      return
+    }
+    if (saved.data.range === range) return saved.data.data
+  } catch { /* Storage may be disabled. */ }
+}
+
+export const saveCalendarSnapshot = (owner: string, range: string, savedAt: number, data: z.infer<typeof agenda>) => {
+  try { sessionStorage.setItem(calendarSnapshotKey,JSON.stringify({ owner,range,savedAt,data })) }
+  catch { /* The in-memory query cache remains available. */ }
+}
+
+export const clearCalendarSnapshot = () => {
+  try { sessionStorage.removeItem(calendarSnapshotKey) }
+  catch { /* Storage may be disabled. */ }
+}
+
+export const rpc = async <T>(client: SupabaseClient, name: string, schema: z.ZodType<T>, args?: object, signal?: AbortSignal): Promise<T> => {
+  const request = client.rpc(name,args)
+  const { data, error } = await (signal ? request.abortSignal(signal) : request)
   if (error?.code === '40001') throw new Error('다른 기기에서 먼저 변경했어요. 최신 기록을 불러오고 입력을 확인한 뒤 저장하세요.')
   if (error?.code === '42501') throw new Error('이 계정에는 작업 권한이 없어요.')
   if (error?.code === 'P0002') throw new Error('대상 기록을 찾을 수 없어요.')
@@ -73,19 +99,31 @@ export const rpc = async <T>(client: SupabaseClient, name: string, schema: z.Zod
   if (!parsed.success) throw new Error('저장소 응답의 형식을 확인할 수 없어요.')
   return parsed.data
 }
+type WorkspaceQueryName = 'workspace_list' | 'workspace_detail' | 'workspace_schedule' | 'workspace_insights' |
+  'workspace_documents' | 'workspace_templates' | 'workspace_logo'
+export const applicationQueries = ['workspace_list','workspace_detail','workspace_schedule','workspace_insights','workspace_logo'] as const
+
 export const useWorkspaceQuery = <T>(
-  client: SupabaseClient, name: string, schema: z.ZodType<T>, args?: object,
-  { cacheDate, ...options }: Pick<UseQueryOptions<T>, 'placeholderData' | 'enabled'> & { cacheDate?: string } = {},
+  client: SupabaseClient, name: WorkspaceQueryName, schema: z.ZodType<T>, args?: object,
+  options: Pick<UseQueryOptions<T>, 'placeholderData' | 'enabled' | 'initialData' | 'initialDataUpdatedAt'> = {},
 ) => useQuery({
-  queryKey: cacheDate ? ['workspace', name, args, cacheDate] : ['workspace', name, args],
-  queryFn: () => rpc(client, name, schema, args),
+  queryKey: ['workspace',name,args],
+  queryFn: ({signal}) => rpc(client,name,schema,args,signal),
+  staleTime: 60_000,
+  gcTime: 15 * 60_000,
   ...options,
 })
-export const useWorkspaceMutation = <T>(work: (input: T) => Promise<unknown>) => {
+
+export const invalidateWorkspace = (cache: ReturnType<typeof useQueryClient>, names: readonly WorkspaceQueryName[]) => {
+  if (names.includes('workspace_schedule')) clearCalendarSnapshot()
+  return Promise.all(names.map(name => cache.invalidateQueries({ queryKey:['workspace',name] })))
+}
+
+export const useWorkspaceMutation = <T>(
+  work: (input: T) => Promise<unknown>, names: readonly WorkspaceQueryName[] = applicationQueries,
+) => {
   const cache = useQueryClient()
-  return useMutation({ mutationFn: work, onSuccess: async () => {
-    await Promise.all([cache.invalidateQueries({ queryKey: ['workspace'] }), cache.invalidateQueries({ queryKey: ['applications'] })])
-  } })
+  return useMutation({ mutationFn: work, onSuccess: () => invalidateWorkspace(cache,names) })
 }
 export const change = (client: SupabaseClient, row: Pick<Application,'id'|'revision'>, operation: string, payload: Payload) =>
   rpc(client, 'workspace_change', positive, { operation, application_id: row.id, expected_revision: row.revision, payload })

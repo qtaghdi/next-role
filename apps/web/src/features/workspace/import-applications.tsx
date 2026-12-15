@@ -8,7 +8,7 @@ import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { useDraftGuard } from '../../app/leave-guard'
 import { ErrorMessage, FileField, Fold, StableButtonLabel } from './controls'
-import { kinds, rpc, useWorkspaceMutation } from './data'
+import { applicationQueries, kinds, rpc, useWorkspaceMutation } from './data'
 import { applied, maxImportSize, parseImport, preview } from './import-schema'
 import type { ImportEntries } from './import-schema'
 import { ApplicationBreadcrumb, PageHeading } from './presentation'
@@ -77,7 +77,7 @@ const ImportForm = ({ client, initialRaw = '' }: { client: SupabaseClient; initi
     })
     setFinished(result)
     setSelected([])
-  })
+  },[...applicationQueries,'workspace_documents'])
   useLayoutEffect(() => { if (review) previewTitle.current?.focus() },[review])
   useLayoutEffect(() => { if (finished) resultTitle.current?.focus() },[finished])
   const pending = reading || check.isPending || apply.isPending

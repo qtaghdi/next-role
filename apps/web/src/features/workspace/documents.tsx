@@ -73,7 +73,7 @@ async function upload(client: SupabaseClient, file: File, purpose: 'pdf'|'logo')
 export const VersionOpen = ({ client,version }: ClientProps & { version: DocumentVersion }) => {
   const mutation = useWorkspaceMutation(async () => {
     if (version.storage_key) await saveFile(await download(client,version.storage_key), version.filename ?? '제출본.pdf')
-  })
+  },[])
   const openPreview = usePreview()
   const link = previewUrl(version.external_url)
   const figma = link && figmaEmbedUrl(link)
@@ -94,11 +94,11 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
   const file = useWorkspaceMutation(async (form: FormData) => {
     const blobId = await upload(client,getFile(form),'pdf')
     await documentChange(client,'finish_pdf',{ document_id:documentId,blob_id:blobId,label:readNullable(form,'label') })
-  })
+  },['workspace_documents'])
   const link = useWorkspaceMutation(async (form: FormData) => {
     await documentChange(client,'add_link',{ document_id:documentId,label:readNullable(form,'label'),
       external_url:safeUrl(readText(form,'url')),commit_sha:readNullable(form,'sha') })
-  })
+  },['workspace_documents'])
   return <div className="flex flex-wrap gap-2">
     <FormAction label="PDF 버전 추가" addIcon success="PDF 버전을 등록했어요.">
       {(onSaved) => <SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSaved={onSaved} onSubmit={file.mutateAsync}>
@@ -127,7 +127,7 @@ const PdfAttachment = ({ client, row, onSaved }: ClientProps & { row?: Detail; o
       kind:readText(form,'kind'), ...(row ? {application_id:row.id,revision:row.revision} : {}),
     } })
     uploaded.current = null
-  })
+  },row ? ['workspace_documents','workspace_detail','workspace_list'] : ['workspace_documents'])
   return <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? 'PDF 첨부' : 'PDF 등록'} onSaved={onSaved} onSubmit={mutation.mutateAsync}>
     <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
       description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." />
@@ -145,7 +145,7 @@ const LinkAttachment = ({ client, row, onSaved }: ClientProps & { row?: Detail; 
       ...fields, document_id:request.current.id, ...(row ? {application_id:row.id,revision:row.revision} : {}),
     }})
     request.current = null
-  })
+  },row ? ['workspace_documents','workspace_detail','workspace_list'] : ['workspace_documents'])
   return <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? '등록하고 공고에 연결' : '링크 등록'} onSaved={onSaved} onSubmit={mutation.mutateAsync}>
     <Field name="url" label="Figma 또는 외부 링크" type="url" required />
     <Field name="name" label="자료 이름" maxLength={160} required />
@@ -180,7 +180,7 @@ const LibraryVersion = ({ client,version,submissions,target }: ClientProps & {
   const mutation = useWorkspaceMutation(async () => {
     if (!target) return
     await documentChange(client,'link',{application_id:target.id,revision:target.revision,version_id:version.id})
-  })
+  },['workspace_documents','workspace_detail','workspace_list'])
   return <li className="nr-version-item">
     <div className="min-w-0">
       <h4 className="m-0 break-words text-sm font-medium">{versionTitle(version)}</h4>
@@ -315,7 +315,7 @@ export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: De
   const data = query.data
   const attached = new Set(data?.submissions.filter((x) => x.application_id === row.id).map((x) => x.version_id))
   const mutate = useWorkspaceMutation(({ operation,versionId }: { operation: 'link'|'unlink'; versionId: string }) =>
-    documentChange(client,operation,{application_id:row.id,revision:row.revision,version_id:versionId}))
+    documentChange(client,operation,{application_id:row.id,revision:row.revision,version_id:versionId}),['workspace_documents','workspace_detail','workspace_list'])
   const describe = (version: DocumentVersion) => `${data?.documents.find((d) => d.id===version.document_id)?.name ?? '자료'} · ${versionTitle(version)}`
   const available = data?.versions.filter((entry) => !entry.source_markdown && !attached.has(entry.id)) ?? []
   return <section id="application-submission" tabIndex={-1} className="nr-reading-section" aria-label="제출 자료">
@@ -413,7 +413,7 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
     await documentChange(client,next.kind === 'replace' ? 'finish_logo' : 'remove_logo',{
       application_id:row.id,revision:row.revision,blob_id:blobId,
     })
-  })
+  },['workspace_logo','workspace_detail','workspace_list'])
   const current = image?.key === query.data ? image : null
   const currentUrl = current && 'url' in current ? current.url : undefined
   const imageError = current && 'error' in current ? current.error : null

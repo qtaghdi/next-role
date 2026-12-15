@@ -41,7 +41,7 @@ const TemplateEditor = ({client,item,onSave,onCancel}: {client:SupabaseClient;it
   },[])
   const save = useWorkspaceMutation((form:FormData) => changeTemplate(client,item ? 'edit' : 'create',{
     id:item?.id,version:item?.version,name:readText(form,'name'),body:String(form.get('body') ?? ''),
-  }))
+  }),['workspace_templates'])
   return <div ref={editor}><SaveForm pending={save.isPending} error={save.error} text={item ? '변경 저장' : '템플릿 만들기'} onSubmit={save.mutateAsync} onSaved={onSave} after={<Button variant="ghost" onClick={onCancel} disabled={save.isPending}>취소</Button>}>
     <Field name="name" label="이름" maxLength={160} defaultValue={item?.name} required />
     <Note name="body" label="내용" rows={12} maxLength={100000} defaultValue={item?.body} required />
@@ -55,7 +55,7 @@ const TemplateItem = ({client,item,editing,edit,close,save}: {
   const toggleArchive = useWorkspaceMutation(async () => {
     await changeTemplate(client,item.archive_at ? 'restore' : 'archive',{id:item.id})
     showToast({title:item.archive_at ? '템플릿을 복원했어요.' : '템플릿을 보관했어요.',tone:'success',dedupeKey:'template-archive'})
-  })
+  },['workspace_templates'])
   const excerpt = templateExcerpt(item)
   return <article aria-label={item.name} className="nr-reading-section">
     <header className="flex flex-wrap items-center justify-between gap-2">

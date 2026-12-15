@@ -13,6 +13,7 @@ import { createDemoGateway, createGateway, ownerAccess } from '../platform/gatew
 import { finishOAuth, gitHubMode, hasGitHubIdentity, startOAuth } from '../platform/oauth'
 import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
+import { clearCalendarSnapshot } from '../features/workspace/data'
 import { Dashboard } from '../features/workspace/dashboard'
 import { InsightsPage } from '../features/workspace/insights'
 import { AiAuthorize, aiEnabled, AiSettings } from '../features/workspace/ai-settings'
@@ -95,12 +96,12 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
   )
 }
 
-const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }: {
-  gateway: ApplicationGateway; demoBanner?: string; signOut?: () => Promise<void>; settings?: ReactNode; workspace?: SupabaseClient
+const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace, ownerId }: {
+  gateway: ApplicationGateway; demoBanner?: string; signOut?: () => Promise<void>; settings?: ReactNode; workspace?: SupabaseClient; ownerId?: string
 }) => (
   <Routes>
     <Route element={<Shell banner={demoBanner} signOut={signOut} settings={Boolean(settings)} workspace={Boolean(workspace)} />}>
-      <Route path="/" element={workspace ? <Dashboard client={workspace} /> : <Navigate to="/applications" replace />} />
+      <Route path="/" element={workspace && ownerId ? <Dashboard client={workspace} ownerId={ownerId} /> : <Navigate to="/applications" replace />} />
       <Route path="/applications" element={workspace ? <WorkspaceList client={workspace} /> : <ApplicationList gateway={gateway} />} />
       {workspace && <Route path="/applications/import" element={<ImportApplications client={workspace} />} />}
       <Route path="/applications/new" element={<ApplicationCreate gateway={gateway} />} />
@@ -175,6 +176,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
   const { isPending, isError, data, refetch } = useQuery({
     queryKey: ['owner-access', session.user.id], queryFn: () => ownerAccess(client),
   })
+  useEffect(() => { if (data === false) clearCalendarSnapshot() },[data])
   if (isPending) return <WorkspaceLoading text="계정 권한을 확인하는 중이에요." />
   if (isError && data === undefined) return <main className="mx-auto max-w-lg space-y-4 px-5 py-12">
     <PageTitle title="계정 확인" />
@@ -187,7 +189,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
   if (!data) return <Routes><Route element={<Shell signOut={signOut} />}>
     <Route path="*" element={<><PageTitle title="접근 권한 없음" /><p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p></>} />
   </Route></Routes>
-  return <><CalendarSync client={client} /><ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
+  return <><CalendarSync client={client} /><ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client} ownerId={session.user.id}
     settings={<section className="nr-document-page nr-workspace-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} />{aiEnabled && !desktop && <AiSettings client={client} />}<WorkspaceBackup client={client} /></section>} /></>
 }
 
@@ -227,6 +229,7 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
     const updateSession = (next: Session | null) => {
       if (!active) return
       const id = next?.user.id ?? null
+      if (!id || (previousUser.current !== null && previousUser.current !== id)) clearCalendarSnapshot()
       if (previousUser.current !== id) {
         queryClient.clear()
         previousUser.current = id
