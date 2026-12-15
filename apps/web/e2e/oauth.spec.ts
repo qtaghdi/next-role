@@ -23,6 +23,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   let linkedSubmission = false
   let registeredFigma = false
   const syntheticTemplate = {id:rowId,name:'합성 Notion 자료',version:1,body:'# 합성 템플릿 본문\n\n- [ ] 항목 확인',archive_at:null}
+  const syntheticTemplates = [syntheticTemplate]
   let savedNotes: string | undefined
   let savedTitle: string | null = null
   let savedDate: string | null = null
@@ -113,9 +114,14 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       attachments.push(request.postDataJSON().payload)
       return route.fulfill({ headers:cors, json:{id:rowId} })
     }
-    if (url.pathname.endsWith('/workspace_templates')) return route.fulfill({headers:cors,json:[syntheticTemplate]})
+    if (url.pathname.endsWith('/workspace_templates')) return route.fulfill({headers:cors,json:syntheticTemplates})
     if (url.pathname.endsWith('/workspace_template_change')) {
       const {operation,payload} = request.postDataJSON()
+      if (operation === 'create') {
+        expect(payload).toEqual({name:'합성 새 템플릿',body:'합성 작성 내용'})
+        syntheticTemplates.push({id:'3e0159f3-0a03-4e58-b241-37aa564c903d',archive_at:null,version:1,...payload})
+        return route.fulfill({headers:cors,json:{id:syntheticTemplates.at(-1)?.id}})
+      }
       expect(operation).toBe('edit')
       expect(payload).toMatchObject({id:rowId,version:1,name:'합성 템플릿 수정',body:'새로운 합성 내용'})
       Object.assign(syntheticTemplate,{name:payload.name,body:payload.body,version:2})
@@ -611,6 +617,23 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(templateBody).toHaveValue('새로운 합성 내용')
     await template.getByRole('button',{name:'변경 저장',exact:true}).click()
     await expect(page.getByRole('article',{name:'합성 템플릿 수정'})).toBeVisible()
+    await page.getByRole('link',{name:'새 템플릿',exact:true}).click()
+    await expect(page).toHaveURL(/\/templates\/new$/)
+    await expect(page).toHaveTitle('새 템플릿')
+    await expect(page.getByRole('tablist',{name:'템플릿 범위'})).toHaveCount(0)
+    const newTemplateName = page.getByLabel('이름',{exact:true})
+    await expect(newTemplateName).toBeFocused()
+    await newTemplateName.fill('합성 새 템플릿')
+    await page.getByLabel('내용',{exact:true}).fill('합성 작성 내용')
+    await page.getByRole('button',{name:'취소',exact:true}).click()
+    const leaveTemplate = page.getByRole('alertdialog',{name:'이 페이지에서 나갈까요?'})
+    await expect(leaveTemplate).toBeVisible()
+    await leaveTemplate.getByRole('button',{name:'취소',exact:true}).click()
+    await expect(newTemplateName).toHaveValue('합성 새 템플릿')
+    await page.getByRole('button',{name:'템플릿 만들기',exact:true}).click()
+    await expect(page).toHaveURL(/\/templates$/)
+    await expect(page.getByRole('article',{name:'합성 새 템플릿'})).toBeVisible()
+    await expect(page.locator('.om-toast-region').getByText('템플릿을 만들었어요.',{exact:true})).toBeVisible()
     await page.getByRole('main').getByRole('link',{name:'제출 자료',exact:true}).click()
     await expect(page).toHaveTitle('제출 자료')
     const figmaGroup = page.getByRole('article',{name:'합성 포트폴리오'})

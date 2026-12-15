@@ -1,9 +1,11 @@
 import { Button } from '@oddmash/ui/button'
 import { ClipboardButton } from '@oddmash/ui/clipboard-button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
-import { Layers3 } from 'lucide-react'
+import { useToast } from '@oddmash/ui/toast-provider'
+import { Plus } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
+import { Link, useLocation, useNavigate } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { useLeaveGuard } from '../../app/leave-guard'
@@ -31,10 +33,7 @@ const TemplateEditor = ({client,item,onSave,onCancel}: {client:SupabaseClient;it
   const save = useWorkspaceMutation((form:FormData) => changeTemplate(client,item ? 'edit' : 'create',{
     id:item?.id,version:item?.version,name:readText(form,'name'),body:String(form.get('body') ?? ''),
   }))
-  return <div ref={editor}><SaveForm pending={save.isPending} error={save.error} text={item ? '변경 저장' : '템플릿 만들기'} onSubmit={async (form) => {
-    await save.mutateAsync(form)
-    onSave()
-  }} after={<Button variant="ghost" onClick={onCancel} disabled={save.isPending}>취소</Button>}>
+  return <div ref={editor}><SaveForm pending={save.isPending} error={save.error} text={item ? '변경 저장' : '템플릿 만들기'} onSubmit={save.mutateAsync} onSaved={onSave} after={<Button variant="ghost" onClick={onCancel} disabled={save.isPending}>취소</Button>}>
     <Field name="name" label="이름" maxLength={160} defaultValue={item?.name} required />
     <Note name="body" label="내용" rows={12} maxLength={100000} defaultValue={item?.body} required />
   </SaveForm></div>
@@ -43,6 +42,7 @@ const TemplateEditor = ({client,item,onSave,onCancel}: {client:SupabaseClient;it
 const TemplateItem = ({client,item,editing,edit,close,save}: {
   client: SupabaseClient; item: Template; editing: boolean; edit: (button: HTMLButtonElement) => void; close: () => void; save: () => void
 }) => {
+  const { showToast } = useToast()
   const toggleArchive = useWorkspaceMutation(() => changeTemplate(client,item.archive_at ? 'restore' : 'archive',{id:item.id}))
   return <article aria-label={item.name} className="nr-reading-section">
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -62,7 +62,10 @@ const TemplateItem = ({client,item,editing,edit,close,save}: {
           a:({href,children}) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
         }}>{readableMarkdown(item.body)}</Markdown>
         <ClipboardButton size="sm" variant="secondary" className="justify-self-start" text={item.body}
-          labels={{idle:'내용 복사',pending:'복사 중…',copied:'복사됨',error:'복사 실패'}} />
+          aria-label="내용 복사" announce={false}
+          onCopied={() => showToast({ title:'내용을 복사했어요.', tone:'success', dedupeKey:'template-copy' })}
+          onCopyError={() => showToast({ title:'내용을 복사하지 못했어요.', description:'본문에서 필요한 내용을 선택해 직접 복사해 주세요.', tone:'error', dedupeKey:'template-copy' })}
+        >내용 복사</ClipboardButton>
       </div></Fold>}
     <ErrorMessage error={toggleArchive.error} />
   </article>
@@ -70,6 +73,30 @@ const TemplateItem = ({client,item,editing,edit,close,save}: {
 
 const templateScopes = [{key:'active',label:'템플릿'},{key:'archived',label:'보관함'}] as const
 type TemplateScope = typeof templateScopes[number]['key']
+
+export const TemplateCreatePage = ({ client }: { client: SupabaseClient }) => {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { showToast } = useToast()
+  const returnToList = () => {
+    if (location.state?.fromTemplateList === true) void navigate(-1)
+    else void navigate('/templates', { replace:true })
+  }
+
+  return <section className="nr-document-page">
+    <div className="grid gap-2">
+      <WorkspaceBreadcrumb current="새 템플릿" parents={[
+        { label:'제출 자료', to:'/documents' },
+        { label:'템플릿', to:'/templates' },
+      ]} />
+      <PageHeading title="새 템플릿" />
+    </div>
+    <TemplateEditor client={client} onCancel={returnToList} onSave={() => {
+      showToast({ title:'템플릿을 만들었어요.', tone:'success', dedupeKey:'template-create' })
+      returnToList()
+    }} />
+  </section>
+}
 
 const TemplatesPage = ({client}: {client:SupabaseClient}) => {
   const templates = useWorkspaceQuery(client,'workspace_templates',z.array(template))
@@ -92,13 +119,9 @@ const TemplatesPage = ({client}: {client:SupabaseClient}) => {
     <div className="grid gap-2">
       <WorkspaceBreadcrumb current="템플릿" parents={[{label:'제출 자료',to:'/documents'}]} />
       <PageHeading title="템플릿" action={
-        <Button size="sm" aria-expanded={editor === 'new'} onClick={event => {
-          if (editor === 'new') requestDiscard(closeEditor)
-          else {
-            const button = event.currentTarget
-            requestDiscard(() => { setScope('active'); trigger.current = button; setEditor('new') })
-          }
-        }}><Icon icon={Layers3} />새 템플릿</Button>
+        <Link className="nr-primary" to="/templates/new" state={{ fromTemplateList:true }}>
+          <Icon icon={Plus} />새 템플릿
+        </Link>
       } />
     </div>
     <Tabs value={scope} activationMode="manual" onValueChange={value => {
@@ -109,12 +132,10 @@ const TemplatesPage = ({client}: {client:SupabaseClient}) => {
         {templateScopes.map(({key,label}) => <TabsTrigger key={key} value={key}>{label}</TabsTrigger>)}
       </TabsList>
       {templateScopes.map(({key}) => <TabsContent key={key} value={key} className="nr-template-list">
-        {key === 'active' && editor === 'new' && <TemplateEditor key="new" client={client}
-          onSave={closeEditor} onCancel={() => requestDiscard(closeEditor)} />}
         {scope === key && <>
           {templates.isPending ? <LoadingRows label="템플릿을 불러오는 중이에요." /> :
             <QueryError error={templates.error} retry={() => void templates.refetch()} />}
-          {shown?.length === 0 && editor !== 'new' &&
+          {shown?.length === 0 &&
             <p className="text-sm text-muted">{key === 'archived' ? '보관한 템플릿 없음' : '등록한 템플릿 없음'}</p>}
           {shown?.map(item => <TemplateItem key={item.id} client={client} item={item} editing={editor === item.id}
             edit={button => openEditor(item.id,button)} close={() => requestDiscard(closeEditor)} save={closeEditor} />)}

@@ -1,4 +1,5 @@
 import { Button, IconButton } from '@oddmash/ui/button'
+import { ToastProvider } from '@oddmash/ui/toast-provider'
 import { createClient } from '@supabase/supabase-js'
 import { BriefcaseBusiness, ChartPie, Files, KeyRound, LayoutDashboard, LogOut, Moon, Settings, Sun } from 'lucide-react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
@@ -28,6 +29,7 @@ import { PageTitle } from './page-title'
 import { PrivacyPage } from './privacy'
 
 const TemplatesPage = lazy(() => import('../features/workspace/templates'))
+const TemplateCreatePage = lazy(() => import('../features/workspace/templates').then(module => ({ default:module.TemplateCreatePage })))
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const config = {
   url: import.meta.env.VITE_SUPABASE_URL,
@@ -104,6 +106,7 @@ const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }
       <Route path="/applications/:id" element={workspace ? <WorkspacePreview><WorkspaceDetails client={workspace} /></WorkspacePreview> : <ApplicationDetails gateway={gateway} />} />
       {workspace && <Route path="/documents/notion-import" element={<Navigate to="/templates" replace />} />}
       {workspace && <Route path="/templates" element={<Suspense fallback={<section className="nr-document-page"><PageHeading title="템플릿" /><LoadingRows label="템플릿을 불러오는 중이에요." /></section>}><TemplatesPage client={workspace} /></Suspense>} />}
+      {workspace && <Route path="/templates/new" element={<Suspense fallback={<section className="nr-document-page"><PageHeading title="새 템플릿" /><LoadingRows label="작성 화면을 불러오는 중이에요." /></section>}><TemplateCreatePage client={workspace} /></Suspense>} />}
       {workspace && <Route path="/documents" element={<WorkspacePreview><DocumentsPage client={workspace} /></WorkspacePreview>} />}
       {workspace && <Route path="/insights" element={<InsightsPage client={workspace} />} />}
       {settings && <Route path="/settings" element={settings} />}
@@ -279,6 +282,8 @@ const router = createBrowserRouter([{ path:'/privacy', element:<PrivacyPage /> }
 
 export const App = () => (
   <QueryClientProvider client={queryClient}>
-    <RouterProvider router={router} />
+    <ToastProvider dismissLabel="알림 닫기" maxVisible={2} overflow="replace-oldest">
+      <RouterProvider router={router} />
+    </ToastProvider>
   </QueryClientProvider>
 )
