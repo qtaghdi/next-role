@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test'
 
+test('shows a compact sign-in screen and allows another attempt after OAuth cancellation', async ({page,baseURL}, info) => {
+  await page.setViewportSize({width:320,height:640})
+  await page.route('https://next-role-auth.invalid/auth/v1/authorize?**', route => {
+    const callback = new URL('/auth/callback',baseURL)
+    callback.searchParams.set('error','access_denied')
+    return route.fulfill({status:302,headers:{location:callback.href}})
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('heading',{name:'Next Role',exact:true})).toBeVisible()
+  const google = page.getByRole('button',{name:'Google로 계속하기',exact:true})
+  await expect(google).toBeVisible()
+  const github = page.getByRole('button',{name:'GitHub로 계속하기',exact:true})
+  if (info.project.name === 'enabled') {
+    await expect(github).toBeVisible()
+    const [first,second] = await Promise.all([google.boundingBox(),github.boundingBox()])
+    expect(first?.width).toBe(second?.width)
+    expect(first!.y + first!.height).toBeLessThan(second!.y)
+  } else await expect(github).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expect(page.getByRole('link',{name:'개인정보 처리 안내'})).toHaveAttribute('href','/privacy')
+  await page.keyboard.press('Tab')
+  await expect(google).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('로그인하지 못했어요. 다시 시도하세요.',{exact:true})).toBeVisible()
+  await expect(google).toBeEnabled()
+})
+
 test('links GitHub for the existing owner and exposes login only in enabled mode', async ({ page, context, baseURL }, info) => {
   const enabled = info.project.name === 'enabled'
   const postingUrl = 'https://postings.example.test/synthetic'

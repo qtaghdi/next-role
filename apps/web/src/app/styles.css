@@ -72,7 +72,45 @@
     --om-semantic-font-small: .875rem;
     --om-semantic-font-size: .9375rem;
   }
-  .nr-panel { border: 1px solid var(--nr-line); border-radius: 12px; background: var(--nr-surface); }
+  .nr-login-screen {
+    display: grid;
+    min-block-size: 100svh;
+    place-items: center;
+    padding: clamp(1rem, 5vw, 2rem);
+    background: var(--nr-soft);
+  }
+  .nr-login-panel {
+    display: grid;
+    gap: 1.25rem;
+    inline-size: min(100%, 27rem);
+    padding: clamp(1.375rem, 6vw, 2.5rem);
+    border: 1px solid var(--nr-line);
+    border-radius: .875rem;
+    background: var(--nr-surface);
+    text-align: center;
+  }
+  .nr-login-heading { display: grid; justify-items: center; gap: .875rem; }
+  .nr-login-heading h1 { font-size: clamp(1.75rem, 7vw, 2.125rem); line-height: 1.2; font-weight: 650; letter-spacing: -.035em; }
+  .nr-login-mark {
+    display: grid;
+    inline-size: 3.25rem;
+    aspect-ratio: 1;
+    place-items: center;
+    border-radius: .75rem;
+    background: var(--nr-ink);
+    color: var(--nr-inverse);
+    forced-color-adjust: none;
+  }
+  .nr-login-mark .nr-brand-mark { inline-size: 2rem; }
+  .nr-login-description { margin-block-start: -.625rem; color: var(--nr-muted); text-wrap: balance; }
+  .nr-login-actions { display: grid; gap: .625rem; }
+  .nr-login-actions .om-button { min-block-size: 3rem; font-size: .9375rem; }
+  .nr-login-help, .nr-login-footer, .nr-login-error { font-size: .875rem; text-wrap: pretty; }
+  .nr-login-help, .nr-login-footer { color: var(--nr-muted); }
+  .nr-login-error { color: var(--om-semantic-color-danger); }
+  .nr-login-error:empty { position: absolute; }
+  .nr-login-footer { padding-block-start: 1rem; border-block-start: 1px solid var(--nr-line); }
+  .nr-login-footer a { display: inline-block; padding-block: .25rem; text-decoration: underline; text-underline-offset: .16em; }
   .nr-primary {
     display: inline-flex; align-items: center; gap: .45rem; min-height: 36px; flex-shrink: 0;
     padding: .4375rem .75rem; border-radius: 7px; text-decoration: none;
@@ -106,7 +144,6 @@
     background-color: currentColor; mask: url('/brand/next-role-mark.svg') center / contain no-repeat;
     forced-color-adjust: none;
   }
-  .nr-brand-mark-large { inline-size: 2rem; }
   .nr-nav { grid-column: 1 / -1; grid-row: 2; display: flex; gap: .375rem; }
   .nr-nav-link { position: relative; display: inline-flex; align-items: center; gap: .375rem; padding-inline: .625rem; min-block-size: 2.25rem; flex: none; white-space: nowrap; border-radius: .375rem .375rem 0 0; color: var(--nr-muted); font-size: .875rem; font-weight: 550; text-decoration: none; }
   .nr-nav-link:hover { color: var(--nr-ink); background: var(--nr-soft); }

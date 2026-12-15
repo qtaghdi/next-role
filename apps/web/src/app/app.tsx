@@ -189,6 +189,22 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
     settings={<section className="nr-document-page nr-workspace-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} /><WorkspaceBackup client={client} /></section>} /></>
 }
 
+const LoginScreen = ({ title, heading, children }: { title: string; heading: string; children: ReactNode }) => (
+  <main className="nr-login-screen">
+    <PageTitle title={title} />
+    <div className="nr-login-panel">
+      <header className="nr-login-heading">
+        <div className="nr-login-mark" aria-hidden="true"><span className="nr-brand-mark" /></div>
+        <h1>{heading}</h1>
+      </header>
+      {children}
+      <footer className="nr-login-footer">
+        <Link to="/privacy">개인정보 처리 안내</Link>
+      </footer>
+    </div>
+  </main>
+)
+
 const SignedApp = ({ client }: { client: SupabaseClient }) => {
   const [session, setSession] = useState<Session | null>()
   const [sessionUnavailable, setSessionUnavailable] = useState(false)
@@ -263,12 +279,12 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
     setSessionAttempt(attempt => attempt + 1)
   }
 
-  if (sessionUnavailable && session === undefined) return <main className="nr-panel mx-auto my-15 max-w-sm space-y-5 p-6">
-    <PageTitle title="로그인 상태 확인" />
-    <h1 className="text-xl font-semibold">로그인 상태를 확인하지 못했어요.</h1>
-    <p role="alert">연결을 확인한 뒤 다시 시도해 주세요.</p>
-    <Button onClick={retrySession}>다시 시도</Button>
-  </main>
+  if (sessionUnavailable && session === undefined) return (
+    <LoginScreen title="로그인 상태 확인" heading="로그인 상태 확인">
+      <p role="alert" className="nr-login-error">연결을 확인한 뒤 다시 시도해 주세요.</p>
+      <div className="nr-login-actions"><Button onClick={retrySession}>다시 시도</Button></div>
+    </LoginScreen>
+  )
 
   if (session === undefined) return <WorkspaceLoading text="로그인 상태를 확인하는 중이에요." />
   if (session) return <Authorized key={session.user.id} client={client} session={session} notice={notice} />
@@ -282,20 +298,22 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
       })
   }
   return (
-    <main className="nr-panel mx-auto my-15 max-w-sm space-y-5 p-6 sm:my-24 sm:p-8">
-      <PageTitle title="로그인" />
-      <h1 className="flex items-center gap-2 text-3xl font-semibold"><span aria-hidden="true" className="nr-brand-mark nr-brand-mark-large" />Next Role</h1>
-      <p>내 공고와 지원 기록을 한곳에서 확인하세요.</p>
-      <div className="flex flex-wrap gap-3">
-        <Button disabled={authPending !== null} onClick={() => login('google')}><StableButtonLabel pending={authPending === 'google'} text="Google로 계속하기" pendingText="Google로 이동 중…" /></Button>
-        {github === 'enabled' && <Button disabled={authPending !== null} onClick={() => login('github')}>
+    <LoginScreen title="로그인" heading="Next Role">
+      <p className="nr-login-description">공고, 지원 일정, 제출 자료를 한곳에서 관리하세요.</p>
+      <div className="nr-login-actions">
+        <Button disabled={authPending !== null} onClick={() => login('google')}>
+          <StableButtonLabel pending={authPending === 'google'} text="Google로 계속하기" pendingText="Google로 이동 중…" />
+        </Button>
+        {github === 'enabled' && <Button variant="secondary" aria-describedby="nr-login-github-help"
+          disabled={authPending !== null} onClick={() => login('github')}>
           <StableButtonLabel pending={authPending === 'github'} text="GitHub로 계속하기" pendingText="GitHub로 이동 중…" />
         </Button>}
       </div>
-      {github === 'enabled' && <p className="text-sm opacity-80">처음이라면 Google로 로그인한 뒤 설정에서 GitHub를 연결하세요.</p>}
-      {loginError && <p role="alert">로그인하지 못했어요. 다시 시도하세요.</p>}
-      <Link to="/privacy" className="text-sm text-muted underline">개인정보 처리 안내</Link>
-    </main>
+      {github === 'enabled' && <p id="nr-login-github-help" className="nr-login-help">
+        처음이라면 Google로 로그인한 뒤 설정에서 GitHub를 연결하세요.
+      </p>}
+      <p aria-live="polite" className="nr-login-error">{loginError && '로그인하지 못했어요. 다시 시도하세요.'}</p>
+    </LoginScreen>
   )
 }
 
