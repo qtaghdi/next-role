@@ -11,6 +11,7 @@ export const PrivacyPage = () => <main className="mx-auto max-w-2xl space-y-6 px
   <section className="space-y-2">
     <h2 className="text-lg font-semibold">로그인과 지원 기록</h2>
     <p>로그인에는 Supabase 인증을 사용합니다. 로그인 서비스에서 받아 확인한 계정 식별 정보는 앱 소유자를 확인하는 데 사용합니다. 입력한 공고, 전형 기록, 메모와 첨부 파일은 Supabase에 저장되고 앱 소유자만 접근할 수 있습니다.</p>
+    <p>새로고침할 때 일정을 바로 보여주기 위해 현재 달의 일정과 가까운 마감을 브라우저 탭에 임시로 저장합니다. 같은 계정으로 확인한 최근 30분 이내의 일정만 다시 표시하며, 로그아웃하거나 탭을 닫으면 임시 데이터가 삭제됩니다.</p>
   </section>
   <section className="space-y-2">
     <h2 className="text-lg font-semibold">Google 캘린더 연결</h2>

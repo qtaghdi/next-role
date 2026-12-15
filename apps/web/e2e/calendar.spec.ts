@@ -10,6 +10,10 @@ test('switches and disconnects the calendar account without changing the workspa
   let synched = false
   let loginCount = 0
   let automaticRequests = 0
+  let scheduleRequests = 0
+  let finishSchedule!: () => void
+  const delaySchedule = new Promise<void>(resolve => { finishSchedule = resolve })
+  const eventDate = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0,10)
   await page.route('https://next-role-auth.invalid/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -23,7 +27,15 @@ test('switches and disconnects the calendar account without changing the workspa
     })
     if (path === '/auth/v1/user') return route.fulfill({ headers: cors, json: user })
     if (path.endsWith('/application_access')) return route.fulfill({ headers: cors, json: true })
-    if (path.endsWith('/workspace_schedule')) return route.fulfill({ headers: cors, json: { events: [], upcoming: [] } })
+    if (path.endsWith('/workspace_schedule')) {
+      scheduleRequests++
+      const refreshed = scheduleRequests > 1
+      if (refreshed) await delaySchedule
+      return route.fulfill({ headers:cors, json:{ upcoming:[], events:[{
+        event_id:ownerId, application_id:ownerId, company_name:refreshed ? '갱신된 합성 일정' : '캐시할 합성 일정',
+        title:null, kind:'deadline', label:null, event_on:eventDate, starts_at:null, ends_at:null,
+      }] } })
+    }
     if (path.endsWith('/workspace_list')) return route.fulfill({ headers: cors, json: [] })
     return route.fulfill({ status: 404, headers: cors, json: {} })
   })
@@ -46,10 +58,26 @@ test('switches and disconnects the calendar account without changing the workspa
 
   await page.goto('/')
   await page.getByRole('button', { name: 'Google로 계속하기' }).click()
-  await page.getByRole('link', { name: '설정', exact: true }).click()
+  const home = page.getByRole('link',{name:'홈',exact:true})
+  const settings = page.getByRole('link',{name:'설정',exact:true})
+  await home.click()
+  const cachedEvent = page.getByRole('link',{name:/캐시할 합성 일정/})
+  await expect(cachedEvent).toBeVisible()
+  await settings.click()
+  await home.click()
+  await expect(cachedEvent).toBeVisible()
+  expect(scheduleRequests).toBe(1)
+  await expect.poll(() => automaticRequests).toBe(1)
+  await page.reload()
+  await expect.poll(() => scheduleRequests).toBe(2)
+  await expect(cachedEvent).toBeVisible()
+  await expect(page.getByText('선택한 날짜의 일정을 불러오는 중이에요.')).toHaveCount(0)
+  finishSchedule()
+  await expect(page.getByRole('link',{name:/갱신된 합성 일정/})).toBeVisible()
+  await settings.click()
   const connect = page.getByRole('button', { name: 'Google 캘린더 연결', exact: true })
   await expect(connect).toBeVisible()
-  await expect.poll(() => automaticRequests).toBe(1)
+  await expect.poll(() => automaticRequests).toBe(2)
   await page.evaluate(() => {
     window.dispatchEvent(new Event('focus'))
     document.dispatchEvent(new Event('visibilitychange'))
@@ -80,12 +108,12 @@ test('switches and disconnects the calendar account without changing the workspa
   await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible()
   expect(loginCount).toBe(1)
 
-  // Both OAuth redirects reload the workspace and run the server's daily check.
-  await expect.poll(() => automaticRequests).toBe(3)
+  // Reload and both OAuth redirects start a new daily check in the browser.
+  await expect.poll(() => automaticRequests).toBe(4)
   const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)
   await page.clock.install({ time: new Date(twoDaysAgo + 'T14:59:30Z') })
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
-  await expect.poll(() => automaticRequests).toBe(4)
-  await page.clock.fastForward(31_000)
   await expect.poll(() => automaticRequests).toBe(5)
+  await page.clock.fastForward(31_000)
+  await expect.poll(() => automaticRequests).toBe(6)
 })

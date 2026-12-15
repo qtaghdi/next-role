@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest'
-import { decidedOutcome } from './outcome-ring'
+import { decidedOutcome } from './outcome-summary'
 
 describe('decided outcome ring', () => {
   it('does not present missing outcomes as zero percent', () => {

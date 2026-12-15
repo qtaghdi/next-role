@@ -1,11 +1,11 @@
 import { getScheduleRange, ScheduleCalendar } from '@oddmash/ui/schedule-calendar'
 import type { ScheduleCalendarLabels } from '@oddmash/ui/schedule-calendar'
 import { ArrowUpRight, Clock3, FileText, Phone, Terminal, Timer, Users } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { keepPreviousData } from '@tanstack/react-query'
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { agenda, displayDate, kinds, useWorkspaceQuery } from './data'
+import { agenda, displayDate, kinds, readCalendarSnapshot, saveCalendarSnapshot, useWorkspaceQuery } from './data'
 import type { ScheduleEvent } from './data'
 import { QueryError } from './controls'
 import { LoadingRows } from './loading'
@@ -38,7 +38,7 @@ const eventTime = (event: ScheduleEvent) => {
   return `${start.slice(11)}–${start.slice(0,11) === end.slice(0,11) ? end.slice(11) : end}`
 }
 
-export const Dashboard = ({ client }: { client: SupabaseClient }) => {
+export const Dashboard = ({ client, ownerId }: { client: SupabaseClient; ownerId: string }) => {
   const currentDate = useSeoulDate()
   const [selectedDate,setSelectedDate] = useState<string | null>(null)
   const date = selectedDate ?? currentDate
@@ -52,7 +52,23 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
   },[date])
   const changeDate = (next: string) => setSelectedDate(next === currentDate ? null : next)
   const range = getScheduleRange('month',date)
-  const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{placeholderData:keepPreviousData,cacheDate:currentDate})
+  const cache = useQueryClient()
+  const rangeKey = `${range.start}/${range.end}`
+  const query = useWorkspaceQuery(client,'workspace_schedule',agenda,{range_start:range.start,range_end:range.end},{
+    placeholderData:keepPreviousData,
+    initialData:() => readCalendarSnapshot(ownerId,rangeKey),
+    initialDataUpdatedAt:0,
+  })
+  const { data, dataUpdatedAt, isPlaceholderData } = query
+  const isCurrentMonth = date.slice(0,7) === currentDate.slice(0,7)
+  useEffect(() => {
+    if (isCurrentMonth && data && dataUpdatedAt && !isPlaceholderData) saveCalendarSnapshot(ownerId,rangeKey,dataUpdatedAt,data)
+  },[ownerId,rangeKey,data,dataUpdatedAt,isPlaceholderData,isCurrentMonth])
+  useEffect(() => {
+    const midnight = Date.parse(currentDate + 'T00:00:00+09:00')
+    void cache.invalidateQueries({queryKey:['workspace','workspace_schedule'],
+      predicate:({state}) => state.dataUpdatedAt > 0 && state.dataUpdatedAt < midnight})
+  },[cache,currentDate])
   const events = query.data?.events ?? []
   const loadingEvents = query.isPending || query.isPlaceholderData
   const rows = new Map(events.map((row) => [row.event_id,row]))
@@ -67,7 +83,7 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
         locale="ko-KR" labels={scheduleLabels}
         events={events.map((row) => ({ id:row.event_id, date:row.event_on, title:row.company_name }))}
         status={loadingEvents ? <LoadingRows label="선택한 날짜의 일정을 불러오는 중이에요." />
-          : !query.data ? <QueryError error={query.error} retry={() => void query.refetch()} /> : undefined}
+          : undefined}
         renderEvent={(event) => {
           const row = rows.get(event.id)
           if (!row) return null
@@ -83,6 +99,7 @@ export const Dashboard = ({ client }: { client: SupabaseClient }) => {
         }}
       />
     </div>
+    <QueryError error={query.error} retry={() => void query.refetch()} />
     <section className="nr-deadlines">
       <SectionHeading title="마감 가까운 공고" icon={Timer} />
       {query.isPending ? <LoadingRows label="마감 일정을 불러오는 중이에요." /> : query.data?.upcoming.length ? <ul className="m-0 list-none divide-y divide-line p-0">

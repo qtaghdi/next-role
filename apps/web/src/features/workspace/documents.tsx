@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { useDraftGuard, useLeaveGuard } from '../../app/leave-guard'
 import { desktop } from '../../platform/desktop'
 import { Download, Files, FolderOpen, ImageOff, PanelRight, Pencil } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@oddmash/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
@@ -73,7 +74,7 @@ async function upload(client: SupabaseClient, file: File, purpose: 'pdf'|'logo')
 export const VersionOpen = ({ client,version }: ClientProps & { version: DocumentVersion }) => {
   const mutation = useWorkspaceMutation(async () => {
     if (version.storage_key) await saveFile(await download(client,version.storage_key), version.filename ?? '제출본.pdf')
-  })
+  },[])
   const openPreview = usePreview()
   const link = previewUrl(version.external_url)
   const figma = link && figmaEmbedUrl(link)
@@ -94,11 +95,11 @@ const NewVersion = ({ client,documentId }: ClientProps & { documentId: string })
   const file = useWorkspaceMutation(async (form: FormData) => {
     const blobId = await upload(client,getFile(form),'pdf')
     await documentChange(client,'finish_pdf',{ document_id:documentId,blob_id:blobId,label:readNullable(form,'label') })
-  })
+  },['workspace_documents'])
   const link = useWorkspaceMutation(async (form: FormData) => {
     await documentChange(client,'add_link',{ document_id:documentId,label:readNullable(form,'label'),
       external_url:safeUrl(readText(form,'url')),commit_sha:readNullable(form,'sha') })
-  })
+  },['workspace_documents'])
   return <div className="flex flex-wrap gap-2">
     <FormAction label="PDF 버전 추가" addIcon success="PDF 버전을 등록했어요.">
       {(onSaved) => <SaveForm pending={file.isPending} error={file.error} text="버전 등록" onSaved={onSaved} onSubmit={file.mutateAsync}>
@@ -127,7 +128,7 @@ const PdfAttachment = ({ client, row, onSaved }: ClientProps & { row?: Detail; o
       kind:readText(form,'kind'), ...(row ? {application_id:row.id,revision:row.revision} : {}),
     } })
     uploaded.current = null
-  })
+  },row ? ['workspace_documents','workspace_detail','workspace_list'] : ['workspace_documents'])
   return <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? 'PDF 첨부' : 'PDF 등록'} onSaved={onSaved} onSubmit={mutation.mutateAsync}>
     <FileField name="file" label="PDF 파일" accept="application/pdf,.pdf" required
       description="PDF 최대 25 MiB. 파일은 비공개로 저장돼요." />
@@ -135,25 +136,25 @@ const PdfAttachment = ({ client, row, onSaved }: ClientProps & { row?: Detail; o
     <Choice name="kind" label="첨부 자료 종류" options={selection(documentKinds)} />
   </SaveForm>
 }
-const LinkAttachment = ({ client, row, onSaved }: ClientProps & { row?: Detail; onSaved: () => void }) => {
+const LinkAttachment = ({ client, onSaved }: ClientProps & { onSaved: () => void }) => {
   const request = useRef<{ input: string; id: string } | null>(null)
   const mutation = useWorkspaceMutation(async (form: FormData) => {
     const fields = { name:readText(form,'name'), kind:readText(form,'kind'), external_url:safeUrl(readText(form,'url')) }
-    const input = JSON.stringify([fields,row?.id])
+    const input = JSON.stringify(fields)
     if (request.current?.input !== input) request.current = { input, id:crypto.randomUUID() }
     await rpc(client,'workspace_attach_document_link',z.object({id:z.uuid()}),{payload:{
-      ...fields, document_id:request.current.id, ...(row ? {application_id:row.id,revision:row.revision} : {}),
+      ...fields, document_id:request.current.id,
     }})
     request.current = null
-  })
-  return <SaveForm pending={mutation.isPending} error={mutation.error} text={row ? '등록하고 공고에 연결' : '링크 등록'} onSaved={onSaved} onSubmit={mutation.mutateAsync}>
+  },['workspace_documents'])
+  return <SaveForm pending={mutation.isPending} error={mutation.error} text="링크 등록" onSaved={onSaved} onSubmit={mutation.mutateAsync}>
     <Field name="url" label="Figma 또는 외부 링크" type="url" required />
     <Field name="name" label="자료 이름" maxLength={160} required />
     <Choice name="kind" label="자료 종류" options={selection(documentKinds)} />
   </SaveForm>
 }
 
-const DocumentRegistration = ({ client, row, onSaved }: ClientProps & { row?: Detail; onSaved: () => void }) => {
+const DocumentRegistration = ({ client, onSaved }: ClientProps & { onSaved: () => void }) => {
   const [format,setFormat] = useState('pdf')
   const { requestDiscard } = useLeaveGuard()
   return <Tabs value={format} activationMode="manual" onValueChange={value => {
@@ -163,8 +164,8 @@ const DocumentRegistration = ({ client, row, onSaved }: ClientProps & { row?: De
         <TabsTrigger value="pdf">PDF</TabsTrigger>
         <TabsTrigger value="link">Figma·외부 링크</TabsTrigger>
       </TabsList>
-      <TabsContent value="pdf">{format === 'pdf' && <PdfAttachment client={client} row={row} onSaved={onSaved} />}</TabsContent>
-      <TabsContent value="link">{format === 'link' && <LinkAttachment client={client} row={row} onSaved={onSaved} />}</TabsContent>
+      <TabsContent value="pdf">{format === 'pdf' && <PdfAttachment client={client} onSaved={onSaved} />}</TabsContent>
+      <TabsContent value="link">{format === 'link' && <LinkAttachment client={client} onSaved={onSaved} />}</TabsContent>
   </Tabs>
 }
 
@@ -180,7 +181,7 @@ const LibraryVersion = ({ client,version,submissions,target }: ClientProps & {
   const mutation = useWorkspaceMutation(async () => {
     if (!target) return
     await documentChange(client,'link',{application_id:target.id,revision:target.revision,version_id:version.id})
-  })
+  },['workspace_documents','workspace_detail','workspace_list'])
   return <li className="nr-version-item">
     <div className="min-w-0">
       <h4 className="m-0 break-words text-sm font-medium">{versionTitle(version)}</h4>
@@ -266,7 +267,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
         {label:context.data?.company_name ?? '공고 상세',
           to:`/applications/${parsed.data}`,state:{listSearch,returnToSubmission:true}},
       ]} />}
-      <PageHeading title="제출 자료" description={parsed.success ? '보관함에서 실제로 낸 버전을 선택하세요.' : '이력서와 포트폴리오 버전을 보관하고, 실제로 낸 버전을 공고에 연결해요.'}
+      <PageHeading title="제출 자료" description={parsed.success ? '실제로 낸 버전을 선택하세요.' : undefined}
         action={!parsed.success && <Link className="nr-secondary-link" to="/templates">템플릿 관리</Link>} />
     </div>
     {applicationId && <section className="nr-reading-section" aria-label="연결할 공고">
@@ -278,10 +279,9 @@ export const DocumentsPage = ({ client }: ClientProps) => {
           </div>}
     </section>}
     <section className="nr-reading-section" aria-label="보관한 자료">
-      <SectionHeading title="보관한 자료" icon={FolderOpen} action={(!parsed.success || context.data) &&
-        <FormAction key={context.data?.id ?? 'library'} label={context.data ? '새 자료 등록하고 연결' : '자료 추가'} addIcon
-          success={context.data ? '자료를 등록하고 공고에 연결했어요.' : '자료를 등록했어요.'}>
-          {(onSaved) => <DocumentRegistration client={client} row={context.data ?? undefined} onSaved={onSaved} />}
+      <SectionHeading title="보관한 자료" icon={FolderOpen} action={!applicationId &&
+        <FormAction label="자료 추가" addIcon success="자료를 등록했어요.">
+          {(onSaved) => <DocumentRegistration client={client} onSaved={onSaved} />}
         </FormAction>} />
       {library && library.records.length > 0 && <div className="max-w-sm">
         <Field name="document-search" label="자료 검색" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -298,7 +298,7 @@ export const DocumentsPage = ({ client }: ClientProps) => {
             <h3 className="min-w-0 break-words font-semibold">{doc.name}</h3>
             <span className="text-xs text-muted">{kind} · {versions.length}개 버전</span>
           </header>
-          <NewVersion client={client} documentId={doc.id} />
+          {!applicationId && <NewVersion client={client} documentId={doc.id} />}
           {latest ? <ul className="nr-version-list">{renderVersion(latest)}</ul> : <p className="text-sm text-muted">등록한 버전 없음</p>}
           {older.length > 0 && <Fold title={`이전 버전 · ${older.length}개`}>
             <ul className="nr-version-list">{older.map(renderVersion)}</ul>
@@ -314,26 +314,19 @@ export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: De
   const query = useWorkspaceQuery(client,'workspace_documents',documents)
   const data = query.data
   const attached = new Set(data?.submissions.filter((x) => x.application_id === row.id).map((x) => x.version_id))
-  const mutate = useWorkspaceMutation(({ operation,versionId }: { operation: 'link'|'unlink'; versionId: string }) =>
-    documentChange(client,operation,{application_id:row.id,revision:row.revision,version_id:versionId}))
+  const unlink = useWorkspaceMutation((versionId: string) =>
+    documentChange(client,'unlink',{application_id:row.id,revision:row.revision,version_id:versionId}),['workspace_documents','workspace_detail','workspace_list'])
   const describe = (version: DocumentVersion) => `${data?.documents.find((d) => d.id===version.document_id)?.name ?? '자료'} · ${versionTitle(version)}`
-  const available = data?.versions.filter((entry) => !entry.source_markdown && !attached.has(entry.id)) ?? []
   return <section id="application-submission" tabIndex={-1} className="nr-reading-section" aria-label="제출 자료">
     <SectionHeading title="제출 자료" icon={Files} action={!readOnly &&
-      <div className="flex flex-wrap items-center gap-2">
-        <FormAction label="새 PDF 첨부" addIcon success="공고에 PDF를 첨부했어요.">
-          {(onSaved) => <PdfAttachment client={client} row={row} onSaved={onSaved} />}
-        </FormAction>
-        {data && <FormAction label="기존 자료 연결" success="제출본을 연결했어요.">
-          {(onSaved) => available.length > 0 ? <SaveForm pending={mutate.isPending} error={mutate.error} text="제출본 연결" onSaved={onSaved}
-            onSubmit={(form) => mutate.mutateAsync({operation:'link',versionId:readText(form,'version')})}>
-            <Choice name="version" label="기존 자료 버전" options={available.map((v) => [v.id,describe(v)])} />
-          </SaveForm> : <p className="text-sm text-muted">연결할 자료가 없어요.</p>}
-        </FormAction>}
-        <Link to={`/documents?application=${row.id}`} state={{listSearch}} className="nr-secondary-link">
-          <Icon icon={FolderOpen} />제출 자료 관리
-        </Link>
-      </div>} />
+      <FormAction label="제출본 추가" addIcon success="공고에 PDF를 첨부했어요.">
+        {(onSaved) => <>
+          <PdfAttachment client={client} row={row} onSaved={onSaved} />
+          <Link to={`/documents?application=${row.id}`} state={{listSearch}} className="nr-secondary-link">
+            <Icon icon={FolderOpen} />보관함에서 제출본 선택
+          </Link>
+        </>}
+      </FormAction>} />
     {query.isPending ? <LoadingDocuments label="연결한 제출본을 불러오는 중이에요." count={1} /> :
       <QueryError error={query.error} retry={() => void query.refetch()} />}
     {query.isSuccess && !attached.size && <p>연결한 제출본이 없어요.</p>}
@@ -343,14 +336,13 @@ export const SubmissionPanel = ({ client,row,readOnly }: ClientProps & { row: De
       <VersionOpen client={client} version={entry} />
       {!readOnly && <ConfirmAction label="연결 해제" title="제출본 연결을 해제할까요?"
         detail={`${describe(entry)} · 자료는 보관함에 남아요.`} confirmLabel="연결 해제"
-        disabled={mutate.isPending} onConfirm={() => mutate.mutate({operation:'unlink',versionId:entry.id})} />}
+        disabled={unlink.isPending} onConfirm={() => unlink.mutate(entry.id)} />}
     </div>)}
-    {readOnly && <p className="text-sm text-muted">편집을 마치면 첨부할 수 있어요.</p>}
-    {mutate.variables?.operation === 'unlink' && <ErrorMessage error={mutate.error} />}
+    <ErrorMessage error={unlink.error} />
   </section>
 }
 type LogoChange = { kind: 'replace'; file: File } | { kind: 'remove' }
-type LogoImage = { key: string; url: string } | { key: string; error: Error }
+type LogoImage = { blob: Blob; url: string }
 type LogoPreview = { file: File; url: string } | { file: File; error: Error }
 
 const useFilePreview = (file: File | null) => {
@@ -393,31 +385,35 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
   const stagedUrl = preview && 'url' in preview ? preview.url : undefined
   const previewError = preview && 'error' in preview ? preview.error : null
   const canSave = change?.kind === 'remove' || Boolean(stagedUrl)
-  useEffect(() => {
-    const key = query.data
-    if (!key) return
-    let active = true
-    let url: string | undefined
-    void download(client,key).then((blob) => {
-      if (!active) return
+  const storageKey = query.data
+  const logo = useQuery({
+    queryKey: ['workspace-logo-file',storageKey],
+    enabled: Boolean(storageKey),
+    staleTime: Infinity,
+    gcTime: 5 * 60_000,
+    queryFn: async () => {
+      if (!storageKey) throw new Error('저장된 로고가 없어요.')
+      const blob = await download(client,storageKey)
       if (!logoTypes.includes(blob.type)) throw new Error('저장된 로고를 이미지로 표시할 수 없어요.')
-      url = URL.createObjectURL(blob)
-      setImage({key,url})
-    }).catch(() => {
-      if (active) setImage({key,error:new Error('저장된 로고를 불러오지 못했어요.')})
-    })
-    return () => { active=false; if (url) URL.revokeObjectURL(url) }
-  },[client,query.data])
+      return blob
+    },
+  })
+  useEffect(() => {
+    const blob = logo.data
+    if (!blob) return
+    const url = URL.createObjectURL(blob)
+    setImage({blob,url})
+    return () => URL.revokeObjectURL(url)
+  },[logo.data])
   const mutation = useWorkspaceMutation(async (next: LogoChange) => {
     const blobId = next.kind === 'replace' ? await upload(client,next.file,'logo') : null
     await documentChange(client,next.kind === 'replace' ? 'finish_logo' : 'remove_logo',{
       application_id:row.id,revision:row.revision,blob_id:blobId,
     })
-  })
-  const current = image?.key === query.data ? image : null
-  const currentUrl = current && 'url' in current ? current.url : undefined
-  const imageError = current && 'error' in current ? current.error : null
-  const loading = query.isPending || Boolean(query.data && !current)
+  },['workspace_logo','workspace_detail','workspace_list'])
+  const currentUrl = image?.blob === logo.data ? image?.url : undefined
+  const imageError = logo.error
+  const loading = query.isPending || Boolean(storageKey && !currentUrl && !imageError)
   const fallback = query.error || imageError ? '표시 안 됨' : loading ? '불러오는 중' : '로고 없음'
   return <>
     <Dialog open={open} onOpenChange={(next) => {

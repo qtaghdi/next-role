@@ -30,6 +30,10 @@ test('shows a compact sign-in screen and allows another attempt after OAuth canc
 
 test('links GitHub for the existing owner and exposes login only in enabled mode', async ({ page, context, baseURL }, info) => {
   const enabled = info.project.name === 'enabled'
+  const logoFixture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGPQybhDU8QwasGoBaMWjFowasGoBaMWDBULAFb1wEzOsupqAAAAAElFTkSuQmCC','base64')
+  let logoDownloads = 0
+  let aiConnected = true
+  let aiDisconnects = 0
   const postingUrl = 'https://postings.example.test/synthetic'
   const figmaUrl = 'https://www.figma.com/design/FigmaSynthetic123/Synthetic?node-id=24-6'
   let blockPostingEmbed = false
@@ -67,8 +71,6 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const listGate = new Promise<void>((resolve) => { finishList = resolve })
   let finishDetail!: () => void
   const detailGate = new Promise<void>((resolve) => { finishDetail = resolve })
-  let finishRefresh!: () => void
-  const refreshGate = new Promise<void>((resolve) => { finishRefresh = resolve })
   let finishDocuments!: () => void
   const documentsGate = new Promise<void>((resolve) => { finishDocuments = resolve })
   let finishInsights!: () => void
@@ -140,6 +142,10 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       expect(operation).toBe('reserve')
       return route.fulfill({ headers:cors, json:{ id:rowId, storage_key:ownerId + '/synthetic.pdf' } })
     }
+    if (request.method() === 'GET' && url.pathname.endsWith('/fixture-logo.png')) {
+      logoDownloads++
+      return route.fulfill({ headers:cors, contentType:'image/png', body:logoFixture })
+    }
     if (url.pathname.startsWith('/storage/v1/object/next-role-files/')) return request.method() === 'GET'
       ? route.fulfill({ headers:cors, contentType:'application/pdf', body:'%PDF-1.4\n%%EOF' })
       : route.fulfill({ headers:cors, json:{} })
@@ -196,24 +202,29 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       } })
     }
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
-    if (url.pathname.endsWith('/workspace_ai_connected')) return route.fulfill({ headers: cors, json: false })
+    if (url.pathname.endsWith('/workspace_ai_connected')) return route.fulfill({ headers:cors, json:aiConnected })
+    if (url.pathname.endsWith('/workspace_ai_disconnect')) {
+      aiDisconnects++
+      aiConnected = false
+      return route.fulfill({ headers:cors, json:null })
+    }
     const application = {
       id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: postingUrl, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
-      status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,
+      status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:'무관',experience:'1년 이상',
       notes:savedNotes ?? '- [ ] 합성 체크리스트\n이관 전 상태: 검토 중\n기업 규모: 기타\n병특: 미확인\n이전 할 일: 합성 지원 조건 확인\n기업 리뷰: https://www.jobplanet.co.kr/companies/123/reviews',
       tags:[],intent:'reviewing',submitted_on:savedDate,submission_evidence:null,rating:null,annual_salary_min_krw:null,annual_salary_max_krw:null,
     }
     if (url.pathname === '/rest/v1/rpc/workspace_list') {
       if (request.postDataJSON().include_archived) return route.fulfill({ headers:cors, json:[] })
       activeListRequests += 1
-      await (activeListRequests === 1 ? listGate : refreshGate)
+      if (activeListRequests === 1) await listGate
       return route.fulfill({ headers:cors, json:[application] })
     }
     if (url.pathname === '/rest/v1/rpc/workspace_detail') {
       await detailGate
       return route.fulfill({ headers:cors, json:{...application,stages:[],checklist:checklistOrder.map((id) => ({id,stage_id:null,section:"application",label:id===rowId ? checklistLabel : '두 번째 준비 항목',checked:id===secondChecklistId})),questions:[],outcome:null} })
     }
-    if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:null })
+    if (url.pathname === '/rest/v1/rpc/workspace_logo') return route.fulfill({ headers:cors, json:ownerId + '/fixture-logo.png' })
     if (url.pathname === '/rest/v1/rpc/workspace_edit_application') {
       const { fields, submission_date, checklist_labels, checklist_orders } = request.postDataJSON()
       if (fields.title === '수정한 합성 공고명' && fields.company_name === application.company_name) {
@@ -253,6 +264,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const pendingTableTop = (await tableRegion.boundingBox())?.y ?? -1
   finishList()
   await expect(page.getByRole('link', { name: '계정 연결 합성 공고' })).toBeVisible()
+  await expect(tableRegion.getByRole('columnheader',{name:'지원 조건'})).toBeVisible()
+  await expect(tableRegion.getByText('경력 1년 이상',{exact:false})).toBeVisible()
+  await expect(tableRegion.getByText('학력 무관',{exact:false})).toBeVisible()
   await expect(tableRegion).toHaveAttribute('aria-busy','false')
   await expect(mobileSummary.getByText(/마감/)).toBeVisible()
   expect((await tableRegion.boundingBox())?.y).toBeCloseTo(pendingTableTop,0)
@@ -264,10 +278,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByText('표시할 보관 공고가 없어요.')).toBeVisible()
   await archive.press('ArrowLeft')
   const applicationLink = page.getByRole('link', { name: '계정 연결 합성 공고' })
-  await expect.poll(() => activeListRequests).toBeGreaterThan(1)
+  expect(activeListRequests).toBe(1)
   await expect(applicationLink).toBeVisible()
   await expect(tableRegion).toHaveAttribute('aria-busy','false')
-  finishRefresh()
   await applicationLink.hover()
   await expect(applicationLink).toHaveCSS('text-decoration-line','none')
 
@@ -313,6 +326,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.locator('.nr-application-title-actions .om-skeleton')).toHaveCount(3)
   await expect(page).toHaveTitle('공고 상세')
   finishDetail()
+  const logoArtwork = page.getByRole('button',{name:'회사 로고 편집'}).locator('img')
+  await expect(logoArtwork).toHaveJSProperty('naturalWidth',32)
+  expect(logoDownloads).toBe(1)
   const overview = page.getByRole('region',{name:'개요',exact:true})
   await expect(overview.getByText('합성 지원 조건 확인',{exact:true})).toBeVisible()
   await expect(overview.locator('pre')).toBeHidden()
@@ -320,6 +336,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(overview.locator('pre')).toContainText('- [ ] 합성 체크리스트')
   await overview.getByText('Notion에서 이관한 기록',{exact:true}).click()
   const reviews = page.getByRole('region',{name:'회사 리뷰',exact:true})
+  await expect(page.getByRole('region',{name:'지원 조건'})).toContainText('1년 이상')
+  await expect(reviews).toBeHidden()
+  await overview.getByText('회사 리뷰 보기',{exact:true}).click()
   await expect(reviews.getByRole('link',{name:'잡플래닛 리뷰 열기',exact:true}))
     .toHaveAttribute('href','https://www.jobplanet.co.kr/companies/123/reviews')
   const blind = await reviews.getByRole('link',{name:'블라인드 리뷰 찾기',exact:true}).getAttribute('href')
@@ -337,6 +356,8 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(search).toHaveValue('합성')
   await page.getByRole('link',{ name:'계정 연결 합성 공고' }).press('Enter')
   await expect(page.getByRole('heading',{ name:'계정 연결 합성 공고' })).toBeVisible()
+  await expect(logoArtwork).toHaveJSProperty('naturalWidth',32)
+  expect(logoDownloads).toBe(1)
   const posting = page.getByRole('button',{name:'공고 링크 열기',exact:true})
   const originalViewport = page.viewportSize()
   await page.setViewportSize({width:1280,height:800})
@@ -377,10 +398,12 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(submissionRegion).toBeFocused()
   const managementViewport = page.viewportSize()
   await page.setViewportSize({width:390,height:740})
-  await submissionRegion.getByRole('link',{name:'제출 자료 관리'}).click()
+  await submissionRegion.getByRole('button',{name:'제출본 추가'}).click()
+  await page.getByRole('dialog',{name:'제출본 추가'}).getByRole('link',{name:'보관함에서 제출본 선택'}).click()
   await expect(page).toHaveURL(new RegExp(`/documents\\?application=${rowId}$`))
   await expect(page.getByRole('region',{name:'연결할 공고'})).toContainText('계정 연결 합성 공고')
-  await expect(page.getByText('새 자료 등록하고 연결',{exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:'자료 추가',exact:true})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'PDF 버전 추가',exact:true})).toHaveCount(0)
   const documentSearch = page.getByRole('searchbox',{name:'자료 검색'})
   await documentSearch.fill('포트폴리오')
   await expect(page.getByRole('article',{name:'합성 Notion 자료'})).toHaveCount(0)
@@ -421,9 +444,9 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await page.getByRole('region',{name:'공고 편집'}).getByRole('button',{name:'취소',exact:true}).click()
   await expect(checklist.getByRole('checkbox')).toBeVisible()
 
-  const attachPdf = submissionRegion.getByRole('button',{name:'새 PDF 첨부',exact:true})
+  const attachPdf = submissionRegion.getByRole('button',{name:'제출본 추가',exact:true})
   await attachPdf.click()
-  const attachmentDialog = page.getByRole('dialog',{name:'새 PDF 첨부'})
+  const attachmentDialog = page.getByRole('dialog',{name:'제출본 추가'})
   const synthetic = {name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic')}
   await page.getByLabel('PDF 파일',{exact:true}).setInputFiles(synthetic)
   const pdfFile = page.getByLabel('PDF 파일',{exact:true})
@@ -442,7 +465,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(attachPdf).toBeFocused()
   expect(attachments.at(-1)).toMatchObject({name:'synthetic',application_id:rowId,revision:1})
   const editLogo = page.getByRole('button',{ name:'회사 로고 편집' })
-  await expect(editLogo.getByText('로고 없음')).toBeVisible()
+  await expect(logoArtwork).toBeVisible()
   const logoOverlay = editLogo.locator('.nr-company-logo-edit')
   await expect(logoOverlay).toHaveCSS('opacity','0')
   await editLogo.hover()
@@ -494,14 +517,13 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const quickDate = page.getByRole('button',{name:'지원일 입력',exact:true})
   await quickDate.click()
   await expect(editPanel.getByLabel('지원일',{exact:true})).toBeFocused()
-  await expect(submissionRegion.getByRole('link',{name:'제출 자료 관리'})).toHaveCount(0)
-  await expect(submissionRegion.getByText('새 PDF 첨부',{exact:true})).toHaveCount(0)
+  await expect(submissionRegion.getByText('제출본 추가',{exact:true})).toHaveCount(0)
   await editPanel.getByRole('button',{name:'취소',exact:true}).click()
   await expect(quickDate).toBeFocused()
   const labelsInView = await page.locator('.nr-application-properties dt').allTextContents()
   const checklistRowHeight = (await checklist.boundingBox())?.height ?? 0
   const headingInView = await page.locator('.nr-application-title').boundingBox()
-  const comparison = page.getByText('비교 정보',{exact:true})
+  const comparison = page.getByText('연봉과 평가',{exact:true})
   await comparison.click()
   await expect(comparison.locator('xpath=ancestor::details[1]')).toHaveJSProperty('open',true)
   await edit.press('Enter')
@@ -565,7 +587,14 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('status',{name:''}).filter({hasText:'공고 정보를 저장했어요.'})).toBeVisible()
   await expect(page.getByText('수정한 합성 공고명',{exact:true})).toBeVisible()
   await expect(page.getByText('2026-12-14',{exact:true})).toBeVisible()
-  await expect(page.getByRole('region',{name:'회사 리뷰'}).getByText('평점 4.2 / 5 · 직접 기록',{exact:true})).toBeVisible()
+  await overview.getByText('회사 리뷰 보기',{exact:true}).click()
+  await expect(reviews.getByText('평점 4.2 / 5 · 직접 기록',{exact:true})).toBeVisible()
+  const detailOrder = await page.getByRole('region',{name:'전형과 면접'}).evaluate(stage => {
+    const materials = document.getElementById('application-submission')
+    const intro = document.querySelector('[aria-label="개요"]')
+    return Boolean(materials && intro && (stage.compareDocumentPosition(materials) & 4) && (materials.compareDocumentPosition(intro) & 4))
+  })
+  expect(detailOrder).toBe(true)
   await expect(page.getByRole('checkbox',{name:'수정한 합성 체크리스트',exact:true})).toBeVisible()
   await expect(page.locator('.nr-checklist-row').first().getByRole('checkbox',{name:'두 번째 준비 항목',exact:true})).toBeChecked()
   await expect(page.getByRole('button',{name:/아래로 이동$/})).toHaveCount(0)
@@ -621,6 +650,16 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page).toHaveURL(/\/settings$/)
   await expect(page).toHaveTitle('설정')
   if (enabled) {
+    const disconnectAi = page.getByRole('button',{name:'연결 해제',exact:true})
+    await disconnectAi.click()
+    const aiConfirm = page.getByRole('alertdialog',{name:'외부 AI 연결을 해제할까요?'})
+    await expect(aiConfirm).toBeVisible()
+    await aiConfirm.getByRole('button',{name:'취소',exact:true}).click()
+    expect(aiDisconnects).toBe(0)
+    await disconnectAi.click()
+    await aiConfirm.getByRole('button',{name:'연결 해제',exact:true}).click()
+    await expect(page.getByText('ChatGPT 플러그인에서 Next Role 연결을 시작하세요.')).toBeVisible()
+    expect(aiDisconnects).toBe(1)
     await page.evaluate(() => {
       const key = 'sb-next-role-auth-auth-token'
       const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
@@ -778,19 +817,23 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
     await expect(page.getByRole('status').filter({hasText:'통계를 불러오는 중이에요.'})).toHaveCount(1)
     await expect(page.locator('.nr-insights-overview .om-skeleton').first()).toBeVisible()
     finishInsights()
-    await expect(page.getByRole('img',{name:/전체 합격률: 40.0%/})).toBeVisible()
-    await expect(page.getByRole('img',{name:/서류: 0.0%/})).toBeVisible()
-    await expect(page.getByRole('img',{name:'2차 면접: 집계할 결과 없음'})).toBeVisible()
+    await expect(page.getByText('합격 2건 / 결과 확정 5건',{exact:true})).toBeVisible()
+    const paperStage = page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'서류',exact:true})})
+    await expect(paperStage.getByText(/통과 0건 \/ 결과 확정/)).toBeVisible()
+    const secondInterview = page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'2차 면접',exact:true})})
+    await expect(secondInterview.getByText('집계할 결과 없음')).toBeVisible()
     await expect(page.getByRole('heading',{name:'최종 면접',exact:true})).toHaveCount(0)
     await period.click()
     await page.getByRole('option',{name:'최근 30일',exact:true}).click()
     await expect(period).toHaveText('최근 30일')
     const recentStart = new Date(Date.parse(calendarDate) - 29 * 86_400_000).toISOString().slice(0,10)
     await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:recentStart,to_date:calendarDate})
+    const requestCountBeforeReturningToAll = insightRequests.length
     await period.press('ArrowDown')
     await page.getByRole('option',{name:'전체 기간',exact:true}).click()
     await expect(period).toHaveText('전체 기간')
-    await expect.poll(() => insightRequests.at(-1)).toMatchObject({from_date:null,to_date:null})
+    await expect(page.getByText('합격 2건 / 결과 확정 5건',{exact:true})).toBeVisible()
+    expect(insightRequests).toHaveLength(requestCountBeforeReturningToAll)
     const insightViewport = page.viewportSize()
     await page.setViewportSize({width:320,height:720})
     await period.click()

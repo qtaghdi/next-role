@@ -7,7 +7,7 @@ import { Textarea } from '@oddmash/ui/textarea'
 import { Select } from '@oddmash/ui/select'
 import { Table } from '@oddmash/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, Columns3, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, BriefcaseBusiness, CalendarDays, ChevronRight, CircleDot, ClipboardCheck, ExternalLink, Files, Link2, MapPin, NotebookPen, Pencil, Search, Send, Trash2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { useIsMutating } from '@tanstack/react-query'
@@ -19,7 +19,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import {
-  application, detail, useWorkspaceQuery, useWorkspaceMutation, change, editApplication, displayDate, formatMoney,
+  application, applicationQueries, detail, useWorkspaceQuery, useWorkspaceMutation, change, editApplication, displayDate, formatMoney,
   statusLabel, formats, activities, results, kinds, dispositions, decisionChoices,
   selection, label, readText, readNullable, readNumber, localTime, toInstant,
 } from './data'
@@ -39,6 +39,7 @@ const applicationStatusTones: Record<string, BadgeProps['tone']> = {
   planned:'accent', submitted:'info', in_progress:'active', waiting:'warning', offer_review:'warning',
   accepted:'success', final_fail:'danger', declined:'danger',
 }
+const applicationColumns = ['회사·공고','지원 조건','상태','마감']
 const placeholderRows = ['first','second','third']
 const ApplicationStatus = ({ status }: { status: string }) => (
   <Badge className="nr-application-status whitespace-nowrap" tone={status.endsWith('_pass') ? 'success' : applicationStatusTones[status]}>
@@ -57,7 +58,6 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   const role = params.get('role') ?? ''
   const status = params.get('status') ?? ''
   const archived = params.get('scope') === 'archived'
-  const compare = params.get('compare') === '1'
   const hasFilters = Boolean(searchDraft || region || role || status)
   const updateList = (values: Record<string,string>) => setParams((previous) => {
     const next = new URLSearchParams(previous)
@@ -96,10 +96,9 @@ export const WorkspaceList = ({ client }: ClientProps) => {
   const query = useWorkspaceQuery(client, 'workspace_list', z.array(application), { include_archived: archived })
   const rows = query.data ?? []
   const loading = query.isPending
-  const columns = ['회사·공고','직군','지역','상태','마감','전형 일정',...(compare ? ['학력','경력','예상 연봉','평점','비고'] : [])]
   const options = (values: (string | null)[]) => [...new Set(values.filter((x): x is string => Boolean(x)))].sort()
   const index = useMemo(() => new Map(query.data?.map((row) =>
-    [row.id,indexApplicationFields([row.company_name,row.title,row.region,row.role,...row.tags])])),[query.data])
+    [row.id,indexApplicationFields([row.company_name,row.title,row.region,row.role,row.education,row.experience,...row.tags])])),[query.data])
   const matchesSearch = useMemo(() => compileApplicationSearch(search),[search])
   const visible = useMemo(() => (query.data ?? []).filter((x) => matchesSearch(index.get(x.id) ?? [])
     && (!region || region === x.region) && (!role || role === x.role) && (!status || status === x.status)),
@@ -136,11 +135,10 @@ export const WorkspaceList = ({ client }: ClientProps) => {
       <p>{archived ? '표시할 보관 공고가 없어요.' : rows.length ? '조건에 맞는 공고가 없어요.' : '첫 공고를 추가해 보세요.'}</p>
     </EmptyState>}
     {(loading || visible.length > 0) && <>
-      {compare && <p className="nr-table-hint">옆으로 밀어 비교 열 보기</p>}
       <div className="nr-table-wrap" role="region" aria-label="공고 목록" aria-busy={loading} tabIndex={0}>
-        <Table className="nr-table" data-compare={compare || undefined}>
+        <Table className="nr-table">
           <thead><tr>
-            {columns.map((name) =>
+            {applicationColumns.map((name) =>
               <th key={name} scope="col" className="whitespace-nowrap">{name}</th>)}
             <th scope="col"><span className="sr-only">상세</span></th>
           </tr></thead>
@@ -148,24 +146,30 @@ export const WorkspaceList = ({ client }: ClientProps) => {
             <td className="min-w-36">
               <Placeholder className="h-3 w-24" />
               <Placeholder className="mt-1.5 h-2.5 w-20" />
+              <Placeholder className="mt-1.5 h-2.5 w-20" />
               <Placeholder className="nr-mobile-application-meta mt-1.5 h-3 w-28" />
             </td>
-            {columns.slice(1).map((name) => <td key={name}><Placeholder className="h-3 w-10" /></td>)}
+            {applicationColumns.slice(1).map((name) => <td key={name}><Placeholder className="h-3 w-10" /></td>)}
             <td className="nr-row-chevron" />
           </tr>) : visible.map((row) => <tr key={row.id} className="nr-application-row">
-            <th scope="row" className="min-w-36"><Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch}}>{row.company_name}</Link>
+            <th scope="row" className="nr-application-identity">
+              <Link className="nr-company-link" to={`/applications/${row.id}`} state={{listSearch}}>{row.company_name}</Link>
               {row.title && <span className="block font-medium text-muted">{row.title}</span>}
+              {(row.role || row.region) && <span className="block text-xs font-medium text-muted">{[row.role,row.region].filter(Boolean).join(' · ')}</span>}
               <span className="nr-mobile-application-meta">
                 <ApplicationStatus status={row.status} />
                 <span className="text-muted">마감 {displayDate(row.deadline_on,row.deadline_at)}</span>
               </span>
             </th>
-            <td className="px-2">{row.role ?? '—'}</td><td className="px-2">{row.region ?? '—'}</td><td className="px-2"><ApplicationStatus status={row.status} /></td>
-            <td className="px-2">{displayDate(row.deadline_on,row.deadline_at)}</td>
-            <td className="px-2">{row.next_stage ? `${row.next_stage.label ?? kinds[row.next_stage.kind]} · ${displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}` : '—'}</td>
-            {compare && <><td className="px-2">{row.education ?? '—'}</td><td className="px-2">{row.experience ?? '—'}</td>
-              <td className="px-2">{formatMoney(row.annual_salary_min_krw,row.annual_salary_max_krw)}</td>
-              <td className="px-2">{row.rating ?? '—'}</td><td className="px-2">{row.tags.join(', ') || '—'}</td></>}
+            <td className="nr-application-requirements">
+              {row.experience || row.education || row.tags.length ? <>
+                {row.experience && <span><span className="text-muted">경력</span> {row.experience}</span>}
+                {row.education && <span><span className="text-muted">학력</span> {row.education}</span>}
+                {row.tags.length > 0 && <span className="text-xs text-muted">{'태그 ' + row.tags.join(' · ')}</span>}
+              </> : <span className="text-muted">미기록</span>}
+            </td>
+            <td><ApplicationStatus status={row.status} /></td>
+            <td className="tabular-nums">{displayDate(row.deadline_on,row.deadline_at)}</td>
             <td className="nr-row-chevron"><Icon icon={ChevronRight} /></td>
           </tr>)}</tbody>
         </Table>
@@ -181,9 +185,6 @@ export const WorkspaceList = ({ client }: ClientProps) => {
           <TabsTrigger value="active"><Icon icon={Files} />공고 목록</TabsTrigger>
           <TabsTrigger value="archived"><Icon icon={Archive} />보관함</TabsTrigger>
         </TabsList>
-        <Button size="sm" variant={compare ? 'secondary' : 'ghost'} aria-pressed={compare} onClick={() => updateList({compare:compare ? '' : '1'})}>
-          <Icon icon={Columns3} />비교 열
-        </Button>
       </div>
       <TabsContent value="active" className="space-y-4">{!archived && panel}</TabsContent>
       <TabsContent value="archived" className="space-y-4">{archived && panel}</TabsContent>
@@ -200,7 +201,7 @@ const Edit = ({ row, client, refresh, close, summaryId, comparisonOpen, onCompar
     if (edits.some(({label}) => !label)) throw new Error('체크리스트 이름을 입력하세요.')
     if (draftBase.submitted_on && !date) throw new Error('지원일을 입력하세요.')
     return editApplication(client,draftBase,{...fields,notes:saveCompanyReviewLinks(readNullable(form,'notes'),form)},date===draftBase.submitted_on ? null : date,edits,Object.values(orders),deletions)
-  })
+  },[...applicationQueries,'workspace_documents'])
   return <SaveForm pending={mutation.isPending} showSubmit={false} onSubmit={async (form) => {
     const time = readText(form,'deadline_at')
     await mutation.mutateAsync({ form,date:readNullable(form,'submitted_on'), fields:{
@@ -295,7 +296,7 @@ const FitInput = ({ value: controlledValue, defaultValue, className = '', onValu
 const ChecklistPanel = ({ client,row,items,stageId,section,editor }: ClientProps & {
   row: Detail; items: Checklist[]; stageId: string | null; section: string; editor?: ChecklistEditor
 }) => {
-  const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
+  const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload),['workspace_detail'])
   const save = (payload: Payload) => mutation.mutateAsync({ op:'save_checklist',payload })
   const group = `${section}:${stageId ?? 'application'}`
   const draftOrder = editor?.orders[group]
@@ -405,7 +406,7 @@ const StageForm = ({ client,row,stage,onSaved }: ClientProps & { row: Detail; st
 }
 
 const QuestionForm = ({ client,row,stage,question,onSaved }: ClientProps & { row: Detail; stage: Stage; question?: Question; onSaved: () => void }) => {
-  const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload))
+  const mutation = useWorkspaceMutation(({ op,payload }: { op: string; payload: Payload }) => change(client,row,op,payload),['workspace_detail'])
   return <SaveForm pending={mutation.isPending} error={mutation.error} text={question ? '질문 저장' : '질문 추가'} onSaved={onSaved} after={question &&
     <ConfirmDelete label="질문 삭제" title="면접 질문을 삭제할까요?" detail={question.question} disabled={mutation.isPending}
       onConfirm={() => mutation.mutate({op:'remove_question',payload:{id:question.id}})} />}
@@ -486,8 +487,8 @@ const InlineField = ({ label, active, activate, display, children }: {
   </div>
 }
 
-const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='공고명',dateAction,actions,comparisonOpen,onComparisonToggle }: ClientProps & {
-  row: Detail; summaryId: string; editing?: boolean; initialField?: string; dateAction?: ReactNode; actions: ReactNode; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void
+const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='공고명',dateAction,actions,children,comparisonOpen,onComparisonToggle }: ClientProps & {
+  row: Detail; summaryId: string; editing?: boolean; initialField?: string; dateAction?: ReactNode; actions: ReactNode; children?: ReactNode; comparisonOpen: boolean; onComparisonToggle: (open: boolean) => void
 }) => {
   const deadlineHelp = useId()
   const [activeField,setActiveField] = useState(initialField)
@@ -512,6 +513,15 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
     const form=element.closest('form')
     if (form) setDraft(new FormData(form))
   }
+  const requirements = <section className="nr-reading-section" aria-label="지원 조건">
+    <SectionHeading title="지원 조건" icon={ClipboardCheck} />
+    <dl className="nr-application-comparison">
+      <div><dt>학력</dt><dd>{field('학력',textValue('education',row.education) ?? blank,
+        <Input name="education" aria-label="학력" defaultValue={row.education ?? ''} />)}</dd></div>
+      <div><dt>경력</dt><dd>{field('경력',textValue('experience',row.experience) ?? blank,
+        <Input name="experience" aria-label="경력" defaultValue={row.experience ?? ''} />)}</dd></div>
+    </dl>
+  </section>
   return <div id={summaryId} className="nr-application-summary"
     onChange={editing ? (event) => { if (!(event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)) updateDraft(event.currentTarget) } : undefined}
     onCompositionEnd={editing ? (event) => updateDraft(event.currentTarget) : undefined}>
@@ -562,6 +572,9 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
         </ApplicationProperty>
       </dl>
     </header>
+    {(!submitted || editing) && requirements}
+    {children}
+    {submitted && !editing && requirements}
     <section className="nr-reading-section nr-application-overview" aria-label="개요">
       <SectionHeading title="개요" icon={Files} />
       {field('메모',<ApplicationOverview overview={overview} />,
@@ -569,12 +582,8 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
       {overview.imported && <Fold title="Notion에서 이관한 기록">
         <pre className="whitespace-pre-wrap break-words font-sans text-sm">{overview.imported}</pre>
       </Fold>}
-      <Fold title="비교 정보" open={comparisonOpen} onToggle={onComparisonToggle}>
+      <Fold title="연봉과 평가" open={comparisonOpen} onToggle={onComparisonToggle}>
         <dl className="nr-application-comparison">
-          <div><dt>학력</dt><dd>{field('학력',textValue('education',row.education) ?? blank,
-            <Input name="education" aria-label="학력" defaultValue={row.education ?? ''} />)}</dd></div>
-          <div><dt>경력</dt><dd>{field('경력',textValue('experience',row.experience) ?? blank,
-            <Input name="experience" aria-label="경력" defaultValue={row.experience ?? ''} />)}</dd></div>
           <div><dt>예상 연봉</dt><dd>{field('예상 연봉',
             formatMoney(numberValue('annual_salary_min_krw',row.annual_salary_min_krw),numberValue('annual_salary_max_krw',row.annual_salary_max_krw)),
             <div className="space-y-2">
@@ -587,7 +596,9 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
             <Input name="tags" aria-label="비고 태그 (쉼표 구분)" defaultValue={row.tags.join(', ')} />)}</dd></div>
         </dl>
       </Fold>
-      {editing ? <CompanyReviewFields reviews={initialReviews} /> : <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />}
+      {editing ? <CompanyReviewFields reviews={initialReviews} /> : <Fold title="회사 리뷰 보기">
+        <CompanyReviews companyName={row.company_name} reviews={overview.reviews} />
+      </Fold>}
     </section>
   </div>
 }
@@ -595,13 +606,13 @@ const ApplicationSummary = ({ client,row,summaryId,editing=false,initialField='�
 export const WorkspaceDetails = ({ client }: ClientProps) => {
   const { id } = useParams()
   const valid = z.uuid().safeParse(id)
-  const query = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:valid.success ? valid.data : '00000000-0000-0000-0000-000000000000'})
+  const query = useWorkspaceQuery(client,'workspace_detail',detail.nullable(),{target_id:valid.success ? valid.data : undefined},{enabled:valid.success})
   const row = query.data
   usePageTitle(applicationPageLabel(row?.company_name,row?.title))
   const archive = useWorkspaceMutation(() => row ? change(client,row,'set_archive',{archived:!row.archived_at}) : Promise.resolve())
   if (!row) return <article className="nr-detail nr-application-document">
     <ApplicationBreadcrumb current="공고 상세" />
-    {query.isPending && <LoadingRegion label="공고 상세를 불러오는 중이에요.">
+    {valid.success && query.isPending && <LoadingRegion label="공고 상세를 불러오는 중이에요.">
       <div className="nr-application-summary">
         <div className="nr-application-header">
           <div className="nr-application-titlebar">
@@ -631,7 +642,7 @@ export const WorkspaceDetails = ({ client }: ClientProps) => {
       </div>
     </LoadingRegion>}
     <QueryError error={query.error} retry={() => void query.refetch()} />
-    {query.isSuccess && <p>공고를 찾을 수 없어요.</p>}</article>
+    {(!valid.success || query.isSuccess) && <p>공고를 찾을 수 없어요.</p>}</article>
   const submitted = Boolean(row.submitted_on || row.submission_evidence)
   return <ApplicationDetailContent key={row.id} client={client} row={row} submitted={submitted} archive={archive} refresh={query.refetch} />
 }
@@ -701,6 +712,28 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
     setDeletions([])
     setSaved(didSave)
   }
+  const checklist = <section className="nr-reading-section" aria-label="지원 체크리스트">
+    <ChecklistPanel client={client} row={row} items={row.checklist.filter((item) => item.section === 'application')}
+      stageId={null} section="application" editor={checklistEditor} />
+  </section>
+  const submissions = <SubmissionPanel client={client} row={row} readOnly={editing} />
+  const stages = (submitted || row.stages.length > 0) && <section className="nr-reading-section" aria-label="전형과 면접">
+    <SectionHeading title="전형과 면접" icon={NotebookPen} action={submitted && !editing &&
+      <div className="flex flex-wrap gap-2">
+        <FormAction label="전형 추가" addIcon success="전형을 추가했어요.">
+          {(onSaved) => <StageForm client={client} row={row} onSaved={onSaved} />}
+        </FormAction>
+        <FormAction label="최종 결과 기록" success="최종 결과를 저장했어요.">
+          {(onSaved) => <FinalOutcome client={client} row={row} onSaved={onSaved} />}
+        </FormAction>
+      </div>} />
+    {row.next_stage && <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+      <strong>다음 전형</strong><span>{row.next_stage.label ?? kinds[row.next_stage.kind]}</span>
+      <span className="tabular-nums text-muted">{displayDate(row.next_stage.planned_on,row.next_stage.starts_at)}</span>
+    </p>}
+    {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} editor={checklistEditor} />)}
+  </section>
+  const workSections = submitted ? <>{stages}{submissions}{checklist}</> : <>{checklist}{submissions}{stages}</>
   return <article className="nr-detail nr-application-document" data-editing={editing || undefined}>
     <ApplicationBreadcrumb current={row.company_name} />
     {editing ? <section className="nr-application-editor" aria-label="공고 편집">
@@ -718,25 +751,9 @@ const ApplicationDetailContent = ({ row, client, submitted, archive, refresh }: 
       <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>
         <Icon icon={row.archived_at ? ArchiveRestore : Archive} /><StableButtonLabel pending={Boolean(row.archived_at)} text="보관" pendingText="보관 해제" />
       </Button>
-    </>} />}
+    </>}>{workSections}</ApplicationSummary>}
     <p role="status" className={saved ? 'text-sm text-muted' : 'sr-only'}>{saved ? '공고 정보를 저장했어요.' : ''}</p>
     <ErrorMessage error={archive.error} />
-    <section className="nr-reading-section" aria-label="지원 체크리스트">
-      <ChecklistPanel client={client} row={row} items={row.checklist.filter((x) => x.section==='application')} stageId={null} section="application" editor={checklistEditor} />
-    </section>
-    <section className="nr-reading-section"><SectionHeading title="전형과 면접" icon={NotebookPen} action={submitted && !editing &&
-      <div className="flex flex-wrap gap-2">
-        <FormAction label="전형 추가" addIcon success="전형을 추가했어요.">
-          {(onSaved) => <StageForm client={client} row={row} onSaved={onSaved} />}
-        </FormAction>
-        <FormAction label="최종 결과 기록" success="최종 결과를 저장했어요.">
-          {(onSaved) => <FinalOutcome client={client} row={row} onSaved={onSaved} />}
-        </FormAction>
-      </div>} />
-      {editing && <p className="text-sm text-muted">전형과 결과는 공고 편집을 끝낸 뒤 변경할 수 있어요.</p>}
-      {!submitted && <p>실제 지원일을 기록하면 전형을 추가할 수 있어요.</p>}
-      {row.stages.map((stage) => <StageCard key={stage.id} stage={stage} row={row} client={client} editor={checklistEditor} />)}
-    </section>
-    <SubmissionPanel client={client} row={row} readOnly={editing} />
+    {editing && workSections}
   </article>
 }
