@@ -15,6 +15,7 @@ import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
 import { Dashboard } from '../features/workspace/dashboard'
 import { InsightsPage } from '../features/workspace/insights'
+import { AiAuthorize, aiEnabled, AiSettings } from '../features/workspace/ai-settings'
 import { ImportApplications } from '../features/workspace/import-applications'
 import { DocumentsPage } from '../features/workspace/documents'
 import { WorkspacePreview } from '../features/workspace/preview'
@@ -109,6 +110,7 @@ const ApplicationRoutes = ({ gateway, demoBanner, signOut, settings, workspace }
       {workspace && <Route path="/templates/new" element={<Suspense fallback={<section className="nr-document-page"><PageHeading title="새 템플릿" /><LoadingRows label="작성 화면을 불러오는 중이에요." /></section>}><TemplateCreatePage client={workspace} /></Suspense>} />}
       {workspace && <Route path="/documents" element={<WorkspacePreview><DocumentsPage client={workspace} /></WorkspacePreview>} />}
       {workspace && <Route path="/insights" element={<InsightsPage client={workspace} />} />}
+      {workspace && aiEnabled && !desktop && <Route path="/settings/ai/authorize" element={<AiAuthorize client={workspace} />} />}
       {settings && <Route path="/settings" element={settings} />}
       <Route path="*" element={<Navigate to="/applications" replace />} />
     </Route>
@@ -186,7 +188,7 @@ const Authorized = ({ client, session, notice }: { client: SupabaseClient; sessi
     <Route path="*" element={<><PageTitle title="접근 권한 없음" /><p role="alert">이 계정에는 Next Role에 접근할 권한이 없어요.</p></>} />
   </Route></Routes>
   return <><CalendarSync client={client} /><ApplicationRoutes gateway={createGateway(client)} signOut={signOut} workspace={client}
-    settings={<section className="nr-document-page nr-workspace-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} /><WorkspaceBackup client={client} /></section>} /></>
+    settings={<section className="nr-document-page nr-workspace-page"><PageHeading title="설정" />{github !== 'off' && <AccountSettings client={client} session={session} notice={notice} />}<CalendarSettings client={client} />{aiEnabled && !desktop && <AiSettings client={client} />}<WorkspaceBackup client={client} /></section>} /></>
 }
 
 const LoginScreen = ({ title, heading, children }: { title: string; heading: string; children: ReactNode }) => (
@@ -291,7 +293,14 @@ const SignedApp = ({ client }: { client: SupabaseClient }) => {
   const login = (provider: LoginProvider) => {
     setAuthPending(provider)
     setLoginError(false)
-    void startOAuth(client.auth, flowStorage, window.location.origin, { kind: 'login', provider }, desktop ? desktopCallback : undefined)
+    const { pathname, search } = window.location
+    const draftId = new URLSearchParams(search).get('draft')
+    const destination = aiEnabled && !desktop
+      ? pathname === '/settings/ai/authorize' && search ? pathname + search
+        : pathname === '/applications/import' && draftId && /^[a-f0-9-]{36}$/i.test(draftId) ? pathname + '?draft=' + draftId
+          : undefined
+      : undefined
+    void startOAuth(client.auth, flowStorage, window.location.origin, { kind: 'login', provider, destination }, desktop ? desktopCallback : undefined)
       .then(openAuthUrl).catch(() => {
         setLoginError(true)
         setAuthPending(null)

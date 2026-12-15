@@ -13,7 +13,7 @@ export default defineConfig({
     { name: 'demo', testMatch: '**/applications.spec.ts', use: { baseURL: host(5178) } },
     { name: 'link', testMatch: '**/oauth.spec.ts', use: { baseURL: host(5179) } },
     { name: 'calendar', testMatch: '**/calendar.spec.ts', use: { baseURL: host(5181) } },
-    { name: 'enabled', testMatch: '**/oauth.spec.ts', use: { baseURL: host(5180) } },
+    { name: 'enabled', testMatch: ['**/oauth.spec.ts', '**/external-ai.spec.ts'], use: { baseURL: host(5180) } },
   ],
   webServer: [
     { command: 'pnpm dev --mode demo --port 5178 --strictPort --bypass-lock', url: host(5178), reuseExistingServer: false },
@@ -22,6 +22,6 @@ export default defineConfig({
     { command: 'pnpm dev --mode e2e-calendar --port 5181 --strictPort --bypass-lock', url: host(5181), reuseExistingServer: false,
       env: { ...authEnv, VITE_GITHUB_AUTH_MODE: 'off', VITE_CALENDAR_APP_ORIGIN: host(5181) } },
     { command: 'pnpm dev --mode e2e-enabled --port 5180 --strictPort --bypass-lock', url: host(5180), reuseExistingServer: false,
-      env: { ...authEnv, VITE_GITHUB_AUTH_MODE: '' } },
+      env: { ...authEnv, VITE_GITHUB_AUTH_MODE: '', VITE_NEXT_ROLE_AI_ENABLED: 'true' } },
   ],
 })

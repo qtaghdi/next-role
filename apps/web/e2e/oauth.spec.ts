@@ -196,6 +196,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
       } })
     }
     if (url.pathname === '/rest/v1/rpc/application_access') return route.fulfill({ headers: cors, json: true })
+    if (url.pathname.endsWith('/workspace_ai_connected')) return route.fulfill({ headers: cors, json: false })
     const application = {
       id: rowId, company_name: '계정 연결 합성 공고', title: savedTitle, posting_url: postingUrl, revision: savedTitle ? 2 : 1, role:'프론트엔드',region:null,
       status:savedDate ? 'submitted' : 'reviewing', archived_at:null,deadline_on:null,deadline_at:null,next_stage:null,education:null,experience:null,

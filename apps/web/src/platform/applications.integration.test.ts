@@ -50,6 +50,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214032000_workspace_checklist_order.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261214033000_workspace_templates.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215000000_workspace_task_flows.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../../../supabase/migrations/20261215010000_external_ai.sql', import.meta.url), 'utf8'))
   await db.query('insert into auth.users(id) values ($1),($2)', [owner, other])
   await db.query('insert into private.app_owners(auth_user_id) values ($1)', [owner])
 }, 20_000)
@@ -57,6 +58,46 @@ beforeAll(async () => {
 afterAll(async () => { await db.close() })
 
 describe('application SQL and RLS', () => {
+  it('isolates the AI read and draft permissions and revokes the connection and its credentials together', async () => {
+    await db.exec('begin')
+    try {
+      await asActor('authenticated', owner)
+      await create(request)
+      await expectRolledBack(() => db.query('select * from public.ai_credentials'), '42501')
+      await expectRolledBack(() => db.query("select public.ai_application_summaries($1,'')", [request]), '42501')
+      await db.exec('reset role; set role service_role')
+      const connection = await db.query<{ id: string }>(
+        "insert into public.ai_connections(owner_id,client_id) values($1,'test-client') returning id", [owner])
+      const id = connection.rows[0].id
+      await db.query("insert into public.ai_credentials(digest,connection_id,kind,expires_at) values(repeat('a',64),$1,'access',now()+interval '1 day')", [id])
+      const list = await db.query<{ data: unknown }>("select public.ai_application_summaries($1,'합성') as data", [id])
+      expect(list.rows[0].data).toEqual([expect.objectContaining({company_name:'합성회사', status:'reviewing'})])
+      expect(Object.keys((list.rows[0].data as Record<string, unknown>[])[0]).sort()).toEqual(
+        ['company_name','deadline_at','deadline_on','id','status','title'])
+      const fields = { company_name:'두 번째 합성회사', title:'개발자', deadline_on:'2026-12-18' }
+      const draft = () => db.query<{ id: string }>('select public.ai_save_draft($1,$2) as id', [id, fields])
+      const draftId = (await draft()).rows[0].id
+      expect((await draft()).rows[0].id).toBe(draftId)
+      expect((await db.query("select public.ai_schedule($1,'2026-12-15','2026-12-22') as data", [id])).rows)
+        .toEqual([{data:{events:[],truncated:false}}])
+      await asActor('authenticated', other)
+      expect((await db.query('select public.workspace_ai_draft($1) as data', [draftId])).rows).toEqual([{data:null}])
+      await db.query('select public.workspace_ai_disconnect()')
+      await asActor('authenticated', owner)
+      expect((await db.query('select public.workspace_ai_draft($1) as data', [draftId])).rows)
+        .toEqual([{data:{version:1,applications:[{source_id:draftId,fields}]}}])
+      const appCount = await db.query('select count(*)::int as count from public.applications')
+      expect(appCount.rows).toEqual([{count:1}])
+      await db.query('select public.workspace_ai_disconnect()')
+      expect((await db.query('select public.workspace_ai_draft($1) as data', [draftId])).rows).toEqual([{data:null}])
+      await db.exec('reset role; set role service_role')
+      expect((await db.query('select count(*)::int as count from public.ai_credentials')).rows).toEqual([{count:0}])
+      expect((await db.query("select public.ai_application_summaries($1,'') as data", [id])).rows).toEqual([{data:[]}])
+    } finally {
+      await db.exec('reset role; rollback')
+    }
+  })
+
   it('restricts calendar tokens and OAuth state to the service role and serializes sync work', async () => {
     for (const role of ['authenticated', 'anon'] as const) {
       await asActor(role, owner)
