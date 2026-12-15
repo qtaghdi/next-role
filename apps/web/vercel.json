@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/.well-known/oauth-authorization-server", "destination": "/api/ai-oauth?action=metadata" },
+    { "source": "/.well-known/oauth-protected-resource/api/mcp", "destination": "/api/mcp?discovery=1" },
+    { "source": "/settings/ai/authorize", "destination": "/index.html" },
     { "source": "/applications/:path*", "destination": "/index.html" },
     { "source": "/documents", "destination": "/index.html" },
     { "source": "/documents/notion-import", "destination": "/index.html" },

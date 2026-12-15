@@ -5,8 +5,10 @@ export type GitHubMode = 'off' | 'link' | 'enabled'
 export type LoginProvider = 'google' | 'github'
 
 const FLOW_KEY = 'next-role-oauth-flow'
+const externalAiDestination = z.string().max(4096).refine(value =>
+  /^\/settings\/ai\/authorize\?|^\/applications\/import\?draft=[a-f0-9-]{36}$/i.test(value))
 const flowSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('login'), provider: z.enum(['google', 'github']), flowId: z.string().nullable() }),
+  z.object({ kind: z.literal('login'), provider: z.enum(['google', 'github']), flowId: z.string().nullable(), destination: externalAiDestination.optional() }),
   z.object({ kind: z.literal('link'), ownerId: z.uuid(), flowId: z.string().nullable() }),
 ])
 type PendingFlow = z.infer<typeof flowSchema>
@@ -56,7 +58,7 @@ const consumeFlow = async (storage: StorageApi): Promise<PendingFlow | null> => 
 
 type CallbackResult = {
   session: Session | null
-  destination: '/applications' | '/settings'
+  destination: string
   status: 'signed-in' | 'linked' | 'link-failed' | 'login-failed'
 }
 
@@ -83,7 +85,7 @@ export const finishOAuth = async (auth: OAuthApi, storage: StorageApi, params: U
   const exchanged = await auth.exchangeCodeForSession(code, flow.flowId ? { flowId: flow.flowId } : undefined)
   const session = exchanged.data.session
   if (exchanged.error || !session) return previous ? linkFailed(previous) : loginFailed
-  if (flow.kind === 'login') return { session, destination: '/applications', status: 'signed-in' }
+  if (flow.kind === 'login') return { session, destination: flow.destination ?? '/applications', status: 'signed-in' }
 
   const rejectChangedAccount = async () => {
     await auth.signOut({ scope: 'local' })

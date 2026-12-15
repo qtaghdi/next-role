@@ -1,10 +1,10 @@
 import { Button } from '@oddmash/ui/button'
 import { Checkbox } from '@oddmash/ui/checkbox'
 import { Textarea } from '@oddmash/ui/textarea'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { useDraftGuard } from '../../app/leave-guard'
 import { ErrorMessage, FileField, Fold, StableButtonLabel } from './controls'
@@ -36,7 +36,30 @@ type Review = z.infer<typeof preview>
 const canApply = (status: string) => status==='create' || status==='update'
 
 export const ImportApplications = ({ client }: { client: SupabaseClient }) => {
-  const [raw,setRaw] = useState('')
+  const [params] = useSearchParams()
+  const id = z.uuid().safeParse(params.get('draft'))
+  const draft = useQuery({
+    queryKey: ['import-ai-draft', id.data],
+    queryFn: () => rpc(client, 'workspace_ai_draft', z.unknown(), { draft_id: id.data }),
+    enabled: id.success, gcTime: 0,
+  })
+  if (!params.has('draft')) return <ImportForm client={client} />
+  if (id.success && draft.data) {
+    return <ImportForm key={id.data} client={client} initialRaw={JSON.stringify(draft.data, null, 2)} />
+  }
+  return <div className="nr-document-page">
+    <ApplicationBreadcrumb current="일괄 가져오기" />
+    <PageHeading title="공고 일괄 가져오기" />
+    {id.success && draft.isPending ? <p role="status">초안을 불러오는 중이에요.</p> : <>
+      <p role="alert">{draft.isError ? '초안을 불러오지 못했어요.' : '초안이 만료됐거나 접근할 수 없어요.'}</p>
+      {draft.isError && <Button onClick={() => void draft.refetch()}>다시 시도</Button>}
+      <Link className="nr-secondary-link" to="/applications/import">일괄 가져오기</Link>
+    </>}
+  </div>
+}
+
+const ImportForm = ({ client, initialRaw = '' }: { client: SupabaseClient; initialRaw?: string }) => {
+  const [raw,setRaw] = useState(initialRaw)
   const [problem,setProblem] = useState<unknown>()
   const [review,setReview] = useState<(Review & { entries:ImportEntries }) | null>(null)
   const [selected,setSelected] = useState<string[]>([])
@@ -44,7 +67,7 @@ export const ImportApplications = ({ client }: { client: SupabaseClient }) => {
   const [finished,setFinished] = useState<z.infer<typeof applied> | null>(null)
   const previewTitle = useRef<HTMLHeadingElement>(null)
   const resultTitle = useRef<HTMLHeadingElement>(null)
-  useDraftGuard(Boolean(raw.trim()) && !finished)
+  useDraftGuard(Boolean(raw.trim()) && raw !== initialRaw && !finished)
   const check = useMutation({mutationFn:async (entries:ImportEntries) => ({
     ...await rpc(client,'workspace_application_import',preview,{entries}),entries,
   })})
@@ -72,7 +95,7 @@ export const ImportApplications = ({ client }: { client: SupabaseClient }) => {
   }
   return <div className="nr-document-page">
     <ApplicationBreadcrumb current="일괄 가져오기" />
-    <PageHeading title="공고 일괄 가져오기" description="Notion이나 AI가 정리한 공고를 확인한 뒤, 필요한 항목만 추가하거나 수정해요." />
+    <PageHeading title="공고 일괄 가져오기" description={initialRaw ? 'AI가 보낸 초안이에요. 내용을 확인한 뒤 가져오세요.' : 'Notion이나 AI가 정리한 공고를 확인한 뒤, 필요한 항목만 추가하거나 수정해요.'} />
     <form className="nr-reading-section" onSubmit={(event) => {
       event.preventDefault()
       resetReview()
