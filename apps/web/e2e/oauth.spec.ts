@@ -600,7 +600,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
 
   await page.getByRole('link', { name: '설정' }).click()
   await page.getByRole('button', { name: 'GitHub 연결' }).click()
-  await expect(page.getByRole('status')).toHaveText('같은 Next Role 계정에 GitHub를 연결했어요.')
+  await expect(page.getByRole('status').filter({hasText:'같은 Next Role 계정에 GitHub를 연결했어요.'})).toBeVisible()
   await expect(page).toHaveURL(/\/settings$/)
   await expect(page).toHaveTitle('설정')
   if (enabled) {

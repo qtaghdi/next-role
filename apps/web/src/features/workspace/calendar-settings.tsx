@@ -10,7 +10,7 @@ import { ConfirmAction, StableButtonLabel } from './controls'
 import { LoadingRegion, Placeholder } from './loading'
 import { displayDate, today } from './data'
 import { Icon, SectionHeading } from './presentation'
-import { useSeoulDate } from './seoul-date'
+import { subscribeSeoulDate } from './seoul-date'
 
 const statusKey = ['google-calendar']
 const outcomes = {
@@ -23,24 +23,18 @@ const outcomes = {
 
 export const useCalendarAutoSync = (client: SupabaseClient) => {
   const cache = useQueryClient()
-  const day = useSeoulDate()
   useEffect(() => {
     if (!calendarAvailable) return
     let active = true
     const sync = () => { void requestDailyCalendarSync(client,today()).then(result => {
       if (active && result) void cache.invalidateQueries({queryKey:statusKey})
     }) }
-    sync()
-    window.addEventListener('focus',sync)
-    document.addEventListener('visibilitychange',sync)
-    window.addEventListener('pageshow',sync)
+    const unsubscribe = subscribeSeoulDate(sync)
     return () => {
       active = false
-      window.removeEventListener('focus',sync)
-      document.removeEventListener('visibilitychange',sync)
-      window.removeEventListener('pageshow',sync)
+      unsubscribe()
     }
-  }, [cache, client, day])
+  }, [cache, client])
 }
 
 export const CalendarSettings = ({ client }: { client: SupabaseClient }) => {
