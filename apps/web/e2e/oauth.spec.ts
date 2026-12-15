@@ -495,7 +495,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page.getByRole('status',{name:''}).filter({hasText:'공고 정보를 저장했어요.'})).toBeVisible()
   await expect(page.getByText('수정한 합성 공고명',{exact:true})).toBeVisible()
   await expect(page.getByText('2026-12-14',{exact:true})).toBeVisible()
-  await expect(page.getByRole('region',{name:'회사 리뷰'}).getByText('확인한 평점 4.2 / 5 · 직접 기록')).toBeVisible()
+  await expect(page.getByRole('region',{name:'회사 리뷰'}).getByText('평점 4.2 / 5 · 직접 기록',{exact:true})).toBeVisible()
   await expect(page.getByRole('checkbox',{name:'수정한 합성 체크리스트',exact:true})).toBeVisible()
   await expect(page.locator('.nr-checklist-row').first().getByRole('checkbox',{name:'두 번째 준비 항목',exact:true})).toBeChecked()
   await expect(page.getByRole('button',{name:/아래로 이동$/})).toHaveCount(0)
