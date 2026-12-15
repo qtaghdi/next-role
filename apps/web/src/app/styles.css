@@ -67,6 +67,10 @@
 }
 
 @layer components {
+  [data-om-appearance="workspace"] .om-select-dropdown > [role="listbox"] {
+    scrollbar-gutter: auto;
+  }
+
   :root, [data-om-theme] {
     --om-semantic-font-family: var(--nr-font-family);
     --om-semantic-font-small: .875rem;
