@@ -14,7 +14,10 @@ const settings = z.object({
 })
 
 export const aiConfiguration = () => {
-  const parsed = settings.safeParse(process.env)
+  const parsed = settings.safeParse({
+    ...process.env,
+    NEXT_ROLE_MCP_SERVICE_KEY: process.env.NEXT_ROLE_MCP_SERVICE_KEY || process.env.CALENDAR_SUPABASE_SERVICE_KEY,
+  })
   if (!parsed.success) return null
   const env = parsed.data
   const origin = new URL(env.NEXT_ROLE_MCP_ORIGIN)

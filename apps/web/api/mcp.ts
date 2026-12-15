@@ -4,6 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { aiConfiguration, aiCredential, aiDatabase, aiJson, aiScope, readLimitedBody } from '../server/ai-config.js'
+import { aiEventsKey, registerDeadlineEvents } from '../server/ai-deadline-events.js'
 import { oauthServer } from '../server/ai-oauth.js'
 import { addDays, seoulDay } from '../server/calendar-events.js'
 
@@ -67,6 +68,8 @@ export default {
     const server = new McpServer({ name: 'next-role', version: '1.0.0' }, {
       instructions: 'Use the returned Next Role link when presenting records. A draft awaits explicit review and saving inside Next Role.',
     })
+    const eventKey = aiEventsKey()
+    if (eventKey) registerDeadlineEvents(server,db,connection,eventKey)
     const authMeta = { securitySchemes: [{ type: 'oauth2', scopes: [aiScope] }] }
     const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true }
     server.registerTool('search_applications', {
