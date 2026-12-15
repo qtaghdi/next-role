@@ -75,6 +75,11 @@
   .nr-stable-label > [aria-hidden='true'] { visibility: hidden; }
   .nr-icon-button { inline-size: 2rem; padding: 0; color: var(--nr-muted); }
   .nr-icon-button:hover { background: var(--nr-soft); color: var(--nr-ink); }
+  .nr-skip-link:not(:focus) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nr-skip-link:focus {
+    position: fixed; inset-block-start: .75rem; inset-inline-start: .75rem; z-index: 100;
+    border-radius: .375rem; padding: .5rem .75rem; background: var(--nr-surface); color: var(--nr-ink);
+  }
   .nr-header { border-block-end: 1px solid var(--nr-line); background: var(--nr-surface); }
   .nr-header-inner, .nr-main { max-inline-size: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
   .nr-header-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1rem; }
@@ -95,11 +100,15 @@
   .nr-nav-link:focus-visible { outline-offset: -2px; }
   .nr-main { padding-block: clamp(1.25rem, 3vw, 2.25rem) 3rem; }
   .nr-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .625rem 1rem; min-block-size: 2.25rem; }
-  .nr-page-heading h1 { font-size: clamp(1.5rem, 3vw, 1.875rem); font-weight: 650; letter-spacing: -.025em; line-height: 1.2; }
+  .nr-page-heading > :first-child { min-inline-size: 0; }
+  .nr-page-heading h1 { overflow-wrap: anywhere; text-wrap: balance; font-size: clamp(1.5rem, 3vw, 1.875rem); font-weight: 650; letter-spacing: -.025em; line-height: 1.2; }
   .nr-document-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-inline-size: 51rem; }
   .nr-document-page .nr-field :is(.om-select-dropdown, .om-select) { inline-size: 100%; }
   .nr-secondary-link { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; border: 1px solid var(--nr-line); border-radius: .375rem; min-block-size: 2.25rem; padding-inline: .625rem; font-size: .875rem; font-weight: 550; text-decoration: none; }
   .nr-secondary-link:hover { background: var(--nr-soft); }
+  .nr-workspace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .nr-template-list { display: grid; gap: 1rem; padding-block: .75rem; }
+  .nr-template-list[hidden] { display: none; }
   .nr-template-prose {
     display: grid; gap: .625rem; min-inline-size: 0; overflow-wrap: anywhere;
     font-size: .875rem; line-height: 1.65;

@@ -1,11 +1,13 @@
 import { Button } from '@oddmash/ui/button'
 import { ClipboardButton } from '@oddmash/ui/clipboard-button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@oddmash/ui/tabs'
 import { Layers3 } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Link } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
+import { useLeaveGuard } from '../../app/leave-guard'
 import { ErrorMessage, Field, Fold, Note, QueryError, SaveForm } from './controls'
 import { readText, rpc, useWorkspaceMutation, useWorkspaceQuery } from './data'
 import { LoadingRows } from './loading'
@@ -22,33 +24,39 @@ const readableMarkdown = (body: string) => body
   .replace(/<b>([^<>\n]+)<\/b>/gi,'**$1**')
   .replace(/<code>([^<>`\n]+)<\/code>/gi,'`$1`')
 
-const TemplateEditor = ({client,item,close}: {client:SupabaseClient;item?:Template;close:()=>void}) => {
+const TemplateEditor = ({client,item,onSave,onCancel}: {client:SupabaseClient;item?:Template;onSave:()=>void;onCancel:()=>void}) => {
+  const editor = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    editor.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus()
+  },[])
   const save = useWorkspaceMutation((form:FormData) => changeTemplate(client,item ? 'edit' : 'create',{
     id:item?.id,version:item?.version,name:readText(form,'name'),body:String(form.get('body') ?? ''),
   }))
-  return <SaveForm pending={save.isPending} error={save.error} text={item ? '변경 저장' : '템플릿 만들기'} onSubmit={async (form) => {
+  return <div ref={editor}><SaveForm pending={save.isPending} error={save.error} text={item ? '변경 저장' : '템플릿 만들기'} onSubmit={async (form) => {
     await save.mutateAsync(form)
-    close()
-  }} after={<Button variant="ghost" onClick={close} disabled={save.isPending}>취소</Button>}>
+    onSave()
+  }} after={<Button variant="ghost" onClick={onCancel} disabled={save.isPending}>취소</Button>}>
     <Field name="name" label="이름" maxLength={160} defaultValue={item?.name} required />
     <Note name="body" label="내용" rows={12} maxLength={100000} defaultValue={item?.body} required />
-  </SaveForm>
+  </SaveForm></div>
 }
 
-const TemplateItem = ({client,item}: {client: SupabaseClient;item: Template}) => {
-  const [editing,setEditing] = useState(false)
+const TemplateItem = ({client,item,editing,edit,close,save}: {
+  client: SupabaseClient; item: Template; editing: boolean; edit: (button: HTMLButtonElement) => void; close: () => void; save: () => void
+}) => {
   const toggleArchive = useWorkspaceMutation(() => changeTemplate(client,item.archive_at ? 'restore' : 'archive',{id:item.id}))
   return <article aria-label={item.name} className="nr-reading-section">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="min-w-0 break-words font-semibold">{item.name}</h2>
-      {!editing && <div className="flex flex-wrap gap-1">
-        {!item.archive_at && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>수정</Button>}
-        <Button size="sm" variant="ghost" disabled={toggleArchive.isPending} onClick={() => toggleArchive.mutate()}>
+      <div className="nr-workspace-actions">
+        {!item.archive_at && <Button size="sm" variant="secondary" aria-expanded={editing}
+          disabled={toggleArchive.isPending} onClick={event => editing ? close() : edit(event.currentTarget)}>수정</Button>}
+        {!editing && <Button size="sm" variant="ghost" disabled={toggleArchive.isPending} onClick={() => toggleArchive.mutate()}>
           {item.archive_at ? '복원' : '보관'}
-        </Button>
-      </div>}
+        </Button>}
+      </div>
     </header>
-    {editing ? <TemplateEditor client={client} item={item} close={() => setEditing(false)} /> :
+    {editing ? <TemplateEditor client={client} item={item} onSave={save} onCancel={close} /> :
       <Fold title="내용 보기"><div className="nr-template-prose">
         <Markdown skipHtml components={{
           img:({alt}) => alt ? <span>{alt}</span> : null,
@@ -61,25 +69,57 @@ const TemplateItem = ({client,item}: {client: SupabaseClient;item: Template}) =>
   </article>
 }
 
+const templateScopes = [{key:'active',label:'템플릿'},{key:'archived',label:'보관함'}] as const
+type TemplateScope = typeof templateScopes[number]['key']
+
 const TemplatesPage = ({client}: {client:SupabaseClient}) => {
   const templates = useWorkspaceQuery(client,'workspace_templates',z.array(template))
-  const [creating,setCreating] = useState(false)
-  const [archived,setArchived] = useState(false)
-  const shown = templates.data?.filter(item => Boolean(item.archive_at) === archived)
+  const { requestDiscard } = useLeaveGuard()
+  const [scope,setScope] = useState<TemplateScope>('active')
+  const [editor,setEditor] = useState<string | null>(null)
+  const shown = templates.data?.filter(item => Boolean(item.archive_at) === (scope === 'archived'))
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  const closeEditor = () => {
+    setEditor(null)
+    trigger.current?.focus({preventScroll:true})
+  }
+  const openEditor = (key: string, button: HTMLButtonElement) => requestDiscard(() => {
+    trigger.current = button
+    setEditor(key)
+  })
+
   return <section className="nr-document-page">
-    <PageHeading title="템플릿" action={<Link to="/documents" className="nr-secondary-link">제출 자료</Link>} />
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex gap-1" role="group" aria-label="템플릿 범위">
-        <Button size="sm" variant="ghost" aria-pressed={!archived} onClick={() => setArchived(false)}>템플릿</Button>
-        <Button size="sm" variant="ghost" aria-pressed={archived} onClick={() => setArchived(true)}>보관함</Button>
-      </div>
-      {!creating && <Button size="sm" onClick={() => setCreating(true)}><Icon icon={Layers3} />새 템플릿</Button>}
-    </div>
-    {creating && <TemplateEditor client={client} close={() => { setCreating(false); setArchived(false) }} />}
-    {templates.isPending ? <LoadingRows label="템플릿을 불러오는 중이에요." /> :
-      <QueryError error={templates.error} retry={() => void templates.refetch()} />}
-    {shown?.length === 0 && <p className="text-sm text-muted">{archived ? '보관한 템플릿 없음' : '등록한 템플릿 없음'}</p>}
-    {shown?.map(item => <TemplateItem key={item.id} client={client} item={item} />)}
+    <PageHeading title="템플릿" action={<div className="nr-workspace-actions">
+      <Link to="/documents" className="nr-secondary-link">제출 자료</Link>
+      <Button size="sm" aria-expanded={editor === 'new'} onClick={event => {
+        if (editor === 'new') requestDiscard(closeEditor)
+        else {
+          const button = event.currentTarget
+          requestDiscard(() => { setScope('active'); trigger.current = button; setEditor('new') })
+        }
+      }}><Icon icon={Layers3} />새 템플릿</Button>
+    </div>} />
+    <Tabs value={scope} activationMode="manual" onValueChange={value => {
+      if (value === scope || (value !== 'active' && value !== 'archived')) return
+      requestDiscard(() => { setEditor(null); setScope(value) })
+    }}>
+      <TabsList aria-label="템플릿 범위">
+        {templateScopes.map(({key,label}) => <TabsTrigger key={key} value={key}>{label}</TabsTrigger>)}
+      </TabsList>
+      {templateScopes.map(({key}) => <TabsContent key={key} value={key} className="nr-template-list">
+        {key === 'active' && editor === 'new' && <TemplateEditor key="new" client={client}
+          onSave={closeEditor} onCancel={() => requestDiscard(closeEditor)} />}
+        {scope === key && <>
+          {templates.isPending ? <LoadingRows label="템플릿을 불러오는 중이에요." /> :
+            <QueryError error={templates.error} retry={() => void templates.refetch()} />}
+          {shown?.length === 0 && editor !== 'new' &&
+            <p className="text-sm text-muted">{key === 'archived' ? '보관한 템플릿 없음' : '등록한 템플릿 없음'}</p>}
+          {shown?.map(item => <TemplateItem key={item.id} client={client} item={item} editing={editor === item.id}
+            edit={button => openEditor(item.id,button)} close={() => requestDiscard(closeEditor)} save={closeEditor} />)}
+        </>}
+      </TabsContent>)}
+    </Tabs>
   </section>
 }
 

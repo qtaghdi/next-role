@@ -12,7 +12,8 @@ import { createDemoGateway, createGateway, ownerAccess } from '../platform/gatew
 import { finishOAuth, gitHubMode, hasGitHubIdentity, startOAuth } from '../platform/oauth'
 import type { LoginProvider } from '../platform/oauth'
 import { WorkspaceDetails, WorkspaceList } from '../features/workspace/application'
-import { Dashboard, InsightsPage } from '../features/workspace/dashboard'
+import { Dashboard } from '../features/workspace/dashboard'
+import { InsightsPage } from '../features/workspace/insights'
 import { ImportApplications } from '../features/workspace/import-applications'
 import { DocumentsPage } from '../features/workspace/documents'
 import { WorkspacePreview } from '../features/workspace/preview'
@@ -55,6 +56,7 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
   const items = [...(workspace ? primaryNavigation : []), ...(settings ? [{ to:'/settings', label:'설정', icon:Settings }] : [])]
   return (
     <>
+      <a className="nr-skip-link" href="#workspace-main">본문으로 건너뛰기</a>
       <header className="nr-header">
         <div className="nr-header-inner">
           <Link className="nr-brand" to={workspace ? '/' : '/applications'}>
@@ -81,7 +83,7 @@ const Shell = ({ banner, signOut, settings, workspace }: { banner?: string; sign
           </div>
         </div>
       </header>
-      <main className="nr-main">
+      <main id="workspace-main" className="nr-main" tabIndex={-1}>
         {banner && <p className="mb-5 text-sm text-muted">{banner}</p>}
         {signOutError && <p role="alert" className="mb-5">로그아웃에 실패했어요. 다시 시도하세요.</p>}
         <Outlet />
