@@ -83,7 +83,7 @@ const CustomPeriodDialog = ({ open, onOpenChange, initial, onApply, restoreFocus
         </div>
         <p id={errorId} aria-live="polite" className="nr-insights-period-error">{invalid && '지원 시작일이 종료일보다 늦어요.'}</p>
         <div className="nr-insights-period-actions">
-          <DialogClose asChild><Button size="sm" variant="ghost">취소</Button></DialogClose>
+          <DialogClose asChild><Button size="sm" variant="danger">취소</Button></DialogClose>
           <Button size="sm" type="submit" disabled={invalid || (!draft.from && !draft.to)}>적용</Button>
         </div>
       </form>

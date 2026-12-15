@@ -1,6 +1,6 @@
 import { TZDate } from '@date-fns/tz'
 import { Button, IconButton } from '@oddmash/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@oddmash/ui/dialog'
 import { addMonths, format } from 'date-fns'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -88,6 +88,9 @@ export const CalendarMonthToolbar = ({ date, today, titleId, onDateChange, onTod
                   ref={month === currentMonth ? selectedChoice : undefined} onClick={() => chooseMonth(month)}>{month}월</Button>)}
             </div>
           }
+          <div className="mt-4 flex justify-end">
+            <DialogClose asChild><Button size="sm" variant="danger">닫기</Button></DialogClose>
+          </div>
         </DialogContent>
       </Dialog>
       <IconButton size="sm" variant="ghost" aria-label="다음 달" onClick={() => shiftMonth(1)}><Icon icon={ChevronRight} /></IconButton>

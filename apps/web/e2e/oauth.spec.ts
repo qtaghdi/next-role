@@ -260,7 +260,7 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   const reviews = page.getByRole('region',{name:'회사 리뷰',exact:true})
   await expect(reviews.getByRole('link',{name:'잡플래닛 리뷰 열기',exact:true}))
     .toHaveAttribute('href','https://www.jobplanet.co.kr/companies/123/reviews')
-  const blind = await reviews.getByRole('link',{name:'블라인드에서 리뷰 찾기',exact:true}).getAttribute('href')
+  const blind = await reviews.getByRole('link',{name:'블라인드 리뷰 찾기',exact:true}).getAttribute('href')
   expect(new URL(blind!).searchParams.get('q')).toBe('site:teamblind.com/kr/company 계정 연결 합성 공고 리뷰')
   const loadingDocuments = page.getByRole('status').filter({hasText:'연결한 제출본을 불러오는 중이에요.'})
   await expect(loadingDocuments).toHaveCount(1)
@@ -552,7 +552,21 @@ test('links GitHub for the existing owner and exposes login only in enabled mode
   await expect(page).toHaveTitle('설정')
   await page.getByRole('button', { name: '로그아웃' }).click()
   const logout = page.getByRole('alertdialog',{ name:'로그아웃할까요?' })
-  await logout.getByRole('button',{ name:'취소' }).click()
+  const cancelLogout = logout.getByRole('button',{name:'취소',exact:true})
+  await expect(cancelLogout).toHaveClass(/om-button--danger/)
+  await logout.evaluate(panel => {
+    const title = panel.querySelector('h2')
+    if (!title) throw new Error('Missing logout dialog title')
+    const root = panel.ownerDocument.documentElement
+    root.dataset.logoutClosingTitle = title.textContent ?? ''
+    new MutationObserver(() => {
+      root.dataset.logoutClosingTitle = title.textContent ?? ''
+    }).observe(title,{characterData:true,childList:true,subtree:true})
+  })
+  await cancelLogout.click()
+  await expect(logout).toBeHidden()
+  await expect(page.getByRole('button',{name:'로그아웃'})).toBeFocused()
+  await expect(page.locator('html')).toHaveAttribute('data-logout-closing-title','로그아웃할까요?')
   await expect(page).toHaveURL(/\/settings$/)
   await page.getByRole('button', { name: '로그아웃' }).click()
   await logout.getByRole('button',{ name:'로그아웃' }).click()

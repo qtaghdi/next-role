@@ -470,7 +470,7 @@ export const CompanyLogo = ({ client,row }: ClientProps & { row: Pick<Detail,'id
               setChange(change?.kind === 'remove' ? null : {kind:'remove'})
             }}><StableButtonLabel pending={change?.kind === 'remove'} text="로고 제거" pendingText="제거 취소" /></Button> : <span />}
             <div className="flex flex-wrap gap-2">
-              <DialogClose asChild><Button variant="secondary" disabled={mutation.isPending}>취소</Button></DialogClose>
+              <DialogClose asChild><Button variant="danger" disabled={mutation.isPending}>취소</Button></DialogClose>
               <Button type="submit" disabled={!canSave || mutation.isPending}><StableButtonLabel pending={mutation.isPending} text="변경 저장" /></Button>
             </div>
           </div>

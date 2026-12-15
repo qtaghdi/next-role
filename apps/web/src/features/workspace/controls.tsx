@@ -118,6 +118,7 @@ export const ConfirmAction = ({ label, title, detail, confirmLabel, disabled, de
     <Button type="button" size="sm" variant="ghost" className={destructive ? 'nr-destructive' : undefined}
       disabled={disabled} aria-haspopup="dialog" onClick={() => setOpen(true)}>{label}</Button>
     <AlertDialog open={open} title={title} confirmLabel={confirmLabel} cancelLabel="취소"
+      className={destructive ? undefined : 'nr-alert-dismiss-danger'}
       confirmTone={destructive ? 'danger' : 'default'} onCancel={() => setOpen(false)}
       onConfirm={() => { setOpen(false); onConfirm() }}>
       {detail}
