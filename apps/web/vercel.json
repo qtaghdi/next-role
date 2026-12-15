@@ -4,6 +4,7 @@
     { "source": "/applications/:path*", "destination": "/index.html" },
     { "source": "/documents", "destination": "/index.html" },
     { "source": "/documents/notion-import", "destination": "/index.html" },
+    { "source": "/templates/:path*", "destination": "/index.html" },
     { "source": "/insights", "destination": "/index.html" },
     { "source": "/privacy", "destination": "/index.html" },
     { "source": "/settings", "destination": "/index.html" },

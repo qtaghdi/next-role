@@ -10,7 +10,7 @@ Vercel Hobby에 Vite 정적 웹만 올린다. 개인 채용 관리용 비상업�
 | --- | --- |
 | Git | 개인 비공개 qtaghdi/next-role, 운영 브랜치 main, Vercel Hobby 소유자와 GitHub 연결 확인 |
 | Vercel | Vite preset, 프로젝트 루트 apps/web, 출력 dist, 설치는 pnpm lockfile, 워크스페이스 빌드 스크립트 사용 |
-| 웹 라우팅 | 앱 경로, /settings와 /auth/callback을 index.html로 처리, 정적 자산은 실제 파일로 응답. 직접 URL 접속과 리로드 확인 |
+| 웹 라우팅 | 앱 경로, /templates와 /templates/new, /settings 및 /auth/callback을 index.html로 처리, 정적 자산은 실제 파일로 응답. 직접 URL 접속과 리로드 확인 |
 | 공개 환경 변수 | VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY. 앱 버전에 포함 가능한 공개 설정만 |
 | 운영 로그인 | 고정 HTTPS origin + /auth/callback, 정확한 데스크톱 deep link. Vercel 임시 URL 와일드카드 금지 |
 | 프리뷰 | 기본 mock 데이터 또는 사용 승인된 별도 테스트 프로젝트. 운영 토큰·데이터를 preview에 주지 않는다. |
